@@ -127,6 +127,36 @@ def buscar_para_proyectos(s, cuerpo):
     return 200, {"personas": [{"id": f.get("Id"), "nombre": f.get("nombre")} for f in fichas]}
 
 
+# Tope de ids por pedido de nombres. Cifra del agente de Personas (2-dic-2026): ningún documento de Proyectos la fija todavía
+# (busqué en `disenos/tareas-en-proyectos/`); es una elección, y la sala la confirma o la cambia.
+NOMBRES_IDS_MAX = 50
+NOMBRES_CAMPOS = "Id,nombre,unida_a,quitada_el"
+
+
+def nombres_por_id(s, cuerpo):
+    """La lectura de nombres para la página de Proyectos (`POST /api/servicio/personas/proyectos/nombres`, llave propia de Proyectos).
+    Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [{id, nombre}, ...]}`,
+    SOLO esos dos campos, en el orden de los ids pedidos, sin repetidos. Un id que no existe, o cuya ficha está unida o quitada (la misma
+    regla que la búsqueda, `ficha_fuera`), no sale; no se dice cuál de los dos casos es. Lista vacía: `[]` sin leer. Ante fallo de lectura:
+    502 con el mismo texto fijo."""
+    if not (isinstance(cuerpo, dict) and set(cuerpo) == {"ids"} and isinstance(cuerpo["ids"], list)
+            and len(cuerpo["ids"]) <= NOMBRES_IDS_MAX and all(_entero_en(i, 1, None) for i in cuerpo["ids"])):
+        return 400, {"ok": False, "error": "El pedido de nombres es {\"ids\": [1 a 50 enteros]}."}
+    pedidos = list(dict.fromkeys(cuerpo["ids"]))
+    if not pedidos:
+        return 200, {"personas": []}
+    try:
+        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, NOMBRES_CAMPOS)
+    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista falsa
+        return 502, dict(ERROR_FIJO_LECTURA)
+    por_id = {}
+    for f in filas:
+        i = personas._anotaciones_entero(f.get("Id"))
+        if i is not None and not personas.ficha_fuera(f):
+            por_id[i] = f
+    return 200, {"personas": [{"id": i, "nombre": por_id[i].get("nombre")} for i in pedidos if i in por_id]}
+
+
 CREDITOS_VIVOS_CAMPOS = "Id,nombre,telefono,credito"
 
 

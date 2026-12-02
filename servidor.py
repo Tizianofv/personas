@@ -9,6 +9,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
+  POST /api/servicio/personas/proyectos/nombres  {"ids": [...]} misma llave (PERSONAS_PROYECTOS_LLAVE). Lee nombres por id:
+       {"personas": [{id, nombre}, ...]}, solo esos dos campos; ids que no salen no se dicen; tope de 50 ids (`NOMBRES_IDS_MAX`).
   GET  /api/servicio/personas/config                                     cabecera X-Personas-Lectura-Llave
   GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
 
@@ -163,6 +165,7 @@ CONFIG_RUTA = "/api/servicio/personas/config"
 # vacía contesta 503 (no hay nada que comparar); con la variable llena y sin la llave buena, 401. Nunca lee NocoDB sin llave.
 LLAVE_PERSONAS_PROYECTOS = os.environ.get("PERSONAS_PROYECTOS_LLAVE", "").strip()
 PROYECTOS_BUSCAR_RUTA = "/api/servicio/personas/proyectos/buscar"
+PROYECTOS_NOMBRES_RUTA = "/api/servicio/personas/proyectos/nombres"
 CABECERA_PROYECTOS_LLAVE = "X-Personas-Proyectos-Llave"
 ERROR_PROYECTOS_SIN_LLAVE = {"ok": False, "error": "llave de Proyectos sin configurar en Personas"}
 FUNCIONES = {
@@ -361,11 +364,27 @@ class Manejador(BaseHTTPRequestHandler):
         print("[PROYECTOS-BUSCAR] codigo=%s ms=%d" % (codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _proyectos_nombres(self):
+        """`POST /api/servicio/personas/proyectos/nombres`. Misma puerta que `_proyectos_buscar`: la llave se mira ANTES del cuerpo y de
+        NocoDB. Deja UNA línea `[PROYECTOS-NOMBRES]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres en la línea."""
+        inicio = time.monotonic()
+        if not str(LLAVE_PERSONAS_PROYECTOS).strip():
+            codigo, cuerpo = 503, ERROR_PROYECTOS_SIN_LLAVE
+        elif not lucy_llave_valida(self.headers.get(CABECERA_PROYECTOS_LLAVE), LLAVE_PERSONAS_PROYECTOS):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        else:
+            codigo, cuerpo = personas_servicio_rutas.nombres_por_id(base, self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[PROYECTOS-NOMBRES] codigo=%s ms=%d" % (codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def do_POST(self):
         base.estrenar_la_cuenta_de_escrituras()     # cada pedido empieza sin escrituras mandadas (como `estrenar_el_pedido` de la App)
         ruta = urllib.parse.urlsplit(self.path).path
         if ruta == PROYECTOS_BUSCAR_RUTA:
             return self._proyectos_buscar()
+        if ruta == PROYECTOS_NOMBRES_RUTA:
+            return self._proyectos_nombres()
         if ruta == ENTRADA_RUTA:
             # La llave de la entrada se mira ANTES de leer el cuerpo. Sin ella, con otra o con la variable vacía: 401 y no se escribe nada.
             if not lucy_llave_valida(self.headers.get("X-Personas-Entrada-Llave"), LLAVE_PERSONAS_ENTRADA):

@@ -1,0 +1,292 @@
+# -*- coding: utf-8 -*-
+"""La lectura de nombres por id para la página de Proyectos (`POST /api/servicio/personas/proyectos/nombres`) de `servidor.py`.
+
+Llave PROPIA de Proyectos (`PERSONAS_PROYECTOS_LLAVE`, cabecera `X-Personas-Proyectos-Llave`). Todo con el doble de NocoDB de
+`tests/doble_nocodb.py` (127.0.0.1); el servidor es un proceso aparte, como en `test_buscar_proyectos.py`.
+
+  N1  con `PERSONAS_PROYECTOS_LLAVE` VACÍA: 503 con cualquier cabecera, y no se lee NocoDB.
+  N2  con la variable llena: sin cabecera, vacía, mala, y las llaves de OTROS grupos en la cabecera de Proyectos: 401, y no se lee NocoDB.
+  N3  con la llave de Proyectos: 200, y RECORRIDA la respuesta entera: solo la clave `personas`, y dentro solo `id` y `nombre`.
+  N4  los ids: en el orden pedido, sin repetidos; un id que no existe, una ficha quitada y una unida no salen (y salen igual que un id
+      inexistente: sin decir cuál es); lista vacía da `[]` sin leer.
+  N5  la pareja: la llave de Registro no abre la ruta de Proyectos, y la de Proyectos no abre `/buscar`, `credito`, `creditos-vivos`
+      ni `proyectos/buscar` (401). La de Proyectos no abre la ruta de nombres con la cabecera de Registro.
+  N6  la respuesta no lleva teléfono, correo, instagram ni notas, aunque la ficha los tenga; la de `/buscar` sí (el dato estaba).
+  N7  cuerpo malo (tipos, texto en vez de entero, cero, decimal, booleano, claves de más o de menos, no JSON, lista) y tope: 51 ids
+      son 400, 50 son 200; en todos los 400 no se lee NocoDB.
+  N8  UNA línea `[PROYECTOS-NOMBRES]` por pedido, también por los rechazados, y ninguna línea trae un nombre, un teléfono ni una nota.
+"""
+import copy
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(RAIZ))
+
+import doble_nocodb as doble_mod  # noqa: E402
+
+LLAVE_PROYECTOS = "llave-de-prueba-proyectos-personas"
+LLAVE_REGISTRO = "llave-de-prueba-registro-personas"
+RUTA_NOMBRES = "/api/servicio/personas/proyectos/nombres"
+RUTA_PROYECTOS = "/api/servicio/personas/proyectos/buscar"
+RUTA_BUSCAR = "/api/servicio/personas/buscar"
+RUTA_CREDITO = "/api/servicio/personas/credito"
+RUTA_CREDITOS_VIVOS = "/api/servicio/personas/creditos-vivos"
+CABECERA_PROYECTOS = "X-Personas-Proyectos-Llave"
+CABECERA_REGISTRO = "X-Personas-Registro-Llave"
+CABECERA_LECTURA = "X-Personas-Lectura-Llave"
+ERROR_LLAVE = {"error": "llave de servicio inválida"}
+SECRETOS = ("nota de prueba secreta", "18091112233", "p1@ejemplo.test", "@p1prueba", "18097770001")
+TOPE = 50
+
+
+def _puerto_libre():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _arrancar(llave_proyectos, salida):
+    """Arranca `servidor.py` contra un doble nuevo. `llave_proyectos` es el valor de `PERSONAS_PROYECTOS_LLAVE` ("" = vacía)."""
+    doble = doble_mod.Doble()
+    url_doble = doble.arrancar()
+    puerto = _puerto_libre()
+    entorno = {
+        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+        "HOST": "127.0.0.1", "PORT": str(puerto),
+        "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
+        "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
+        "PERSONAS_REGISTRO_LLAVE": LLAVE_REGISTRO,
+        "PERSONAS_PROYECTOS_LLAVE": llave_proyectos,
+        "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
+    }
+    proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
+                               stdout=salida, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if proceso.poll() is not None:
+            break
+        try:
+            urllib.request.urlopen("http://127.0.0.1:%d/healthz" % puerto, timeout=5).close()
+            return proceso, puerto, doble
+        except OSError:
+            time.sleep(0.2)
+    raise RuntimeError("el servidor del repo no levantó")
+
+
+def _parar(proceso, doble):
+    if proceso.poll() is None:
+        proceso.terminate()
+        proceso.wait(timeout=10)
+    doble.parar()
+
+
+def _post(puerto, ruta, cuerpo_crudo, cabeceras):
+    """POST con los bytes tal cual y estas cabeceras. Devuelve (código, cuerpo en texto)."""
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (puerto, ruta), data=cuerpo_crudo, method="POST",
+                                 headers=dict({"Content-Type": "application/json"}, **cabeceras))
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, r.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8")
+
+
+def _pedir(puerto, ids, cabeceras=None):
+    cuerpo = json.dumps({"ids": ids}).encode("utf-8")
+    codigo, texto = _post(puerto, RUTA_NOMBRES, cuerpo, cabeceras if cabeceras is not None else {})
+    return codigo, json.loads(texto)
+
+
+def _claves_de(v, acumulado=None):
+    """Todas las claves de diccionario que aparecen en la respuesta, a cualquier profundidad (recorre listas y diccionarios)."""
+    acumulado = set() if acumulado is None else acumulado
+    if isinstance(v, dict):
+        for k, x in v.items():
+            acumulado.add(k)
+            _claves_de(x, acumulado)
+    elif isinstance(v, list):
+        for x in v:
+            _claves_de(x, acumulado)
+    return acumulado
+
+
+def _leer(salida):
+    salida.seek(0)
+    return salida.read().decode("utf-8")
+
+
+class SinVariable(unittest.TestCase):
+    """N1: con `PERSONAS_PROYECTOS_LLAVE` vacía, la ruta contesta 503 y no lee nada."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.salida = tempfile.TemporaryFile()
+        cls.proceso, cls.puerto, cls.doble = _arrancar("", cls.salida)
+
+    @classmethod
+    def tearDownClass(cls):
+        _parar(cls.proceso, cls.doble)
+        cls.salida.close()
+
+    def test_N1_sin_variable_503_con_cualquier_cabecera_y_sin_leer(self):
+        cabeceras = [{}, {CABECERA_PROYECTOS: ""}, {CABECERA_PROYECTOS: LLAVE_PROYECTOS}, {CABECERA_PROYECTOS: "x"},
+                     {CABECERA_REGISTRO: LLAVE_REGISTRO}, {CABECERA_LECTURA: doble_mod.LLAVE_LECTURA}]
+        for cabecera in cabeceras:
+            antes = self.doble.lecturas
+            codigo, cuerpo = _pedir(self.puerto, [1, 2], cabeceras=cabecera)
+            self.assertEqual(codigo, 503, cabecera)
+            self.assertIn("error", cuerpo)
+            self.assertEqual(self.doble.lecturas, antes, "leyó NocoDB con la variable vacía: %r" % cabecera)
+
+
+class ConVariable(unittest.TestCase):
+    """N2 a N8, con la llave de Proyectos puesta. La ficha 1 lleva notas, teléfono secundario, instagram: solo para N6."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.salida = tempfile.TemporaryFile()
+        cls.guardado_tablas = copy.deepcopy(doble_mod.TABLAS)
+        cls.guardado_meta = copy.deepcopy(doble_mod.COLUMNAS_META)
+        filas = [dict(f) for f in doble_mod.PERSONAS]
+        filas[0].update({"notas": SECRETOS[0], "telefono_2": "18091112233", "instagram": "@p1prueba"})
+        doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
+        doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] = doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] + [
+            {"title": "notas", "uidt": "LongText", "system": False}]
+        cls.proceso, cls.puerto, cls.doble = _arrancar(LLAVE_PROYECTOS, cls.salida)
+
+    @classmethod
+    def tearDownClass(cls):
+        _parar(cls.proceso, cls.doble)
+        cls.salida.close()
+        doble_mod.TABLAS.clear()
+        doble_mod.TABLAS.update(cls.guardado_tablas)
+        doble_mod.COLUMNAS_META.clear()
+        doble_mod.COLUMNAS_META.update(cls.guardado_meta)
+
+    def test_N2_llave_mala_o_ausente_401_y_sin_leer(self):
+        cabeceras = [{}, {CABECERA_PROYECTOS: ""}, {CABECERA_PROYECTOS: "llave-equivocada"},
+                     {CABECERA_REGISTRO: LLAVE_REGISTRO}, {CABECERA_LECTURA: doble_mod.LLAVE_LECTURA},
+                     {CABECERA_REGISTRO: LLAVE_PROYECTOS},
+                     # Las llaves de OTROS grupos puestas en la cabecera de Proyectos: si la ruta las aceptara, esto sale verde.
+                     {CABECERA_PROYECTOS: LLAVE_REGISTRO}, {CABECERA_PROYECTOS: doble_mod.LLAVE_LECTURA}]
+        for cabecera in cabeceras:
+            antes = self.doble.lecturas
+            codigo, cuerpo = _pedir(self.puerto, [1], cabeceras=cabecera)
+            self.assertEqual(codigo, 401, cabecera)
+            self.assertEqual(cuerpo, ERROR_LLAVE)
+            self.assertEqual(self.doble.lecturas, antes, "leyó NocoDB sin la llave de Proyectos: %r" % cabecera)
+
+    def test_N3_con_la_llave_200_y_solo_id_y_nombre_en_toda_la_respuesta(self):
+        codigo, cuerpo = _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(codigo, 200)
+        self.assertEqual(sorted(cuerpo), ["personas"])
+        self.assertEqual(len(cuerpo["personas"]), 2)
+        for fila in cuerpo["personas"]:
+            self.assertEqual(set(fila), {"id", "nombre"})
+        # Recorre TODA la respuesta: ninguna clave fuera de `personas`, `id` y `nombre`, a cualquier profundidad.
+        self.assertEqual(_claves_de(cuerpo), {"personas", "id", "nombre"})
+        self.assertEqual([f["nombre"] for f in cuerpo["personas"]], ["Persona de prueba 1", "Persona de prueba 2"])
+
+    def test_N4_orden_pedido_sin_repetidos_y_los_que_no_salen_no_se_dicen(self):
+        casos = {
+            (2, 1): [2, 1],
+            (1, 1, 2): [1, 2],
+            (1, 999, 2): [1, 2],          # 999 no existe
+            (1, 3, 2): [1, 2],            # 3 está quitada
+            (1, 4, 2): [1, 2],            # 4 está unida
+            (999,): [],
+            (3,): [],
+            (4,): [],
+            (): [],
+        }
+        for ids, esperado in casos.items():
+            codigo, cuerpo = _pedir(self.puerto, list(ids), cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+            self.assertEqual(codigo, 200, ids)
+            self.assertEqual([f["id"] for f in cuerpo["personas"]], esperado, ids)
+        # Un id que no existe y una ficha quitada dan la misma respuesta: no se distingue cuál es.
+        _, con_inexistente = _pedir(self.puerto, [999], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        _, con_quitada = _pedir(self.puerto, [3], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(con_inexistente, con_quitada)
+
+    def test_N4b_lista_vacia_no_lee_nocodb(self):
+        antes = self.doble.lecturas
+        codigo, cuerpo = _pedir(self.puerto, [], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual((codigo, cuerpo), (200, {"personas": []}))
+        self.assertEqual(self.doble.lecturas, antes)
+
+    def test_N5_la_pareja_no_se_abre_entre_grupos(self):
+        antes = self.doble.lecturas
+        codigo, _ = _pedir(self.puerto, [1], cabeceras={CABECERA_PROYECTOS: LLAVE_REGISTRO})
+        self.assertEqual(codigo, 401, "la llave de Registro abrió la ruta de nombres")
+        self.assertEqual(self.doble.lecturas, antes)
+        codigo, _ = _pedir(self.puerto, [1], cabeceras={CABECERA_REGISTRO: LLAVE_PROYECTOS})
+        self.assertEqual(codigo, 401, "la llave de Proyectos, en la cabecera de Registro, abrió la ruta de nombres")
+        self.assertEqual(self.doble.lecturas, antes)
+        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona de prueba", "limite": 3}), (RUTA_CREDITO, {"telefono": "18097770001"}),
+                             (RUTA_CREDITOS_VIVOS, {}), (RUTA_PROYECTOS, {"q": "Persona de prueba", "limite": 3})):
+            antes = self.doble.lecturas
+            codigo, _ = _post(self.puerto, ruta, json.dumps(cuerpo).encode("utf-8"), {CABECERA_REGISTRO: LLAVE_PROYECTOS})
+            if ruta == RUTA_PROYECTOS:
+                codigo, _ = _post(self.puerto, ruta, json.dumps(cuerpo).encode("utf-8"), {CABECERA_PROYECTOS: LLAVE_REGISTRO})
+            self.assertEqual(codigo, 401, "la llave de Proyectos o la de Registro abrió " + ruta)
+            self.assertEqual(self.doble.lecturas, antes, ruta)
+        codigo, _ = _pedir(self.puerto, [1], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(codigo, 200)
+        codigo, _ = _post(self.puerto, RUTA_BUSCAR, json.dumps({"q": "Persona de prueba", "limite": 3}).encode("utf-8"),
+                          {CABECERA_REGISTRO: LLAVE_REGISTRO})
+        self.assertEqual(codigo, 200, "la llave de Registro debe seguir abriendo /buscar")
+
+    def test_N6_la_respuesta_no_trae_contacto_ni_notas(self):
+        codigo, cuerpo = _pedir(self.puerto, [1], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(codigo, 200)
+        texto = json.dumps(cuerpo, ensure_ascii=False)
+        self.assertIn("Persona de prueba 1", texto)
+        for secreto in SECRETOS:
+            self.assertNotIn(secreto, texto, "salió un dato de la ficha: " + secreto)
+        # La misma ficha, en /buscar con la llave de Registro, SI trae esos datos: el dato estaba en la lectura.
+        codigo_registro, con_datos = _post(self.puerto, RUTA_BUSCAR,
+                                           json.dumps({"q": "Persona de prueba 1", "limite": 1}).encode("utf-8"),
+                                           {CABECERA_REGISTRO: LLAVE_REGISTRO})
+        self.assertEqual(codigo_registro, 200)
+        for secreto in SECRETOS:
+            self.assertIn(secreto, con_datos, "el dato no estaba en la lectura, la prueba no vale: " + secreto)
+
+    def test_N7_cuerpo_malo_y_tope(self):
+        cuerpos = [b'{"ids": "1"}', b'{"ids": ["1"]}', b'{"ids": [0]}', b'{"ids": [-1]}', b'{"ids": [1.0]}', b'{"ids": [true]}',
+                   b'{"ids": [null]}', b'{"ids": [1], "x": 1}', b'{}', b'{"ids": 1}', b"no es json", b"[]", b'{"id": [1]}']
+        cuerpos.append(json.dumps({"ids": [1] * (TOPE + 1)}).encode("utf-8"))
+        for crudo in cuerpos:
+            antes = self.doble.lecturas
+            codigo, _ = _post(self.puerto, RUTA_NOMBRES, crudo, {CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+            self.assertEqual(codigo, 400, crudo[:60])
+            self.assertEqual(self.doble.lecturas, antes, "leyó NocoDB con un cuerpo malo: %r" % crudo[:60])
+        codigo, cuerpo = _pedir(self.puerto, list(range(1, TOPE + 1)), cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(codigo, 200, "%d ids deben pasar" % TOPE)
+        self.assertEqual([f["id"] for f in cuerpo["personas"]], [1, 2])
+
+    def test_N8_una_linea_por_pedido_sin_datos(self):
+        antes = _leer(self.salida).count("[PROYECTOS-NOMBRES]")
+        _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: "mala"})
+        _post(self.puerto, RUTA_NOMBRES, b'{"ids": ["Persona de prueba 1"]}', {CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        lineas = [l for l in _leer(self.salida).splitlines() if "[PROYECTOS-NOMBRES]" in l]
+        self.assertEqual(len(lineas) - antes, 3, "tres pedidos, tres líneas")
+        for linea in lineas:
+            for dato in ("Persona de prueba", "18097770001", "p1@ejemplo.test", "nota", "@p1prueba"):
+                self.assertNotIn(dato, linea)
+        self.assertIn("codigo=200", lineas[-3])
+        self.assertIn("codigo=401", lineas[-2])
+        self.assertIn("codigo=400", lineas[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()
