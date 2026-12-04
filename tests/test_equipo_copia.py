@@ -18,9 +18,9 @@ sustituyen por `DobleNocoDB`, que guarda filas y columnas en memoria y cuenta ca
   K11 el modo que cuenta no escribe: ni `base._nc_directo` con método distinto de GET, ni `equipo_columnas._pedir` POST, ni `escribir`.
   K12 el .txt de conteo no trae nombres, teléfonos ni chats de prueba.
   K13 el archivo de perfiles: «Id -> perfil, perfil»; un Id sin línea o con «->» vacío queda sin perfiles; un perfil fuera de la lista da error.
-  K14 el modo de escribir no toca una «dudosa»: ni crea su ficha ni la marca.
+  K14 el modo de escribir no toca una «dudosa» ni una «nueva»: no crea fichas ni marca las que faltan.
   K15 el miembro inactivo, sin chat, se copia igual: marca, activo = no, perfiles del archivo. No es dudoso.
-  K16 --de-verdad crea las columnas que faltan y escribe SOLO las cuatro equipo_* en fichas existentes; crea la nueva.
+  K16 --de-verdad crea las columnas que faltan y escribe SOLO las cuatro equipo_* en fichas existentes; no crea fichas.
   K19 la columna de perfiles es una lista cerrada (MultiSelect) con los cinco perfiles.
   K20 --de-verdad escribe equipo_activo igual que tecnicos.activo (también para el inactivo).
   K17 --de-verdad corre dos veces: la segunda no crea columnas, no crea fichas, no escribe nada que cambie el estado.
@@ -237,26 +237,20 @@ class TestModoQueCuenta(unittest.TestCase):
 
 class TestEscribir(unittest.TestCase):
 
-    def test_K14_dudosa_no_se_crea_ni_se_marca(self):
+    def test_K14_dudosa_y_nueva_no_se_crean_ni_se_marcan(self):
         tecnicos = [_tec(51, "Pedro Prueba", telefono="8095558001"), _tec(52, "Quique Prueba"), _tec(53, "Rosa Prueba", telefono="8095558003")]
         fichas = [_ficha(61, "Pedro Prueba", "8095558001"), _ficha(62, "Quique Prueba"), _ficha(63, "Quique Prueba")]
         filas = ec.clasificar(tecnicos, fichas)
         self.assertEqual([f["accion"] for f in filas], ["marcar", "dudosa", "nueva"])
-        recibidos, pedidos = [], []
-
-        def recibir(dato):
-            recibidos.append(dato)
-            return {"estado": "aplicado", "ficha_id": 70}
+        pedidos = []
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(equipo_columnas, "main", return_value=0), \
-                mock.patch.object(ec.personas, "recibir", side_effect=recibir), \
+                mock.patch.object(ec.personas, "recibir", side_effect=AssertionError("el guion no crea fichas")), \
                 mock.patch.object(base, "nc", side_effect=lambda m, r, body=None, query=None: pedidos.append((m, body))):
             with redirect_stdout(io.StringIO()):
                 rc = ec.escribir(filas, tecnicos, os.path.join(tmp, "eq.json"))
         self.assertEqual(rc, 0)
-        self.assertEqual(len(recibidos), 1)
-        self.assertEqual(recibidos[0]["nombre"], "Rosa Prueba")
-        self.assertEqual([b[0]["Id"] for m, b in pedidos], [61, 70])
+        self.assertEqual([b[0]["Id"] for m, b in pedidos], [61])     # solo la marcada; ni la dudosa ni la nueva
 
     def test_K16_K17_de_verdad_dos_veces_en_un_doble(self):
         tecnicos = [_tec(1, "Ana Prueba", telefono="809-555-0101", activo=True, chat_id="111"),
@@ -293,7 +287,7 @@ class TestEscribir(unittest.TestCase):
         esc1 = list(doble.escrituras)
         # K16: las cuatro columnas se crearon, y solo esas
         self.assertEqual(sorted(c for m, t, c in [(e[0], e[1], e[2]) for e in esc1 if e[0] == "POST_COLUMNA"]), sorted(COLS_EQUIPO))
-        self.assertEqual(sum(1 for e in esc1 if e[0] == "POST" and e[1] == base.T_PERSONAS), 1)          # una ficha nueva (Beto)
+        self.assertEqual(sum(1 for e in esc1 if e[0] == "POST" and e[1] == base.T_PERSONAS), 0)          # el guion no crea fichas
         for e in esc1:
             if e[0] == "PATCH":
                 self.assertTrue(set(e[3]) <= set(COLS_EQUIPO) | {"Id"}, "PATCH fuera de las cuatro columnas: %s" % e[3])
@@ -301,12 +295,12 @@ class TestEscribir(unittest.TestCase):
         tocadas = {e[2] for e in esc1 if e[0] == "PATCH" and e[1] == base.T_PERSONAS}
         self.assertNotIn(14, tocadas)                                                                  # dudosa (dos con mismo número)
         self.assertNotIn(15, tocadas)                                                                  # dudosa (teléfono distinto, mismo nombre)
+        self.assertNotIn("2", mapa1)                                                                  # la nueva (Beto) no tiene ficha: falta
         self.assertEqual(mapa1.get("3"), 12)                                                           # inactivo sin chat: copiado a su ficha
         # K20: equipo_activo sale de tecnicos.activo, también para el inactivo (12 = Carla, activo no)
         activo_en_doble = {f["Id"]: f.get("equipo_activo") for f in doble.filas[base.T_PERSONAS]}
         self.assertIs(activo_en_doble[10], True)                                                       # Ana, activa
         self.assertIs(activo_en_doble[12], False)                                                      # Carla, inactiva
-        self.assertIs(activo_en_doble[mapa1["2"]], True)                                               # Beto, la nueva, activo
         # K17: la segunda vez no crea columnas, no crea fichas y no cambia el estado
         self.assertEqual(correr(), 0)
         self.assertEqual(doble.estado(), primera)
