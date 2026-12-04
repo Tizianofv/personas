@@ -20,8 +20,8 @@ Qué garantiza y con qué prueba:
       igual (E1 los cubre como escenarios de pareja). Antes, esa parte de E4 esperaba 409; ahora espera lo que escribe la entrada.
   E7  AVISOS COMO LA APP (21-nov-2026): los escenarios de E1 con aviso (ficha existente) dan la misma pareja que la entrada, y la fila
       queda `por_resolver` cuando la App la deja así. Sin prueba contra la App en vivo aquí: la pareja es programa contra programa; el
-      contrato con la App va en `tests/test_contrato_entrada_aviso.py` (la App en vivo, en su proceso, con `PERSONAS_APP_RAMA`).
-  E8  (movida a `tests/test_contrato_entrada_aviso.py`, C3: compara contra la App, no contra el programa.)
+      el contrato con la App se quitó (db80e06): la App ya no escribe la entrada (su `entrada_fichas` contesta 404 o reenvía al programa).
+  E8  (la comparación con la App, C3, se quitó en db80e06 con su prueba; ya no hay escritura local de la App que comparar.)
   E9  Un `por_resolver` sin aviso no informativo: 502 `sin_confirmar` y cero escrituras (como `_entrada_confirmado` de la App).
   E10 La fila toma la ficha de su aviso cuando la puerta no la nombra (como la App, `entrada_procesar`).
   E11 Clave única: la fila de aviso que ya existe no se planea otra vez (como la App: busca la clave antes de escribir).
