@@ -172,6 +172,17 @@ class TestDecision(unittest.TestCase):
         self.assertEqual((f["accion"], f["ficha_id"], f["activo"], f["chat"], f["puesto"]), ("marcar", 31, False, False, "administrativo"))
 
 
+class TestUnaFichaUnaPersona(unittest.TestCase):
+
+    def test_K18_telefono_y_nombre_que_caen_en_la_misma_ficha_quedan_dudosos(self):
+        # Claves distintas (uno por teléfono, otro por nombre) que llegan a la misma ficha 99: ninguno de los dos se marca.
+        tecnicos = [_tec(80, "Ruth Prueba", telefono="8095558080"), _tec(81, "Sami Prueba", telefono=None)]
+        fichas = [_ficha(99, "Sami Prueba", "8095558080")]
+        filas = ec.clasificar(tecnicos, fichas)
+        self.assertEqual([f["accion"] for f in filas], ["dudosa", "dudosa"])
+        self.assertEqual([f["ficha_id"] for f in filas], [None, None])
+
+
 class TestModoQueCuenta(unittest.TestCase):
 
     def _correr(self, tecnicos, fichas, escrituras):

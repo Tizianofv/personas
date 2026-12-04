@@ -135,6 +135,16 @@ def clasificar(tecnicos, fichas, puestos=None):
     for f in filas:
         if f["_clave"] is not None and cuenta[f["_clave"]] > 1:
             f["accion"], f["ficha_id"] = "dudosa", None
+    # Y si una MISMA ficha sale para más de un miembro, por la vía que sea (teléfono en uno, nombre en otro, etc.),
+    # esos miembros quedan dudosos: ninguno de ellos se escribe.
+    por_ficha = {}
+    for f in filas:
+        if f["accion"] == "marcar" and f["ficha_id"] is not None:
+            por_ficha.setdefault(f["ficha_id"], []).append(f)
+    for grupo in por_ficha.values():
+        if len(grupo) > 1:
+            for f in grupo:
+                f["accion"], f["ficha_id"] = "dudosa", None
     for f in filas:
         del f["_clave"]
     return filas
