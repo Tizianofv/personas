@@ -391,6 +391,9 @@ PORTAL_COLUMNAS_NO_DATO = frozenset({
     "unida_a",                                                # la marca de una ficha unida a otra
     "quitada_el",                                             # la marca de una ficha guardada aparte (borrada de Personas)
 })
+# Pieza 1 del equipo (3-dic-2026): las cuatro columnas de la marca de miembro no son datos de la pantalla del portal; no se enseñan
+# ni hacen aparecer el aviso de «columnas sin clasificar». Las lee solo `personas_equipo.py`.
+PORTAL_COLUMNAS_NO_DATO = PORTAL_COLUMNAS_NO_DATO | frozenset(_base.EQUIPO_COLUMNAS.values())
 _PORTAL_TIPOS_DE_ENLACE = frozenset({"LinkToAnotherRecord", "Links", "ForeignKey"})
 
 

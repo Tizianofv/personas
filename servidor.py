@@ -11,6 +11,9 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
   POST /api/servicio/personas/proyectos/nombres  {"ids": [...]} misma llave (PERSONAS_PROYECTOS_LLAVE). Lee nombres por id:
        {"personas": [{id, nombre}, ...]}, solo esos dos campos; ids que no salen no se dicen; tope de 50 ids (`NOMBRES_IDS_MAX`).
+  POST /api/servicio/personas/equipo/miembros, /equipo/chat   cabecera X-Personas-Equipo-Llave (llave por lector:
+       PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
+       de las fichas con la marca de miembro. Ninguna de las cuatro vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.
   GET  /api/servicio/personas/config                                     cabecera X-Personas-Lectura-Llave
   GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
 
@@ -102,6 +105,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base
 import personas_cuenta
 import personas_entrada
+import personas_equipo
 import personas_escritura_rutas
 import personas_escrituras
 import personas_lectura
@@ -175,6 +179,9 @@ FUNCIONES = {
     "bandeja": personas_servicio_rutas.bandeja, "creditos_vivos": personas_servicio_rutas.creditos_vivos,
 }
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
+# Pieza 1 del equipo en Personas (3-dic-2026): una llave por lector, leída una vez al arrancar. Ver `personas_equipo.py`.
+LLAVES_EQUIPO = personas_equipo.llaves_de_entorno(os.environ)
+ERROR_EQUIPO_SIN_LLAVES = {"ok": False, "error": "llaves de lectura del equipo sin configurar en Personas"}
 ERROR_IDENTIDAD = {"error": "identidad de portal ausente o no corresponde a la ruta"}
 
 # TABLA ÚNICA de las lecturas: patrón de ruta (el mismo texto que la App usa) -> (nombre de la lectura en `personas_portal_lectura`,
@@ -378,6 +385,27 @@ class Manejador(BaseHTTPRequestHandler):
         print("[PROYECTOS-NOMBRES] codigo=%s ms=%d" % (codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _equipo(self, ruta):
+        """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
+        `[EQUIPO]` por pedido, también cuando lo rechaza: el lector (su nombre, no la llave), la ruta, el código y el tiempo. Sin
+        cuerpo, sin chat y sin datos de ninguna ficha."""
+        inicio = time.monotonic()
+        lector = None
+        if not personas_equipo.hay_llaves(LLAVES_EQUIPO):
+            codigo, cuerpo = 503, ERROR_EQUIPO_SIN_LLAVES
+        else:
+            lector = personas_equipo.lector_de_la_llave(self.headers.get(personas_equipo.CABECERA_EQUIPO_LLAVE), LLAVES_EQUIPO)
+            if lector is None:
+                codigo, cuerpo = 401, ERROR_LLAVE
+            elif ruta == personas_equipo.EQUIPO_MIEMBROS_RUTA:
+                codigo, cuerpo = personas_equipo.miembros(base, self._pedido())
+            else:
+                codigo, cuerpo = personas_equipo.de_chat(base, self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        # La línea se escribe ANTES de contestar, como las de Proyectos: si fuera después, el cliente podría leer la respuesta antes.
+        print("[EQUIPO] ruta=%s lector=%s codigo=%s ms=%d" % (ruta, lector or "-", codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def do_POST(self):
         base.estrenar_la_cuenta_de_escrituras()     # cada pedido empieza sin escrituras mandadas (como `estrenar_el_pedido` de la App)
         ruta = urllib.parse.urlsplit(self.path).path
@@ -385,6 +413,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:
             return self._proyectos_nombres()
+        if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA):
+            return self._equipo(ruta)
         if ruta == ENTRADA_RUTA:
             # La llave de la entrada se mira ANTES de leer el cuerpo. Sin ella, con otra o con la variable vacía: 401 y no se escribe nada.
             if not lucy_llave_valida(self.headers.get("X-Personas-Entrada-Llave"), LLAVE_PERSONAS_ENTRADA):

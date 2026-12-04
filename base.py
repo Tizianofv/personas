@@ -40,6 +40,13 @@ T_SESIONES = "mja78x7qcagta8z"
 
 T_PERSONAS = "mhh7qqeru2ez8q1"
 
+# Pieza 1 del diseño «El equipo vive en Personas» (`disenos/equipo-en-personas/DISENO.md`, aprobado 3-dic-2026): la marca de miembro
+# del equipo vive en la ficha de Personas. Son las cuatro columnas de la tabla `personas`; los nombres son provisionales hasta que
+# `tools/equipo_columnas.py` (GET de metadatos, y crear solo con `--crear`) confirme qué existe en NocoDB. Ninguna pantalla ni ruta
+# del programa las escribe: las pone quien da de alta a un miembro (Tiziano, en NocoDB).
+EQUIPO_COLUMNAS = {"marca": "equipo_miembro", "puesto": "equipo_puesto", "chat": "equipo_chat", "activo": "equipo_activo"}
+EQUIPO_PUESTOS = ("tecnico", "administrativo")
+
 T_BANDEJA_PERSONAS = os.environ.get("NOCODB_T_BANDEJA_PERSONAS", "").strip()
 
 T_UNIONES_PERSONAS = os.environ.get("NOCODB_T_UNIONES_PERSONAS", "").strip()

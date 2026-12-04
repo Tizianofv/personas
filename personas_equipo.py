@@ -1,0 +1,106 @@
+# -*- coding: utf-8 -*-
+"""EL EQUIPO EN PERSONAS, pieza 1 (`disenos/equipo-en-personas/DISENO.md`, aprobado por Tiziano el 3-dic-2026).
+
+Una ficha de Personas puede llevar la marca de miembro del equipo: la marca, el puesto (técnico o administrativo), el chat de
+Telegram y si está activo (`base.EQUIPO_COLUMNAS`). Esta pieza solo LEE. Cada lector tiene su llave propia (una variable por
+lector: `PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`), en la cabecera `X-Personas-Equipo-Llave`:
+
+  POST /api/servicio/personas/equipo/miembros   {}            -> 200 {"miembros": [{id, nombre, puesto, chat, activo}, ...]}
+  POST /api/servicio/personas/equipo/chat       {"chat": t}   -> 200 {"persona": {id, nombre, puesto, chat, activo}} o {"persona": null}
+
+Reglas: solo fichas con la marca, no unidas ni guardadas aparte. El puesto que no sea «tecnico» ni «administrativo» sale como
+`null`. La búsqueda por chat solo contesta a un miembro ACTIVO; si dos miembros activos tienen el mismo chat, 409 y no se elige
+ninguno. No se escribe nada. Ninguna respuesta trae teléfono, correo, notas ni ids de otra tabla.
+
+Sin copia: esto lee la ficha de Personas en vivo. No cambia las respuestas de ninguna ruta que ya existe.
+"""
+import hmac
+
+import base
+import personas
+import personas_servicio_rutas
+
+LECTORES = ("proyectos", "lucy", "natalia", "registro")
+CABECERA_EQUIPO_LLAVE = "X-Personas-Equipo-Llave"
+EQUIPO_MIEMBROS_RUTA = "/api/servicio/personas/equipo/miembros"
+EQUIPO_CHAT_RUTA = "/api/servicio/personas/equipo/chat"
+CHAT_LARGO_MAX = 64
+_COL = base.EQUIPO_COLUMNAS
+EQUIPO_CAMPOS = "Id,nombre,%s,%s,%s,%s,unida_a,quitada_el" % (_COL["marca"], _COL["puesto"], _COL["chat"], _COL["activo"])
+
+
+def llaves_de_entorno(entorno):
+    """`{lector: llave}` desde las variables `PERSONAS_EQUIPO_LLAVE_<LECTOR>`. Una variable vacía queda vacía (no abre nada)."""
+    return {lector: str(entorno.get("PERSONAS_EQUIPO_LLAVE_" + lector.upper(), "") or "").strip() for lector in LECTORES}
+
+
+def hay_llaves(llaves):
+    """¿Hay al menos una llave configurada? Si no, la lectura contesta 503 (como la de Proyectos con la variable vacía)."""
+    return any(llaves.values())
+
+
+def lector_de_la_llave(pedida, llaves):
+    """El nombre del lector cuya llave es `pedida`, o `None`. Una llave vacía no acepta nada. Compara todas, en tiempo constante."""
+    encontrado = None
+    for lector, esperada in llaves.items():
+        if esperada and hmac.compare_digest(str(pedida or "").encode("utf-8", "replace"), esperada.encode("utf-8")):
+            encontrado = lector
+    return encontrado
+
+
+def _texto(valor):
+    """El chat como texto recortado: un número (Telegram) o un texto. Lo demás (vacío, nulo, booleano) es «ninguno»."""
+    if valor is None or isinstance(valor, bool):
+        return ""
+    if isinstance(valor, int):
+        return str(valor)
+    if isinstance(valor, str):
+        return valor.strip()
+    return ""
+
+
+def _miembro(fila):
+    puesto = fila.get(_COL["puesto"])
+    return {
+        "id": personas._anotaciones_entero(fila.get("Id")),
+        "nombre": fila.get("nombre"),
+        "puesto": puesto if puesto in base.EQUIPO_PUESTOS else None,
+        "chat": _texto(fila.get(_COL["chat"])) or None,
+        "activo": fila.get(_COL["activo"]) is True,
+    }
+
+
+def miembros_leidos(s):
+    """Los miembros del equipo: fichas con la marca, no unidas ni guardadas aparte, con id entero. Lanza si Personas no se puede leer."""
+    filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, EQUIPO_CAMPOS)
+    return [_miembro(f) for f in filas
+            if f.get(_COL["marca"]) is True and not personas.ficha_fuera(f) and personas._anotaciones_entero(f.get("Id")) is not None]
+
+
+def miembros(s, cuerpo):
+    """`POST .../equipo/miembros`: el cuerpo va vacío (`{}`, o sin cuerpo)."""
+    if cuerpo not in (None, {}):
+        return 400, {"ok": False, "error": "El pedido de miembros va vacío: {}."}
+    try:
+        lista = miembros_leidos(s)
+    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista falsa
+        return 502, dict(personas_servicio_rutas.ERROR_FIJO_LECTURA)
+    return 200, {"miembros": lista}
+
+
+def de_chat(s, cuerpo):
+    """`POST .../equipo/chat` con `{"chat": texto o número}`: la ficha del miembro ACTIVO con ese chat, o `null`."""
+    if not (isinstance(cuerpo, dict) and set(cuerpo) == {"chat"} and isinstance(cuerpo["chat"], (str, int))
+            and not isinstance(cuerpo["chat"], bool)):
+        return 400, {"ok": False, "error": "El pedido de chat es {\"chat\": \"texto o número\"}."}
+    texto = _texto(cuerpo["chat"])
+    if not texto or len(texto) > CHAT_LARGO_MAX:
+        return 400, {"ok": False, "error": "El chat va vacío o es demasiado largo."}
+    try:
+        lista = miembros_leidos(s)
+    except Exception:                                    # noqa: BLE001
+        return 502, dict(personas_servicio_rutas.ERROR_FIJO_LECTURA)
+    casan = [m for m in lista if m["chat"] == texto and m["activo"]]
+    if len(casan) > 1:
+        return 409, {"ok": False, "error": "Hay más de un miembro activo con ese chat; no se elige ninguno."}
+    return 200, {"persona": casan[0] if casan else None}
