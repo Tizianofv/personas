@@ -148,6 +148,12 @@ class TestDecision(unittest.TestCase):
         self.assertEqual([f["accion"] for f in filas], ["dudosa", "dudosa"])
         self.assertEqual([f["ficha_id"] for f in filas], [None, None])
 
+    def test_K8b_dos_miembros_con_el_mismo_numero_sin_ficha_quedan_dudosos(self):
+        # Ninguna ficha: las dos serían «nueva» con el mismo número. Sin este chequeo se crearían dos fichas para una persona.
+        tecnicos = [_tec(16, "Lupe", telefono="8095550911"), _tec(17, "Mono", telefono="809-555-0911")]
+        filas = ec.clasificar(tecnicos, [])
+        self.assertEqual([f["accion"] for f in filas], ["dudosa", "dudosa"])
+
     def test_K9_ficha_unida_o_quitada_no_cuenta(self):
         fichas = [_ficha(21, "Lara", "8095551010", unida_a=99), _ficha(22, "Mario", "8095551111", quitada_el="2026-11-01")]
         filas = ec.clasificar([_tec(12, "Lara", telefono="8095551010"), _tec(13, "Mario", telefono="8095551111")], fichas)
