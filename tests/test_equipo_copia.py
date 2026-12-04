@@ -22,6 +22,7 @@ sustituyen por `DobleNocoDB`, que guarda filas y columnas en memoria y cuenta ca
   K15 el miembro inactivo, sin chat, se copia igual: marca, activo = no, perfiles del archivo. No es dudoso.
   K16 --de-verdad crea las columnas que faltan y escribe SOLO las cuatro equipo_* en fichas existentes; crea la nueva.
   K19 la columna de perfiles es una lista cerrada (MultiSelect) con los cinco perfiles.
+  K20 --de-verdad escribe equipo_activo igual que tecnicos.activo (también para el inactivo).
   K17 --de-verdad corre dos veces: la segunda no crea columnas, no crea fichas, no escribe nada que cambie el estado.
 """
 import copy
@@ -301,6 +302,11 @@ class TestEscribir(unittest.TestCase):
         self.assertNotIn(14, tocadas)                                                                  # dudosa (dos con mismo número)
         self.assertNotIn(15, tocadas)                                                                  # dudosa (teléfono distinto, mismo nombre)
         self.assertEqual(mapa1.get("3"), 12)                                                           # inactivo sin chat: copiado a su ficha
+        # K20: equipo_activo sale de tecnicos.activo, también para el inactivo (12 = Carla, activo no)
+        activo_en_doble = {f["Id"]: f.get("equipo_activo") for f in doble.filas[base.T_PERSONAS]}
+        self.assertIs(activo_en_doble[10], True)                                                       # Ana, activa
+        self.assertIs(activo_en_doble[12], False)                                                      # Carla, inactiva
+        self.assertIs(activo_en_doble[mapa1["2"]], True)                                               # Beto, la nueva, activo
         # K17: la segunda vez no crea columnas, no crea fichas y no cambia el estado
         self.assertEqual(correr(), 0)
         self.assertEqual(doble.estado(), primera)
