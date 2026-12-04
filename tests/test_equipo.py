@@ -166,7 +166,10 @@ class TestEquipoEnPersonas(unittest.TestCase):
         doble_mod.TABLAS[doble_mod.T_PERSONAS] = cls.previa
 
     def _tabla(self, con_equipo):
-        filas = copy.deepcopy(self.original) + (copy.deepcopy(FILAS_EQUIPO) if con_equipo else [])
+        # Con el equipo, las fichas de hoy también traen las columnas nuevas (en NocoDB salen como null): así se ve si una ruta
+        # de hoy empieza a enseñarlas.
+        existentes = [dict(f, **{c: None for c in C.values()}) if con_equipo else copy.deepcopy(f) for f in self.original]
+        filas = existentes + (copy.deepcopy(FILAS_EQUIPO) if con_equipo else [])
         doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
 
     def setUp(self):
