@@ -69,6 +69,13 @@ def ficha_fuera(fila):
     return ficha_unida(fila) or ficha_quitada(fila)
 
 
+def sin_columnas_del_equipo(fila):
+    """La ficha sin las columnas de la marca de miembro del equipo (`base.EQUIPO_COLUMNAS`). Las lecturas que devuelven la ficha
+    ENTERA de hoy (`fichas` e `identidad` de `personas_lectura.py`) la usan: esas columnas existen en NocoDB desde la pieza 1 y
+    aparecerían en su respuesta. El equipo sale solo por `personas_equipo.py`."""
+    return {k: v for k, v in fila.items() if k not in _base.EQUIPO_COLUMNAS.values()}
+
+
 # ---------- cache de personas (para búsqueda con normalización) ----------
 
 _personas_cache = {"data": None, "ts": 0.0}

@@ -49,6 +49,7 @@ RUTA_CHAT = "/api/servicio/personas/equipo/chat"
 RUTA_BUSCAR = "/api/servicio/personas/buscar"
 CABECERA = "X-Personas-Equipo-Llave"
 CABECERA_REGISTRO = "X-Personas-Registro-Llave"
+CABECERA_LECTURA = "X-Personas-Lectura-Llave"
 LLAVES = {
     "proyectos": "llave-equipo-prueba-proyectos",
     "lucy": "llave-equipo-prueba-lucy",
@@ -277,6 +278,80 @@ class TestEquipoEnPersonas(unittest.TestCase):
         self.assertFalse(marca & set(personas.FICHA_EDITABLES))
         self.assertFalse(marca & set(personas.PORTAL_EDITABLES))
         self.assertTrue(marca <= set(personas.PORTAL_COLUMNAS_NO_DATO))
+
+
+class TestLoQueExisteHoy(unittest.TestCase):
+    """Q13 a Q16: las lecturas de hoy no muestran las columnas de la marca aunque existan en NocoDB (con los datos presentes en el doble).
+    Se corre el camino de producción: el servidor real, con su propio doble; las columnas nuevas se ponen en la tabla del doble de este
+    proceso, y se devuelve la lista previa al terminar."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.previa = doble_mod.TABLAS[doble_mod.T_PERSONAS]
+        cls.original = copy.deepcopy(cls.previa)
+        cls.srv = _Servidor(LLAVES)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.parar()
+        doble_mod.TABLAS[doble_mod.T_PERSONAS] = cls.previa
+
+    def _tabla(self, con_equipo):
+        existentes = [dict(f, **{c: None for c in C.values()}) if con_equipo else copy.deepcopy(f) for f in self.original]
+        doble_mod.TABLAS[doble_mod.T_PERSONAS] = existentes + (copy.deepcopy(FILAS_EQUIPO) if con_equipo else [])
+
+    def _pedir_fichas(self, con_equipo):
+        self._tabla(con_equipo)
+        return self.srv.pedir("/api/servicio/personas/fichas", {}, doble_mod.LLAVE_LECTURA, CABECERA_LECTURA)
+
+    # Q13: /fichas devuelve la ficha entera, pero sin las columnas de la marca; las mismas fichas que sin la marca
+    def test_Q13_fichas_sin_columnas_de_equipo(self):
+        codigo_con, con = self._pedir_fichas(True)
+        codigo_sin, sin = self._pedir_fichas(False)
+        self.assertEqual((codigo_con, codigo_sin), (200, 200))
+        self.assertNotIn("equipo_", json.dumps(con), "fichas muestra una columna de equipo")
+        ids_originales = {f["Id"] for f in self.original}
+        por_id_con = {f["Id"]: f for f in con if f["Id"] in ids_originales}
+        por_id_sin = {f["Id"]: f for f in sin if f["Id"] in ids_originales}
+        self.assertEqual(por_id_con, por_id_sin, "las fichas de hoy cambian al existir la marca")
+        self.assertTrue(any(f["Id"] == 101 for f in con), "la ficha del equipo debe estar en fichas (solo sin su marca)")
+
+    # Q14: /identidad: la ficha del equipo por su teléfono sale sin las columnas; la ficha de hoy, igual que sin la marca
+    def test_Q14_identidad_sin_columnas_de_equipo(self):
+        for telefono in ("18090000101", "18097770001"):
+            self._tabla(True)
+            codigo_con, con = self.srv.pedir("/api/servicio/personas/identidad", {"identidad": telefono}, doble_mod.LLAVE_LECTURA, CABECERA_LECTURA)
+            self._tabla(False)
+            codigo_sin, sin = self.srv.pedir("/api/servicio/personas/identidad", {"identidad": telefono}, doble_mod.LLAVE_LECTURA, CABECERA_LECTURA)
+            self.assertEqual((codigo_con, codigo_sin), (200, 200), telefono)
+            self.assertNotIn("equipo_", json.dumps(con), telefono)
+            self.assertTrue(con["fichas"], "la identidad %s debe traer al menos una ficha" % telefono)
+            if telefono == "18097770001":
+                self.assertEqual(con, sin, telefono)          # una ficha de hoy: igual con o sin la marca
+            else:
+                self.assertIn(101, [f["Id"] for f in con["fichas"]], "la ficha del equipo debe salir en identidad")
+
+    # Q15: las demás lecturas de fichas que ya existen, con las columnas presentes y la marca puesta
+    def test_Q15_las_demas_lecturas_no_muestran_el_equipo(self):
+        self._tabla(True)
+        casos = [
+            (RUTA_BUSCAR, {"q": "Tecnico", "limite": 12}, LLAVE_REGISTRO_PERSONAS, CABECERA_REGISTRO),
+            ("/api/servicio/personas/creditos-vivos", {}, LLAVE_REGISTRO_PERSONAS, CABECERA_REGISTRO),
+            ("/api/servicio/personas/pagina", {"q": "Tecnico"}, doble_mod.LLAVE_LECTURA, CABECERA_LECTURA),
+        ]
+        for ruta, cuerpo, llave, cabecera in casos:
+            codigo, resp = self.srv.pedir(ruta, cuerpo, llave, cabecera)
+            self.assertEqual(codigo, 200, ruta)
+            self.assertNotIn("equipo_", json.dumps(resp), "la lectura %s muestra una columna de equipo" % ruta)
+
+    # Q16: `campos_persona` (lo que crean y editan el check-in y el portal) no lleva las columnas de la marca al cuerpo
+    def test_Q16_el_checkin_no_escribe_la_marca(self):
+        import personas_escrituras
+        datos = {"nombre": "Prueba", "telefono": "18091230000", C["marca"]: True, C["puesto"]: "tecnico",
+                 C["chat"]: "700099", C["activo"]: True}
+        cuerpo = {}
+        personas_escrituras.campos_persona(datos, cuerpo)
+        self.assertFalse(set(cuerpo) & set(C.values()), "campos_persona lleva la marca al cuerpo: %s" % sorted(cuerpo))
 
 
 class TestEquipoSinLlaves(unittest.TestCase):

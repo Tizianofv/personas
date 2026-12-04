@@ -12,7 +12,9 @@ Reglas: solo fichas con la marca, no unidas ni guardadas aparte. El puesto que n
 `null`. La búsqueda por chat solo contesta a un miembro ACTIVO; si dos miembros activos tienen el mismo chat, 409 y no se elige
 ninguno. No se escribe nada. Ninguna respuesta trae teléfono, correo, notas ni ids de otra tabla.
 
-Sin copia: esto lee la ficha de Personas en vivo. No cambia las respuestas de ninguna ruta que ya existe.
+Sin copia: esto lee la ficha de Personas en vivo. Las rutas que ya existen NO muestran estas columnas: `fichas` e `identidad`, que
+devuelven la ficha entera, las quitan (`personas.sin_columnas_del_equipo`); las demás piden sus campos y no las incluyen. Esas pruebas
+están en `tests/test_equipo.py` (Q11, Q13 a Q15), con las columnas presentes en el doble.
 """
 import hmac
 

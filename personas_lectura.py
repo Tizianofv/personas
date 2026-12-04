@@ -15,11 +15,12 @@ Cada función devuelve `(codigo, cuerpo)`. `s` es el módulo `server`: se le pid
 puerta `mercadeo_personas.Puerta`, para que lo que una prueba reemplaza en `server` lo vea la ruta.
 
 Qué sale por cada una (campos exactos):
-  · fichas: todas las columnas que NocoDB devuelve para `personas` sin `fields`, leídas con el lector ESTRICTO de Personas
-    (`personas._anotaciones_leer_tabla`, el que usan leads y embudo). Salen TODAS las filas, también las unidas y las guardadas
-    (`quitada_el`): el filtro se queda en cada consumidor.
+  · fichas: todas las columnas que NocoDB devuelve para `personas` sin `fields`, MENOS las de la marca de equipo
+    (`personas.sin_columnas_del_equipo`; desde la pieza 1 del equipo, 3-dic-2026, esas columnas existen y no salen aquí), leídas con el
+    lector ESTRICTO de Personas (`personas._anotaciones_leer_tabla`, el que usan leads y embudo). Salen TODAS las filas, también las
+    unidas y las guardadas (`quitada_el`): el filtro se queda en cada consumidor.
   · identidad: `clave` (texto o `null`), `numero` (texto o `null`), `fichas` (filas de `fichas` cuyo teléfono da esa clave, sin las
-    guardadas aparte `quitada_el`). Las dos lecturas (el número y las fichas) son el lector ESTRICTO de Personas.
+    guardadas aparte `quitada_el` y sin las columnas de la marca de equipo, igual que `fichas`). Las dos lecturas (el número y las fichas) son el lector ESTRICTO de Personas.
   · anotaciones: las columnas de `campos` (o todas si no hay `campos`) de `T_PERSONAS_ANOTACIONES`, filtradas por `where`, leídas
     con el mismo lector estricto que fichas.
   · pagina: la salida de `personas.portal_personas_pagina` leyendo con el lector ESTRICTO de la lista (`personas._portal_leer_todas_estricta`)
@@ -69,7 +70,7 @@ def identidad(s, cuerpo):
         numero = personas.numeros_de_identidades_estricto([ident], lambda where: _fichas_para_numero(s, where))[ident]
         fichas = []
         if clave is not None:
-            fichas = [f for f in personas._anotaciones_leer_tabla(s.T_PERSONAS)
+            fichas = [personas.sin_columnas_del_equipo(f) for f in personas._anotaciones_leer_tabla(s.T_PERSONAS)
                       if not personas.ficha_quitada(f) and personas._telefono_de_ficha(f.get("telefono")) == clave]
     except Exception:                                    # noqa: BLE001 — el texto del error no sale (puede traer datos de NocoDB)
         return 502, dict(ERROR_FIJO_LECTURA)
@@ -83,7 +84,7 @@ def fichas(s, cuerpo):
         filas = personas._anotaciones_leer_tabla(s.T_PERSONAS)
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: no hay lista completa
         return 502, dict(ERROR_FIJO_LECTURA)
-    return 200, filas
+    return 200, [personas.sin_columnas_del_equipo(f) for f in filas]
 
 
 def _campos_validos(campos):
