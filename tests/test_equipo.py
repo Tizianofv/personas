@@ -8,9 +8,9 @@ añaden a la tabla del doble de ESTE proceso (el doble vive aquí), y se quitan 
   Q1  con las cuatro llaves VACÍAS: 503 con cualquier cabecera, y no se lee NocoDB.
   Q2  con llave vacía, mala, la de otro lector (Registro en Lucy, etc.) o sin cabecera: 401, y no se lee NocoDB (ambas rutas).
   Q3  con la llave de cada lector: 200 en `miembros`; la línea `[EQUIPO]` dice el lector (no la llave) y el código.
-  Q4  `miembros` trae SOLO las fichas con la marca: no las que no la tienen, no las unidas, y sí las que tienen chat vacío o puesto raro.
-  Q5  cada miembro trae solo `id, nombre, puesto, chat, activo` (ni teléfono ni notas); ningún dato secreto de prueba sale en la respuesta.
-  Q6  puesto «tecnico»/«administrativo» tal cual; otro valor sale `null`; `activo` es verdadero solo si la ficha lo tiene en verdadero.
+  Q4  `miembros` trae SOLO las fichas con la marca: no las que no la tienen, no las unidas, y sí las que tienen chat vacío o perfil raro.
+  Q5  cada miembro trae solo `id, nombre, perfiles, chat, activo` (ni teléfono ni notas); ningún dato secreto de prueba sale en la respuesta.
+  Q6  perfiles: la lista de los que están en la lista oficial; otro valor no sale; `activo` es verdadero solo si la ficha lo tiene en verdadero.
   Q7  `chat` con el texto de la ficha (y con el número en JSON) da la ficha del miembro ACTIVO con ese chat, y nada más.
   Q8  `chat` de un miembro INACTIVO, de una ficha sin marca, de una ficha unida, o inexistente: `persona` = null.
   Q9  dos miembros activos con el mismo chat: 409, y no sale ninguna persona.
@@ -59,9 +59,9 @@ LLAVES = {
 LLAVE_REGISTRO_PERSONAS = "llave-registro-prueba-personas"
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
 SECRETOS = ("nota equipo secreta", "18090000101", "secreto@equipo.test", "18090000108")
-CAMPOS_MIEMBRO = {"id", "nombre", "puesto", "chat", "activo"}
+CAMPOS_MIEMBRO = {"id", "nombre", "perfiles", "chat", "activo"}
 C = base.EQUIPO_COLUMNAS
-COL_M, COL_P, COL_C, COL_A = C["marca"], C["puesto"], C["chat"], C["activo"]
+COL_M, COL_P, COL_C, COL_A = C["marca"], C["perfiles"], C["chat"], C["activo"]
 
 
 def _fila(id_, nombre, **extra):
@@ -76,16 +76,17 @@ def _fila(id_, nombre, **extra):
 
 # Las fichas del equipo (y las que NO lo son) que se añaden a la tabla de prueba.
 FILAS_EQUIPO = [
-    _fila(101, "Tecnico Uno", **{COL_M: True, COL_P: "tecnico", COL_C: "700001", COL_A: True}),
+    _fila(101, "Tecnico Uno", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "700001", COL_A: True}),
     _fila(102, "Administrativa Dos", **{COL_M: True, COL_P: "administrativo", COL_C: "700002", COL_A: False}),
-    _fila(103, "Cliente sin marca", **{COL_M: False, COL_P: "tecnico", COL_C: "700003", COL_A: True}),
-    _fila(104, "Unida de equipo", **{COL_M: True, COL_P: "tecnico", COL_C: "700004", COL_A: True, "unida_a": 101}),
-    _fila(105, "Dos con mismo chat A", **{COL_M: True, COL_P: "tecnico", COL_C: "700005", COL_A: True}),
+    _fila(103, "Cliente sin marca", **{COL_M: False, COL_P: "tecnico_junior", COL_C: "700003", COL_A: True}),
+    _fila(104, "Unida de equipo", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "700004", COL_A: True, "unida_a": 101}),
+    _fila(105, "Dos con mismo chat A", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "700005", COL_A: True}),
     _fila(106, "Dos con mismo chat B", **{COL_M: True, COL_P: "administrativo", COL_C: "700005", COL_A: True}),
-    _fila(107, "Miembro sin chat", **{COL_M: True, COL_P: "tecnico", COL_C: "", COL_A: True}),
+    _fila(107, "Miembro sin chat", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "", COL_A: True}),
     _fila(108, "Puesto raro", **{COL_M: True, COL_P: "otro", COL_C: "700008", COL_A: True}),
+    _fila(109, "Varios perfiles", **{COL_M: True, COL_P: "tecnico_senior,administrativo,dueno", COL_C: "700009", COL_A: True}),
 ]
-IDS_EQUIPO = {101, 102, 105, 106, 107, 108}
+IDS_EQUIPO = {101, 102, 105, 106, 107, 108, 109}
 
 
 def _puerto_libre():
@@ -216,21 +217,22 @@ class TestEquipoEnPersonas(unittest.TestCase):
         for secreto in SECRETOS:
             self.assertNotIn(secreto, bruto)
 
-    # Q6: puesto, chat y activo
+    # Q6: perfiles, chat y activo
     def test_Q6_puesto_chat_y_activo(self):
         codigo, cuerpo = self.srv.pedir(RUTA_MIEMBROS, {}, LLAVES["natalia"])
         por_id = {m["id"]: m for m in cuerpo["miembros"]}
-        self.assertEqual(por_id[101], {"id": 101, "nombre": "Tecnico Uno", "puesto": "tecnico", "chat": "700001", "activo": True})
-        self.assertEqual(por_id[102]["puesto"], "administrativo")
+        self.assertEqual(por_id[101], {"id": 101, "nombre": "Tecnico Uno", "perfiles": ["tecnico_junior"], "chat": "700001", "activo": True})
+        self.assertEqual(por_id[102]["perfiles"], ["administrativo"])
+        self.assertEqual(por_id[109]["perfiles"], ["tecnico_senior", "administrativo", "dueno"])
         self.assertIs(por_id[102]["activo"], False)
-        self.assertIsNone(por_id[108]["puesto"])
+        self.assertEqual(por_id[108]["perfiles"], [])
         self.assertIsNone(por_id[107]["chat"])
 
     # Q7: chat -> ficha correcta, también con el número en JSON
     def test_Q7_chat_da_la_ficha_correcta(self):
         codigo, cuerpo = self.srv.pedir(RUTA_CHAT, {"chat": "700001"}, LLAVES["lucy"])
         self.assertEqual(codigo, 200)
-        self.assertEqual(cuerpo, {"persona": {"id": 101, "nombre": "Tecnico Uno", "puesto": "tecnico", "chat": "700001", "activo": True}})
+        self.assertEqual(cuerpo, {"persona": {"id": 101, "nombre": "Tecnico Uno", "perfiles": ["tecnico_junior"], "chat": "700001", "activo": True}})
         codigo, cuerpo = self.srv.pedir(RUTA_CHAT, {"chat": 700008}, LLAVES["proyectos"])
         self.assertEqual(codigo, 200)
         self.assertEqual(cuerpo["persona"]["id"], 108)
@@ -347,7 +349,7 @@ class TestLoQueExisteHoy(unittest.TestCase):
     # Q16: `campos_persona` (lo que crean y editan el check-in y el portal) no lleva las columnas de la marca al cuerpo
     def test_Q16_el_checkin_no_escribe_la_marca(self):
         import personas_escrituras
-        datos = {"nombre": "Prueba", "telefono": "18091230000", C["marca"]: True, C["puesto"]: "tecnico",
+        datos = {"nombre": "Prueba", "telefono": "18091230000", C["marca"]: True, C["perfiles"]: "tecnico_junior",
                  C["chat"]: "700099", C["activo"]: True}
         cuerpo = {}
         personas_escrituras.campos_persona(datos, cuerpo)

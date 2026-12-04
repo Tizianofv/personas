@@ -1,28 +1,32 @@
 # -*- coding: utf-8 -*-
 """Pieza 2 del equipo en Personas (`disenos/equipo-en-personas/DISENO.md`, aprobado por Tiziano el 3-dic-2026): copia ÚNICA de las
-filas de `tecnicos` (Registro) a fichas de Personas, con la marca de miembro, el puesto, el chat y si está activo.
+filas de `tecnicos` (Registro) a fichas de Personas, con la marca de miembro, los perfiles, el chat y si está activo.
 
 Por defecto SOLO CUENTA: lee `tecnicos` y las fichas (GET), decide para cada miembro (marcar una ficha que existe, crear una nueva,
 o dudosa: no se decide), y escribe un .txt con conteos y SIN nombres, teléfonos ni chats. No escribe nada en NocoDB.
 
 Reglas de decisión (cada una con su prueba en `tests/test_equipo_copia.py`):
-  · puesto: NO sale de `tecnicos.rol` (admin/tecnico es permiso de Registro). Viene de `--puestos <archivo>` que pasa la sala
-    («Id de tecnicos -> técnico|administrativo|vacío»). Sin archivo, o sin línea, vacío. El puesto vacío no hace dudosa a la fila.
+  · perfiles: NO salen de `tecnicos.rol` (admin/tecnico es permiso de Registro). Vienen de `--perfiles <archivo>` que pasa la sala:
+    una línea por miembro, «Id de tecnicos -> perfil, perfil» (o «Id | perfil»), con perfiles de `base.EQUIPO_PERFILES`
+    (tecnico_junior, tecnico_senior, administrativo, pasante, dueno). Un perfil fuera de la lista: error. Sin línea: sin perfiles.
+    Sin perfiles no hace dudosa a la fila.
   · con teléfono: la ficha con ese teléfono (principal o secundario, normalizado). Una → marcar. Ninguna → nueva, salvo que haya
     una ficha con el mismo nombre exacto: entonces dudosa. Más de una → dudosa.
   · sin teléfono: por nombre exacto. Una → marcar; ninguna → nueva; más de una → dudosa. Sin nombre → dudosa.
   · dos miembros que caen en la misma clave (la misma ficha, o el mismo teléfono, o el mismo nombre) → los dos dudosa: no se juntan.
+  · una misma ficha que sale para más de un miembro, por la vía que sea → esos miembros quedan dudosos (no se escribe ninguno).
   · las fichas unidas o guardadas aparte no cuentan (`personas.ficha_fuera`).
 
 Uso:
-  railway run -s personas -- /usr/bin/python3 -B tools/equipo_copia.py --salida <txt>             # cuenta (GET)
-  ... --de-verdad --salida <txt> --equivalencias <json>    # escribe: crea columnas, crea fichas, marca. NO SE CORRE en esta pieza.
+  railway run -s personas -- /usr/bin/python3 -B tools/equipo_copia.py --perfiles <archivo> --salida <txt>    # cuenta (GET)
+  ... --de-verdad --perfiles <archivo> --salida <txt> --equivalencias <json>   # escribe. NO SE CORRE en producción en esta pieza.
 
 Lee `NOCODB_BASE` y `NOCODB_TOKEN` del entorno (no los imprime). Sale con 0 si cuenta bien, 1 si una lectura o escritura falla,
-2 si no hay salida o el modo es inválido.
+2 si no hay salida, el modo es inválido o el archivo de perfiles no es válido.
 """
 import json
 import os
+import re
 import sys
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,36 +69,32 @@ def _chat_de_tecnico(t):
     return False
 
 
-def leer_puestos(texto):
-    """El archivo que pasa la sala: una línea por miembro, «Id de tecnicos -> técnico|administrativo|vacío» (también sirve «Id puesto»).
-    Devuelve `{Id (int): «tecnico» | «administrativo» | None}`. Un Id sin línea, o con «vacío», queda en None. Otro valor: error."""
-    puestos = {}
+def leer_perfiles(texto):
+    """El archivo que pasa la sala: una línea por miembro, «Id de tecnicos -> perfil, perfil» (también sirve «Id | perfil»).
+    Devuelve `{Id (int): [perfiles en el orden de base.EQUIPO_PERFILES]}`. Un Id sin valores queda con lista vacía.
+    Un perfil que no esté en `base.EQUIPO_PERFILES`, o una línea sin Id, lanza ValueError."""
+    perfiles = {}
     for n, linea in enumerate(texto.splitlines(), 1):
         linea = linea.strip()
         if not linea or linea.startswith("#"):
             continue
-        partes = linea.replace("->", " ").split()
-        if len(partes) < 1 or not partes[0].isdigit():
+        m = re.match(r"^(\d+)\s*(?:->|\||\s)\s*(.*)$", linea)
+        if not m:
             raise ValueError("línea %d sin Id de tecnicos" % n)
-        valor = _texto(" ".join(partes[1:])).lower()
-        if valor in ("", "vacío", "vacio"):
-            puesto = None
-        elif valor in ("técnico", "tecnico"):
-            puesto = "tecnico"
-        elif valor == "administrativo":
-            puesto = "administrativo"
-        else:
-            raise ValueError("línea %d: puesto no admitido" % n)
-        puestos[int(partes[0])] = puesto
-    return puestos
+        valores = [v.strip() for v in m.group(2).split(",") if v.strip()]
+        for v in valores:
+            if v not in base.EQUIPO_PERFILES:
+                raise ValueError("línea %d: perfil no admitido" % n)
+        perfiles[int(m.group(1))] = [p for p in base.EQUIPO_PERFILES if p in valores]
+    return perfiles
 
 
-def clasificar(tecnicos, fichas, puestos=None):
-    """Una fila por miembro de `tecnicos`: `{tecnicos_id, ficha_id, accion, puesto, activo, chat}`.
+def clasificar(tecnicos, fichas, perfiles=None):
+    """Una fila por miembro de `tecnicos`: `{tecnicos_id, ficha_id, accion, perfiles, activo, chat}`.
     `accion` es «marcar» (la ficha existente recibe la marca), «nueva» (se crea) o «dudosa» (no se toca).
-    El puesto viene de `puestos` (el archivo de la sala, ver `leer_puestos`); sin él, vacío. No es motivo de dudosa.
+    Los perfiles vienen de `perfiles` (el archivo de la sala, ver `leer_perfiles`); sin él, ninguno. No son motivo de dudosa.
     No toca la red ni escribe: solo decide con lo que le dan."""
-    puestos = puestos or {}
+    perfiles = perfiles or {}
     vivas = [f for f in fichas if not personas.ficha_fuera(f)]
     filas = []
     for t in tecnicos:
@@ -123,10 +123,9 @@ def clasificar(tecnicos, fichas, puestos=None):
                 accion = "nueva"
         else:
             accion = "dudosa"
-        puesto = puestos.get(t.get("Id"))
         filas.append({"tecnicos_id": t.get("Id"), "ficha_id": ficha_id, "accion": accion,
-                      "puesto": puesto, "activo": _si(t.get("activo")), "chat": _chat_de_tecnico(t),
-                      "_clave": clave})
+                      "perfiles": list(perfiles.get(t.get("Id"), [])), "activo": _si(t.get("activo")),
+                      "chat": _chat_de_tecnico(t), "_clave": clave})
     # Dos miembros con la misma clave: no se sabe cuál es cuál. Los dos quedan dudosos.
     cuenta = {}
     for f in filas:
@@ -161,10 +160,10 @@ def resumen(filas, faltan):
         lineas.append("%s: %d" % (marca, sum(1 for f in filas if f["accion"] == marca)))
     lineas.append("columnas que faltan por crear en personas: %s" % (", ".join(faltan) if faltan else "ninguna"))
     lineas.append("")
-    lineas.append("Por miembro (Id de tecnicos | Id de ficha | puesto | activo | chat | accion):")
+    lineas.append("Por miembro (Id de tecnicos | Id de ficha | perfiles | activo | chat | accion):")
     for f in filas:
         lineas.append("%s | %s | %s | %s | %s | %s" % (
-            f["tecnicos_id"], f["ficha_id"] if f["ficha_id"] is not None else "nueva", f["puesto"] or "vacío",
+            f["tecnicos_id"], f["ficha_id"] if f["ficha_id"] is not None else "nueva", ", ".join(f["perfiles"]) or "vacío",
             "sí" if f["activo"] else "no", "sí" if f["chat"] else "no", f["accion"]))
     return "\n".join(lineas) + "\n"
 
@@ -176,10 +175,11 @@ def _leer():
 
 
 def escribir(filas, tecnicos, equivalencias):
-    """Modo de escribir. NO SE CORRE en esta pieza. Crea las columnas que faltan (`equipo_columnas --crear`), crea las fichas
-    «nueva» con la puerta `personas.recibir` (solo nombre y teléfono) y marca las «marcar» con un PATCH de las cuatro columnas.
+    """Modo de escribir. NO SE CORRE en producción en esta pieza. Crea las columnas que faltan (`equipo_columnas --crear`), crea las
+    fichas «nueva» con la puerta `personas.recibir` (solo nombre y teléfono) y marca las «marcar» con un PATCH de las cuatro columnas.
     Guarda el Id de cada ficha por Id de tecnicos en `equivalencias` (archivo JSON): `tecnicos` no tiene columna para ese Id.
-    Sin probar contra NocoDB: la marca por PATCH no pasa por la puerta, y `recibir` con origen «reserva» no está probado para estas filas."""
+    Las «dudosa» no se tocan. Sin probar contra NocoDB real: la marca por PATCH no pasa por la puerta, y `recibir` con origen
+    «reserva» solo está probado contra el doble."""
     if equipo_columnas.main(["--crear"]) != 0:
         return 1
     nombres = {t.get("Id"): t for t in tecnicos}
@@ -199,7 +199,7 @@ def escribir(filas, tecnicos, equivalencias):
             ficha_id = f["ficha_id"]
         col = base.EQUIPO_COLUMNAS
         base.nc("PATCH", "/api/v2/tables/%s/records" % base.T_PERSONAS, body=[{
-            "Id": ficha_id, col["marca"]: True, col["puesto"]: f["puesto"],
+            "Id": ficha_id, col["marca"]: True, col["perfiles"]: ",".join(f["perfiles"]) or None,
             col["chat"]: _texto(t.get("chat_id") or t.get("telegram_chat")) or None, col["activo"]: f["activo"]}])
         mapa[str(f["tecnicos_id"])] = ficha_id
     with open(equivalencias, "w", encoding="utf-8") as salida:
@@ -212,17 +212,17 @@ def main(argv):
     de_verdad = "--de-verdad" in argv
     salida = _valor(argv, "--salida")
     equivalencias = _valor(argv, "--equivalencias")
-    puestos_archivo = _valor(argv, "--puestos")
+    perfiles_archivo = _valor(argv, "--perfiles")
     if not salida or (de_verdad and not equivalencias):
         print("faltan --salida (y --equivalencias con --de-verdad)")
         return 2
     try:
-        puestos = {}
-        if puestos_archivo:
-            with open(puestos_archivo, encoding="utf-8") as p:
-                puestos = leer_puestos(p.read())
+        perfiles = {}
+        if perfiles_archivo:
+            with open(perfiles_archivo, encoding="utf-8") as p:
+                perfiles = leer_perfiles(p.read())
     except (OSError, ValueError) as e:
-        print("archivo de puestos no válido: %s" % type(e).__name__)
+        print("archivo de perfiles no válido: %s" % type(e).__name__)
         return 2
     try:
         tecnicos, fichas = _leer()
@@ -232,7 +232,7 @@ def main(argv):
         return 1
     print("columnas de tecnicos (nombres): %s" % ", ".join(sorted({k for t in tecnicos for k in t})))
     faltan = columnas_que_faltan(set(actuales))
-    filas = clasificar(tecnicos, fichas, puestos)
+    filas = clasificar(tecnicos, fichas, perfiles)
     with open(salida, "w", encoding="utf-8") as f:
         f.write(resumen(filas, faltan))
     for marca in MARCAS:

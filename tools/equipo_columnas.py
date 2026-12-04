@@ -23,10 +23,10 @@ sys.path.insert(0, RAIZ)
 
 import base  # noqa: E402  (constantes: T_PERSONAS y EQUIPO_COLUMNAS; no abre red)
 
-# Tipo que se crea para cada columna. El puesto es una lista cerrada: técnico o administrativo.
+# Tipo que se crea para cada columna. Los perfiles son una lista (varios por persona), cerrada: base.EQUIPO_PERFILES.
 FORMAS = {
     "marca": {"uidt": "Checkbox"},
-    "puesto": {"uidt": "SingleSelect", "opciones": list(base.EQUIPO_PUESTOS)},
+    "perfiles": {"uidt": "MultiSelect", "opciones": list(base.EQUIPO_PERFILES)},
     "chat": {"uidt": "SingleLineText"},
     "activo": {"uidt": "Checkbox"},
 }

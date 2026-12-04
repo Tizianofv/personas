@@ -11,16 +11,17 @@ sustituyen por `DobleNocoDB`, que guarda filas y columnas en memoria y cuenta ca
   K4  teléfono sin coincidencia, pero hay una ficha con el mismo nombre exacto → «dudosa» (no se crea otra).
   K5  sin teléfono: nombre exacto de una sola ficha → «marcar»; con otra mayúscula → «nueva» (la comparación es exacta).
   K6  sin teléfono y dos fichas con ese nombre → «dudosa».
-  K7  el `rol` de tecnicos NO decide el puesto: con rol admin y sin archivo, puesto vacío y la fila sigue «marcar».
+  K7  el `rol` de tecnicos NO decide los perfiles: con rol admin y sin archivo, perfiles vacíos y la fila sigue «marcar».
   K8  dos miembros que caen en el mismo número (un formato con guiones y otro sin ellos) → los dos «dudosa», sin Id.
   K9  una ficha unida (`unida_a`) o guardada aparte (`quitada_el`) no cuenta como candidata.
   K10 `columnas_que_faltan`: las cuatro cuando no hay ninguna; ninguna cuando están las cuatro; solo la que falta.
   K11 el modo que cuenta no escribe: ni `base._nc_directo` con método distinto de GET, ni `equipo_columnas._pedir` POST, ni `escribir`.
   K12 el .txt de conteo no trae nombres, teléfonos ni chats de prueba.
-  K13 el archivo de puestos: «Id -> técnico|administrativo|vacío»; un Id sin línea queda vacío; otro valor da error.
+  K13 el archivo de perfiles: «Id -> perfil, perfil»; un Id sin línea o con «->» vacío queda sin perfiles; un perfil fuera de la lista da error.
   K14 el modo de escribir no toca una «dudosa»: ni crea su ficha ni la marca.
-  K15 el miembro inactivo, sin chat, se copia igual: marca, activo = no, puesto del archivo. No es dudoso.
+  K15 el miembro inactivo, sin chat, se copia igual: marca, activo = no, perfiles del archivo. No es dudoso.
   K16 --de-verdad crea las columnas que faltan y escribe SOLO las cuatro equipo_* en fichas existentes; crea la nueva.
+  K19 la columna de perfiles es una lista cerrada (MultiSelect) con los cinco perfiles.
   K17 --de-verdad corre dos veces: la segunda no crea columnas, no crea fichas, no escribe nada que cambie el estado.
 """
 import copy
@@ -137,9 +138,9 @@ class TestDecision(unittest.TestCase):
         filas = ec.clasificar([_tec(7, "Gabi Prueba")], fichas)
         self.assertEqual(filas[0]["accion"], "dudosa")
 
-    def test_K7_el_rol_no_decide_el_puesto(self):
+    def test_K7_el_rol_no_decide_los_perfiles(self):
         filas = ec.clasificar([_tec(8, "Hugo", rol="admin", telefono="8095550707")], [_ficha(18, "Hugo", "8095550707")])
-        self.assertEqual((filas[0]["accion"], filas[0]["puesto"]), ("marcar", None))
+        self.assertEqual((filas[0]["accion"], filas[0]["perfiles"]), ("marcar", []))
 
     def test_K8_dos_miembros_con_el_mismo_numero_no_se_juntan(self):
         tecnicos = [_tec(10, "Jota", telefono="809-555-0909"), _tec(11, "Karla", telefono="8095550909")]
@@ -157,19 +158,31 @@ class TestDecision(unittest.TestCase):
         self.assertEqual(ec.columnas_que_faltan(set(COLS_EQUIPO)), [])
         self.assertEqual(ec.columnas_que_faltan(set(COLS_EQUIPO[1:])), [COLS_EQUIPO[0]])
 
-    def test_K13_archivo_de_puestos(self):
-        p = ec.leer_puestos("# comentario\n7 -> técnico\n8 administrativo\n9 -> vacío\n")
-        self.assertEqual(p, {7: "tecnico", 8: "administrativo", 9: None})
+    def test_K13_archivo_de_perfiles(self):
+        p = ec.leer_perfiles("# comentario\n7 -> tecnico_junior\n8 | administrativo\n9 ->\n10 -> tecnico_senior, dueno\n")
+        self.assertEqual(p, {7: ["tecnico_junior"], 8: ["administrativo"], 9: [], 10: ["tecnico_senior", "dueno"]})
         filas = ec.clasificar([_tec(7, "Nela"), _tec(8, "Omar"), _tec(9, "Pili"), _tec(10, "Sin linea")], [], p)
-        self.assertEqual([f["puesto"] for f in filas], ["tecnico", "administrativo", None, None])
+        self.assertEqual([f["perfiles"] for f in filas], [["tecnico_junior"], ["administrativo"], [], ["tecnico_senior", "dueno"]])
         with self.assertRaises(ValueError):
-            ec.leer_puestos("7 -> jefe\n")
+            ec.leer_perfiles("7 -> jefe\n")
+        with self.assertRaises(ValueError):
+            ec.leer_perfiles("7 -> técnico\n")
 
     def test_K15_inactivo_sin_chat_se_copia_con_su_puesto(self):
         filas = ec.clasificar([_tec(30, "Quin Prueba", telefono=None, activo=False, chat_id=None)],
-                              [_ficha(31, "Quin Prueba")], {30: "administrativo"})
+                              [_ficha(31, "Quin Prueba")], {30: ["administrativo"]})
         f = filas[0]
-        self.assertEqual((f["accion"], f["ficha_id"], f["activo"], f["chat"], f["puesto"]), ("marcar", 31, False, False, "administrativo"))
+        self.assertEqual((f["accion"], f["ficha_id"], f["activo"], f["chat"], f["perfiles"]), ("marcar", 31, False, False, ["administrativo"]))
+
+
+class TestColumnaDePerfiles(unittest.TestCase):
+
+    def test_K19_la_columna_de_perfiles_es_lista_cerrada(self):
+        cuerpo = equipo_columnas._cuerpo_de_creacion("perfiles", base.EQUIPO_COLUMNAS["perfiles"])
+        self.assertEqual(cuerpo["uidt"], "MultiSelect")
+        self.assertEqual([o["title"] for o in cuerpo["colOptions"]["options"]],
+                         ["tecnico_junior", "tecnico_senior", "administrativo", "pasante", "dueno"])
+        self.assertEqual(base.EQUIPO_COLUMNAS["perfiles"], "equipo_perfiles")
 
 
 class TestUnaFichaUnaPersona(unittest.TestCase):
@@ -249,12 +262,12 @@ class TestEscribir(unittest.TestCase):
                   _ficha(15, "Elena Prueba", "8095550606")]
         columnas = ["Id", "nombre", "telefono", "telefono_2", "unida_a", "quitada_el"]
         doble = DobleNocoDB(tecnicos, fichas, columnas)
-        puestos = {1: "tecnico", 2: "administrativo", 3: "administrativo", 4: "tecnico", 5: None}
-        fd, puestos_path = tempfile.mkstemp(suffix=".txt")
+        perfiles = {1: ["tecnico_junior"], 2: ["administrativo"], 3: ["administrativo", "dueno"], 4: ["tecnico_senior"], 5: []}
+        fd, perfiles_path = tempfile.mkstemp(suffix=".txt")
         os.close(fd)
-        self.addCleanup(os.unlink, puestos_path)
-        with open(puestos_path, "w", encoding="utf-8") as f:
-            f.write("\n".join("%d -> %s" % (k, v or "vacío") for k, v in puestos.items()))
+        self.addCleanup(os.unlink, perfiles_path)
+        with open(perfiles_path, "w", encoding="utf-8") as f:
+            f.write("\n".join("%d -> %s" % (k, ", ".join(v)) for k, v in perfiles.items()))
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         eq = os.path.join(tmp, "equivalencias.json")
@@ -264,7 +277,7 @@ class TestEscribir(unittest.TestCase):
             with mock.patch.object(base, "_nc_directo", side_effect=doble.pedir), \
                     mock.patch.object(equipo_columnas, "_pedir", side_effect=doble.pedir):
                 with redirect_stdout(io.StringIO()):
-                    return ec.main(["--de-verdad", "--salida", sal, "--equivalencias", eq, "--puestos", puestos_path])
+                    return ec.main(["--de-verdad", "--salida", sal, "--equivalencias", eq, "--perfiles", perfiles_path])
 
         self.assertEqual(correr(), 0)
         primera = doble.estado()

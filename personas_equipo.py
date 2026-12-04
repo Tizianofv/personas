@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """EL EQUIPO EN PERSONAS, pieza 1 (`disenos/equipo-en-personas/DISENO.md`, aprobado por Tiziano el 3-dic-2026).
 
-Una ficha de Personas puede llevar la marca de miembro del equipo: la marca, el puesto (técnico o administrativo), el chat de
+Una ficha de Personas puede llevar la marca de miembro del equipo: la marca, los perfiles (lista de tecnico_junior, tecnico_senior, administrativo, pasante,
+dueno), el chat de
 Telegram y si está activo (`base.EQUIPO_COLUMNAS`). Esta pieza solo LEE. Cada lector tiene su llave propia (una variable por
 lector: `PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`), en la cabecera `X-Personas-Equipo-Llave`:
 
-  POST /api/servicio/personas/equipo/miembros   {}            -> 200 {"miembros": [{id, nombre, puesto, chat, activo}, ...]}
-  POST /api/servicio/personas/equipo/chat       {"chat": t}   -> 200 {"persona": {id, nombre, puesto, chat, activo}} o {"persona": null}
+  POST /api/servicio/personas/equipo/miembros   {}            -> 200 {"miembros": [{id, nombre, perfiles, chat, activo}, ...]}
+  POST /api/servicio/personas/equipo/chat       {"chat": t}   -> 200 {"persona": {id, nombre, perfiles, chat, activo}} o {"persona": null}
 
-Reglas: solo fichas con la marca, no unidas ni guardadas aparte. El puesto que no sea «tecnico» ni «administrativo» sale como
-`null`. La búsqueda por chat solo contesta a un miembro ACTIVO; si dos miembros activos tienen el mismo chat, 409 y no se elige
+Reglas: solo fichas con la marca, no unidas ni guardadas aparte. Los perfiles son una lista; un valor fuera de la lista no sale. La búsqueda por chat solo contesta a un miembro ACTIVO; si dos miembros activos tienen el mismo chat, 409 y no se elige
 ninguno. No se escribe nada. Ninguna respuesta trae teléfono, correo, notas ni ids de otra tabla.
 
 Sin copia: esto lee la ficha de Personas en vivo. Las rutas que ya existen NO muestran estas columnas: `fichas` e `identidad`, que
@@ -28,7 +28,7 @@ EQUIPO_MIEMBROS_RUTA = "/api/servicio/personas/equipo/miembros"
 EQUIPO_CHAT_RUTA = "/api/servicio/personas/equipo/chat"
 CHAT_LARGO_MAX = 64
 _COL = base.EQUIPO_COLUMNAS
-EQUIPO_CAMPOS = "Id,nombre,%s,%s,%s,%s,unida_a,quitada_el" % (_COL["marca"], _COL["puesto"], _COL["chat"], _COL["activo"])
+EQUIPO_CAMPOS = "Id,nombre,%s,%s,%s,%s,unida_a,quitada_el" % (_COL["marca"], _COL["perfiles"], _COL["chat"], _COL["activo"])
 
 
 def llaves_de_entorno(entorno):
@@ -62,11 +62,11 @@ def _texto(valor):
 
 
 def _miembro(fila):
-    puesto = fila.get(_COL["puesto"])
+    perfiles = base.perfiles_de(fila.get(_COL["perfiles"]))
     return {
         "id": personas._anotaciones_entero(fila.get("Id")),
         "nombre": fila.get("nombre"),
-        "puesto": puesto if puesto in base.EQUIPO_PUESTOS else None,
+        "perfiles": perfiles,
         "chat": _texto(fila.get(_COL["chat"])) or None,
         "activo": fila.get(_COL["activo"]) is True,
     }
