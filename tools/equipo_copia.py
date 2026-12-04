@@ -6,7 +6,8 @@ Por defecto SOLO CUENTA: lee `tecnicos` y las fichas (GET), decide para cada mie
 o dudosa: no se decide), y escribe un .txt con conteos y SIN nombres, teléfonos ni chats. No escribe nada en NocoDB.
 
 Reglas de decisión (cada una con su prueba en `tests/test_equipo_copia.py`):
-  · puesto: `tecnicos.rol` admin → administrativo, tecnico → tecnico. Otra cosa o vacío → dudosa.
+  · puesto: NO sale de `tecnicos.rol` (admin/tecnico es permiso de Registro). Viene de `--puestos <archivo>` que pasa la sala
+    («Id de tecnicos -> técnico|administrativo|vacío»). Sin archivo, o sin línea, vacío. El puesto vacío no hace dudosa a la fila.
   · con teléfono: la ficha con ese teléfono (principal o secundario, normalizado). Una → marcar. Ninguna → nueva, salvo que haya
     una ficha con el mismo nombre exacto: entonces dudosa. Más de una → dudosa.
   · sin teléfono: por nombre exacto. Una → marcar; ninguna → nueva; más de una → dudosa. Sin nombre → dudosa.
@@ -33,7 +34,6 @@ import equipo_columnas  # noqa: E402  (las cuatro columnas de la marca y su GET 
 import personas  # noqa: E402  (teléfono normalizado, ficha_fuera, la puerta `recibir`)
 
 TECNICOS_TABLA = "mni1pqiif7166xn"          # `tecnicos` en Registro (el-equipo.md; registro/mercadeo_avisos.py:48)
-PUESTO_DE_ROL = {"admin": "administrativo", "tecnico": "tecnico"}
 CAMPOS_TELEFONO_FICHA = ("telefono", "telefono_2")
 CHAT_COLUMNAS_TECNICOS = ("chat_id", "telegram_chat")   # el nombre real no está medido (el-equipo.md, discrepancia)
 MARCAS = ("marcar", "nueva", "dudosa")
@@ -65,10 +65,36 @@ def _chat_de_tecnico(t):
     return False
 
 
-def clasificar(tecnicos, fichas):
+def leer_puestos(texto):
+    """El archivo que pasa la sala: una línea por miembro, «Id de tecnicos -> técnico|administrativo|vacío» (también sirve «Id puesto»).
+    Devuelve `{Id (int): «tecnico» | «administrativo» | None}`. Un Id sin línea, o con «vacío», queda en None. Otro valor: error."""
+    puestos = {}
+    for n, linea in enumerate(texto.splitlines(), 1):
+        linea = linea.strip()
+        if not linea or linea.startswith("#"):
+            continue
+        partes = linea.replace("->", " ").split()
+        if len(partes) < 1 or not partes[0].isdigit():
+            raise ValueError("línea %d sin Id de tecnicos" % n)
+        valor = _texto(" ".join(partes[1:])).lower()
+        if valor in ("", "vacío", "vacio"):
+            puesto = None
+        elif valor in ("técnico", "tecnico"):
+            puesto = "tecnico"
+        elif valor == "administrativo":
+            puesto = "administrativo"
+        else:
+            raise ValueError("línea %d: puesto no admitido" % n)
+        puestos[int(partes[0])] = puesto
+    return puestos
+
+
+def clasificar(tecnicos, fichas, puestos=None):
     """Una fila por miembro de `tecnicos`: `{tecnicos_id, ficha_id, accion, puesto, activo, chat}`.
     `accion` es «marcar» (la ficha existente recibe la marca), «nueva» (se crea) o «dudosa» (no se toca).
+    El puesto viene de `puestos` (el archivo de la sala, ver `leer_puestos`); sin él, vacío. No es motivo de dudosa.
     No toca la red ni escribe: solo decide con lo que le dan."""
+    puestos = puestos or {}
     vivas = [f for f in fichas if not personas.ficha_fuera(f)]
     filas = []
     for t in tecnicos:
@@ -97,9 +123,7 @@ def clasificar(tecnicos, fichas):
                 accion = "nueva"
         else:
             accion = "dudosa"
-        puesto = PUESTO_DE_ROL.get(_texto(t.get("rol")))
-        if puesto is None:
-            accion = "dudosa"
+        puesto = puestos.get(t.get("Id"))
         filas.append({"tecnicos_id": t.get("Id"), "ficha_id": ficha_id, "accion": accion,
                       "puesto": puesto, "activo": _si(t.get("activo")), "chat": _chat_de_tecnico(t),
                       "_clave": clave})
@@ -130,7 +154,7 @@ def resumen(filas, faltan):
     lineas.append("Por miembro (Id de tecnicos | Id de ficha | puesto | activo | chat | accion):")
     for f in filas:
         lineas.append("%s | %s | %s | %s | %s | %s" % (
-            f["tecnicos_id"], f["ficha_id"] if f["ficha_id"] is not None else "nueva", f["puesto"] or "dudosa",
+            f["tecnicos_id"], f["ficha_id"] if f["ficha_id"] is not None else "nueva", f["puesto"] or "vacío",
             "sí" if f["activo"] else "no", "sí" if f["chat"] else "no", f["accion"]))
     return "\n".join(lineas) + "\n"
 
@@ -178,8 +202,17 @@ def main(argv):
     de_verdad = "--de-verdad" in argv
     salida = _valor(argv, "--salida")
     equivalencias = _valor(argv, "--equivalencias")
+    puestos_archivo = _valor(argv, "--puestos")
     if not salida or (de_verdad and not equivalencias):
         print("faltan --salida (y --equivalencias con --de-verdad)")
+        return 2
+    try:
+        puestos = {}
+        if puestos_archivo:
+            with open(puestos_archivo, encoding="utf-8") as p:
+                puestos = leer_puestos(p.read())
+    except (OSError, ValueError) as e:
+        print("archivo de puestos no válido: %s" % type(e).__name__)
         return 2
     try:
         tecnicos, fichas = _leer()
@@ -189,7 +222,7 @@ def main(argv):
         return 1
     print("columnas de tecnicos (nombres): %s" % ", ".join(sorted({k for t in tecnicos for k in t})))
     faltan = columnas_que_faltan(set(actuales))
-    filas = clasificar(tecnicos, fichas)
+    filas = clasificar(tecnicos, fichas, puestos)
     with open(salida, "w", encoding="utf-8") as f:
         f.write(resumen(filas, faltan))
     for marca in MARCAS:

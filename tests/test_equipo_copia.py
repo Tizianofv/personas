@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""La pieza 2 del equipo en Personas (`tools/equipo_copia.py`): la decisión de cada miembro de `tecnicos` y el modo que solo cuenta.
+"""La pieza 2 del equipo en Personas (`tools/equipo_copia.py`): la decisión de cada miembro de `tecnicos`, el puesto desde el archivo
+de la sala, el modo que cuenta, y el modo de escribir contra un DOBLE de NocoDB.
 
-Datos inventados (teléfonos 809-555-xxxx, nombres de prueba). Sin red: el modo que cuenta se corre con `base.nc_list_all` y el GET
-de metadatos sustituidos; cualquier escritura en el camino de contar falla la prueba.
+Datos inventados (teléfonos 809-555-xxxx, nombres de prueba). Sin red: `base._nc_directo` y el `_pedir` de `equipo_columnas` se
+sustituyen por `DobleNocoDB`, que guarda filas y columnas en memoria y cuenta cada escritura.
 
   K1  teléfono que coincide con UNA ficha → «marcar» con el Id de esa ficha.
   K2  teléfono sin coincidencia y sin ficha de mismo nombre → «nueva».
@@ -10,16 +11,24 @@ de metadatos sustituidos; cualquier escritura en el camino de contar falla la pr
   K4  teléfono sin coincidencia, pero hay una ficha con el mismo nombre exacto → «dudosa» (no se crea otra).
   K5  sin teléfono: nombre exacto de una sola ficha → «marcar»; con otra mayúscula → «nueva» (la comparación es exacta).
   K6  sin teléfono y dos fichas con ese nombre → «dudosa».
-  K7  `rol` que no es admin ni tecnico, o vacío → «dudosa» (aunque el teléfono sea único).
-  K8  dos miembros que caen en el mismo número (un formato con guiones y otro sin ellos) → los dos «dudosa», sin Id: no se juntan.
+  K7  el `rol` de tecnicos NO decide el puesto: con rol admin y sin archivo, puesto vacío y la fila sigue «marcar».
+  K8  dos miembros que caen en el mismo número (un formato con guiones y otro sin ellos) → los dos «dudosa», sin Id.
   K9  una ficha unida (`unida_a`) o guardada aparte (`quitada_el`) no cuenta como candidata.
   K10 `columnas_que_faltan`: las cuatro cuando no hay ninguna; ninguna cuando están las cuatro; solo la que falta.
-  K11 el modo que cuenta no escribe: ni `base.nc` con método distinto de GET, ni `equipo_columnas._pedir` POST, ni `escribir`.
+  K11 el modo que cuenta no escribe: ni `base._nc_directo` con método distinto de GET, ni `equipo_columnas._pedir` POST, ni `escribir`.
   K12 el .txt de conteo no trae nombres, teléfonos ni chats de prueba.
-  K13 mapa de puestos: admin → administrativo, tecnico → tecnico (y las cuatro columnas de la marca salen de `base.EQUIPO_COLUMNAS`).
+  K13 el archivo de puestos: «Id -> técnico|administrativo|vacío»; un Id sin línea queda vacío; otro valor da error.
+  K14 el modo de escribir no toca una «dudosa»: ni crea su ficha ni la marca.
+  K15 el miembro inactivo, sin chat, se copia igual: marca, activo = no, puesto del archivo. No es dudoso.
+  K16 --de-verdad crea las columnas que faltan y escribe SOLO las cuatro equipo_* en fichas existentes; crea la nueva.
+  K17 --de-verdad corre dos veces: la segunda no crea columnas, no crea fichas, no escribe nada que cambie el estado.
 """
+import copy
 import io
+import json
 import os
+import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -34,6 +43,8 @@ import base  # noqa: E402
 import equipo_columnas  # noqa: E402
 import equipo_copia as ec  # noqa: E402
 
+COLS_EQUIPO = list(base.EQUIPO_COLUMNAS.values())
+
 
 def _ficha(id_, nombre, telefono=None, **extra):
     f = {"Id": id_, "nombre": nombre, "telefono": telefono, "telefono_2": None}
@@ -43,6 +54,57 @@ def _ficha(id_, nombre, telefono=None, **extra):
 
 def _tec(id_, nombre, rol="tecnico", telefono=None, activo=True, chat_id=None):
     return {"Id": id_, "nombre": nombre, "rol": rol, "telefono": telefono, "activo": activo, "chat_id": chat_id}
+
+
+class DobleNocoDB:
+    """Un NocoDB en memoria para las dos tablas que toca el guion: `tecnicos` y `personas`. Cuenta cada escritura."""
+
+    def __init__(self, tecnicos, fichas, columnas_personas):
+        self.cols = {ec.TECNICOS_TABLA: [k for k in (tecnicos[0] if tecnicos else {"Id": 0})], base.T_PERSONAS: list(columnas_personas)}
+        self.filas = {ec.TECNICOS_TABLA: [dict(t) for t in tecnicos], base.T_PERSONAS: [dict(f) for f in fichas]}
+        self.escrituras = []           # (método, tabla, detalle)
+
+    def pedir(self, metodo, ruta, cuerpo=None, query=None):
+        m = re.match(r"^/api/v2/meta/tables/(\w+)(/columns)?$", ruta)
+        if m:
+            tabla = m.group(1)
+            if metodo == "GET":
+                return {"columns": [{"title": c, "uidt": "SingleLineText"} for c in self.cols[tabla]]}
+            if metodo == "POST":
+                self.cols[tabla].append(cuerpo["title"])
+                self.escrituras.append(("POST_COLUMNA", tabla, cuerpo["title"]))
+                return {}
+        m = re.match(r"^/api/v2/tables/(\w+)/records/(\d+)$", ruta)
+        if m and metodo == "GET":
+            fila = [f for f in self.filas[m.group(1)] if str(f["Id"]) == m.group(2)]
+            return dict(fila[0]) if fila else {}
+        m = re.match(r"^/api/v2/tables/(\w+)/records$", ruta)
+        if m:
+            tabla = m.group(1)
+            filas = self.filas[tabla]
+            if metodo == "GET":
+                sel = filas
+                w = re.search(r"Id,eq,(\d+)", str((query or {}).get("where", "")))
+                if w:
+                    sel = [f for f in filas if str(f.get("Id")) == w.group(1)]
+                return {"list": [dict(f) for f in sel], "pageInfo": {"isLastPage": True}}
+            if metodo == "POST":
+                nuevo = dict(cuerpo)
+                nuevo["Id"] = max([f["Id"] for f in filas] + [0]) + 1
+                filas.append(nuevo)
+                self.escrituras.append(("POST", tabla, nuevo["Id"], sorted(cuerpo)))
+                return dict(nuevo)
+            if metodo == "PATCH":
+                for c in cuerpo:
+                    fila = next(f for f in filas if f["Id"] == c["Id"])
+                    cambio = {k: v for k, v in c.items() if k != "Id" and fila.get(k) != v}
+                    fila.update(c)
+                    self.escrituras.append(("PATCH", tabla, c["Id"], sorted(c), sorted(cambio)))
+                return {}
+        raise AssertionError("ruta no prevista por el doble: %s %s" % (metodo, ruta))
+
+    def estado(self):
+        return copy.deepcopy({"cols": self.cols, "filas": self.filas})
 
 
 class TestDecision(unittest.TestCase):
@@ -75,11 +137,9 @@ class TestDecision(unittest.TestCase):
         filas = ec.clasificar([_tec(7, "Gabi Prueba")], fichas)
         self.assertEqual(filas[0]["accion"], "dudosa")
 
-    def test_K7_rol_raro_o_vacio_es_dudosa(self):
-        filas = ec.clasificar([_tec(8, "Hugo", rol="jefe", telefono="8095550707"), _tec(9, "Ivo", rol="", telefono="8095550808")],
-                              [_ficha(18, "Hugo", "8095550707"), _ficha(19, "Ivo", "8095550808")])
-        self.assertEqual([f["accion"] for f in filas], ["dudosa", "dudosa"])
-        self.assertIsNone(filas[0]["puesto"])
+    def test_K7_el_rol_no_decide_el_puesto(self):
+        filas = ec.clasificar([_tec(8, "Hugo", rol="admin", telefono="8095550707")], [_ficha(18, "Hugo", "8095550707")])
+        self.assertEqual((filas[0]["accion"], filas[0]["puesto"]), ("marcar", None))
 
     def test_K8_dos_miembros_con_el_mismo_numero_no_se_juntan(self):
         tecnicos = [_tec(10, "Jota", telefono="809-555-0909"), _tec(11, "Karla", telefono="8095550909")]
@@ -93,31 +153,39 @@ class TestDecision(unittest.TestCase):
         self.assertEqual([f["accion"] for f in filas], ["nueva", "nueva"])
 
     def test_K10_columnas_que_faltan(self):
-        titulos = list(base.EQUIPO_COLUMNAS.values())
-        self.assertEqual(ec.columnas_que_faltan(set()), titulos)
-        self.assertEqual(ec.columnas_que_faltan(set(titulos)), [])
-        self.assertEqual(ec.columnas_que_faltan(set(titulos[1:])), [titulos[0]])
+        self.assertEqual(ec.columnas_que_faltan(set()), COLS_EQUIPO)
+        self.assertEqual(ec.columnas_que_faltan(set(COLS_EQUIPO)), [])
+        self.assertEqual(ec.columnas_que_faltan(set(COLS_EQUIPO[1:])), [COLS_EQUIPO[0]])
 
-    def test_K13_puestos(self):
-        filas = ec.clasificar([_tec(14, "Nela", rol="admin", telefono="8095551212"), _tec(15, "Omar", rol="tecnico", telefono="8095551313")],
-                              [])
-        self.assertEqual([f["puesto"] for f in filas], ["administrativo", "tecnico"])
-        self.assertEqual(sorted(base.EQUIPO_COLUMNAS), ["activo", "chat", "marca", "puesto"])
+    def test_K13_archivo_de_puestos(self):
+        p = ec.leer_puestos("# comentario\n7 -> técnico\n8 administrativo\n9 -> vacío\n")
+        self.assertEqual(p, {7: "tecnico", 8: "administrativo", 9: None})
+        filas = ec.clasificar([_tec(7, "Nela"), _tec(8, "Omar"), _tec(9, "Pili"), _tec(10, "Sin linea")], [], p)
+        self.assertEqual([f["puesto"] for f in filas], ["tecnico", "administrativo", None, None])
+        with self.assertRaises(ValueError):
+            ec.leer_puestos("7 -> jefe\n")
+
+    def test_K15_inactivo_sin_chat_se_copia_con_su_puesto(self):
+        filas = ec.clasificar([_tec(30, "Quin Prueba", telefono=None, activo=False, chat_id=None)],
+                              [_ficha(31, "Quin Prueba")], {30: "administrativo"})
+        f = filas[0]
+        self.assertEqual((f["accion"], f["ficha_id"], f["activo"], f["chat"], f["puesto"]), ("marcar", 31, False, False, "administrativo"))
 
 
 class TestModoQueCuenta(unittest.TestCase):
 
-    def _correr(self, tecnicos, fichas, pedidos):
-        def no_get(metodo, ruta, cuerpo=None):
-            pedidos.append((metodo, ruta))
-            raise AssertionError("el modo que cuenta escribió: %s %s" % (metodo, ruta))
+    def _correr(self, tecnicos, fichas, escrituras):
+        doble = DobleNocoDB(tecnicos, fichas, ["Id", "nombre", "telefono", "telefono_2", "unida_a", "quitada_el"])
+
+        def solo_get(metodo, ruta, cuerpo=None, query=None):
+            if metodo != "GET":
+                raise AssertionError("el modo que cuenta escribió: %s %s" % (metodo, ruta))
+            return doble.pedir(metodo, ruta, cuerpo, query)
         fd, salida = tempfile.mkstemp(suffix=".txt")
         os.close(fd)
         self.addCleanup(os.unlink, salida)
-        with mock.patch.object(base, "nc_list_all", side_effect=lambda tabla, query=None: tecnicos if tabla == ec.TECNICOS_TABLA else fichas), \
-                mock.patch.object(base, "nc", side_effect=no_get), \
-                mock.patch.object(equipo_columnas, "_pedir", side_effect=no_get), \
-                mock.patch.object(equipo_columnas, "_columnas_actuales", return_value={}), \
+        with mock.patch.object(base, "_nc_directo", side_effect=lambda m, p, body=None, query=None: solo_get(m, p, body, query)), \
+                mock.patch.object(equipo_columnas, "_pedir", side_effect=solo_get), \
                 mock.patch.object(ec, "escribir", side_effect=AssertionError("escribir sin --de-verdad")):
             with redirect_stdout(io.StringIO()):
                 rc = ec.main(["--salida", salida])
@@ -126,39 +194,91 @@ class TestModoQueCuenta(unittest.TestCase):
 
     def test_K11_y_K12_no_escribe_y_el_txt_no_trae_datos(self):
         tecnicos = [_tec(31, "Nombre Prueba Uno", telefono="809-555-7001", chat_id="77001"),
-                    _tec(32, "Nombre Prueba Dos", rol="admin", telefono="8095557002", activo=False)]
+                    _tec(32, "Nombre Prueba Dos", telefono="8095557002", activo=False)]
         fichas = [_ficha(41, "Nombre Prueba Uno", "8095557001")]
-        pedidos = []
-        rc, txt = self._correr(tecnicos, fichas, pedidos)
+        rc, txt = self._correr(tecnicos, fichas, [])
         self.assertEqual(rc, 0)
-        self.assertEqual(pedidos, [])
         self.assertIn("marcar: 1", txt)
         self.assertIn("nueva: 1", txt)
         for dato in ("Nombre Prueba", "809-555", "8095557", "77001"):
             self.assertNotIn(dato, txt)
 
 
-class TestEscribirNoTocaLasDudosas(unittest.TestCase):
-    """K14: el modo de escribir (no se corre en esta pieza) no toca una fila «dudosa»: ni crea su ficha ni la marca."""
+class TestEscribir(unittest.TestCase):
 
     def test_K14_dudosa_no_se_crea_ni_se_marca(self):
-        tecnicos = [_tec(51, "Pedro Prueba", telefono="8095558001"), _tec(52, "Quique Prueba", rol="jefe", telefono="8095558002"),
-                    _tec(53, "Rosa Prueba", telefono="8095558003")]
-        fichas = [_ficha(61, "Pedro Prueba", "8095558001")]
+        tecnicos = [_tec(51, "Pedro Prueba", telefono="8095558001"), _tec(52, "Quique Prueba"), _tec(53, "Rosa Prueba", telefono="8095558003")]
+        fichas = [_ficha(61, "Pedro Prueba", "8095558001"), _ficha(62, "Quique Prueba"), _ficha(63, "Quique Prueba")]
         filas = ec.clasificar(tecnicos, fichas)
         self.assertEqual([f["accion"] for f in filas], ["marcar", "dudosa", "nueva"])
-        nc_pedidos, recibidos = [], []
+        recibidos, pedidos = [], []
+
+        def recibir(dato):
+            recibidos.append(dato)
+            return {"estado": "aplicado", "ficha_id": 70}
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(equipo_columnas, "main", return_value=0), \
-                mock.patch.object(ec.personas, "recibir",
-                                  side_effect=lambda dato: recibidos.append(dato) or {"estado": "aplicado", "ficha_id": 70}), \
-                mock.patch.object(base, "nc", side_effect=lambda m, r, body=None, query=None: nc_pedidos.append((m, body))):
+                mock.patch.object(ec.personas, "recibir", side_effect=recibir), \
+                mock.patch.object(base, "nc", side_effect=lambda m, r, body=None, query=None: pedidos.append((m, body))):
             with redirect_stdout(io.StringIO()):
                 rc = ec.escribir(filas, tecnicos, os.path.join(tmp, "eq.json"))
         self.assertEqual(rc, 0)
-        self.assertEqual(len(recibidos), 1)                       # solo la «nueva» pasa por la puerta
+        self.assertEqual(len(recibidos), 1)
         self.assertEqual(recibidos[0]["nombre"], "Rosa Prueba")
-        self.assertEqual([b[0]["Id"] for m, b in nc_pedidos], [61, 70])   # la marcada y la nueva, nunca la dudosa (52)
+        self.assertEqual([b[0]["Id"] for m, b in pedidos], [61, 70])
+
+    def test_K16_K17_de_verdad_dos_veces_en_un_doble(self):
+        tecnicos = [_tec(1, "Ana Prueba", telefono="809-555-0101", activo=True, chat_id="111"),
+                    _tec(2, "Beto Prueba", telefono="8095550202", activo=True, chat_id="222"),
+                    _tec(3, "Carla Prueba", telefono=None, activo=False, chat_id=None),
+                    _tec(4, "Dani Prueba", telefono="8095550404"),
+                    _tec(5, "Elena Prueba", telefono="8095550505")]
+        fichas = [_ficha(10, "Otro Nombre", "8095550101", telefono_2=None), _ficha(12, "Carla Prueba"),
+                  _ficha(13, "Dani", "8095550404"), _ficha(14, "Dani dos", "8095550404"),
+                  _ficha(15, "Elena Prueba", "8095550606")]
+        columnas = ["Id", "nombre", "telefono", "telefono_2", "unida_a", "quitada_el"]
+        doble = DobleNocoDB(tecnicos, fichas, columnas)
+        puestos = {1: "tecnico", 2: "administrativo", 3: "administrativo", 4: "tecnico", 5: None}
+        fd, puestos_path = tempfile.mkstemp(suffix=".txt")
+        os.close(fd)
+        self.addCleanup(os.unlink, puestos_path)
+        with open(puestos_path, "w", encoding="utf-8") as f:
+            f.write("\n".join("%d -> %s" % (k, v or "vacío") for k, v in puestos.items()))
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        eq = os.path.join(tmp, "equivalencias.json")
+        sal = os.path.join(tmp, "cuentas.txt")
+
+        def correr():
+            with mock.patch.object(base, "_nc_directo", side_effect=doble.pedir), \
+                    mock.patch.object(equipo_columnas, "_pedir", side_effect=doble.pedir):
+                with redirect_stdout(io.StringIO()):
+                    return ec.main(["--de-verdad", "--salida", sal, "--equivalencias", eq, "--puestos", puestos_path])
+
+        self.assertEqual(correr(), 0)
+        primera = doble.estado()
+        with open(eq, encoding="utf-8") as f:
+            mapa1 = json.load(f)
+        esc1 = list(doble.escrituras)
+        # K16: las cuatro columnas se crearon, y solo esas
+        self.assertEqual(sorted(c for m, t, c in [(e[0], e[1], e[2]) for e in esc1 if e[0] == "POST_COLUMNA"]), sorted(COLS_EQUIPO))
+        self.assertEqual(sum(1 for e in esc1 if e[0] == "POST" and e[1] == base.T_PERSONAS), 1)          # una ficha nueva (Beto)
+        for e in esc1:
+            if e[0] == "PATCH":
+                self.assertTrue(set(e[3]) <= set(COLS_EQUIPO) | {"Id"}, "PATCH fuera de las cuatro columnas: %s" % e[3])
+                self.assertTrue(set(e[4]) <= set(COLS_EQUIPO), "cambió otra columna: %s" % e[4])
+        tocadas = {e[2] for e in esc1 if e[0] == "PATCH" and e[1] == base.T_PERSONAS}
+        self.assertNotIn(14, tocadas)                                                                  # dudosa (dos con mismo número)
+        self.assertNotIn(15, tocadas)                                                                  # dudosa (teléfono distinto, mismo nombre)
+        self.assertEqual(mapa1.get("3"), 12)                                                           # inactivo sin chat: copiado a su ficha
+        # K17: la segunda vez no crea columnas, no crea fichas y no cambia el estado
+        self.assertEqual(correr(), 0)
+        self.assertEqual(doble.estado(), primera)
+        esc2 = doble.escrituras[len(esc1):]
+        self.assertEqual([e for e in esc2 if e[0].startswith("POST")], [])
+        self.assertEqual([e for e in esc2 if e[0] == "PATCH" and e[4]], [])                             # ningún PATCH cambia un valor
+        with open(eq, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), mapa1)
 
 
 if __name__ == "__main__":
