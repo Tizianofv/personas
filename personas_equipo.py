@@ -6,11 +6,12 @@ dueno), el chat de
 Telegram y si está activo (`base.EQUIPO_COLUMNAS`). Esta pieza solo LEE. Cada lector tiene su llave propia (una variable por
 lector: `PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`), en la cabecera `X-Personas-Equipo-Llave`:
 
-  POST /api/servicio/personas/equipo/miembros   {}            -> 200 {"miembros": [{id, nombre, perfiles, chat, activo, telefono}, ...]}
+  POST /api/servicio/personas/equipo/miembros   {}            -> 200 {"miembros": [{id, nombre, perfiles, chat, activo}, ...]}
+                                                                   (con `telefono` además SOLO para la llave de Registro)
   POST /api/servicio/personas/equipo/chat       {"chat": t}   -> 200 {"persona": {id, nombre, perfiles, chat, activo}} o {"persona": null}
 
 Reglas: solo fichas con la marca, no unidas ni guardadas aparte. Los perfiles son una lista; un valor fuera de la lista no sale. La búsqueda por chat solo contesta a un miembro ACTIVO; si dos miembros activos tienen el mismo chat, 409 y no se elige
-ninguno. No se escribe nada. `telefono` es el teléfono PRINCIPAL de la ficha (la casilla `telefono`, la misma que usa `personas._telefono_de_ficha`
+ninguno. No se escribe nada. `telefono` (solo a Registro) es el teléfono PRINCIPAL de la ficha (la casilla `telefono`, la misma que usa `personas._telefono_de_ficha`
 para decir el número de una identidad), en dígitos con el 1 de país; si la casilla no es un teléfono, sale `null`. El secundario (`telefono_2`) no sale.
 Ninguna respuesta trae correo, notas ni ids de otra tabla; `/equipo/chat` no trae teléfono.
 
@@ -25,6 +26,7 @@ import personas
 import personas_servicio_rutas
 
 LECTORES = ("proyectos", "lucy", "natalia", "registro")
+LECTOR_CON_TELEFONO = "registro"      # DISENO.md, tabla «Quién lee qué»: Registro lee nombres y teléfonos del equipo; los demás, no
 CABECERA_EQUIPO_LLAVE = "X-Personas-Equipo-Llave"
 EQUIPO_MIEMBROS_RUTA = "/api/servicio/personas/equipo/miembros"
 EQUIPO_CHAT_RUTA = "/api/servicio/personas/equipo/chat"
@@ -82,14 +84,17 @@ def miembros_leidos(s):
             if f.get(_COL["marca"]) is True and not personas.ficha_fuera(f) and personas._anotaciones_entero(f.get("Id")) is not None]
 
 
-def miembros(s, cuerpo):
-    """`POST .../equipo/miembros`: el cuerpo va vacío (`{}`, o sin cuerpo)."""
+def miembros(s, cuerpo, lector):
+    """`POST .../equipo/miembros`: el cuerpo va vacío (`{}`, o sin cuerpo). `lector` es el nombre que dio `lector_de_la_llave`.
+    Solo el lector «registro» recibe `telefono` (DISENO.md, tabla de quién lee qué); los demás reciben la lista sin ese campo."""
     if cuerpo not in (None, {}):
         return 400, {"ok": False, "error": "El pedido de miembros va vacío: {}."}
     try:
         lista = miembros_leidos(s)
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista falsa
         return 502, dict(personas_servicio_rutas.ERROR_FIJO_LECTURA)
+    if lector != LECTOR_CON_TELEFONO:
+        lista = [{k: v for k, v in m.items() if k != "telefono"} for m in lista]
     return 200, {"miembros": lista}
 
 
