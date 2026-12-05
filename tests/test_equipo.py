@@ -9,7 +9,9 @@ añaden a la tabla del doble de ESTE proceso (el doble vive aquí), y se quitan 
   Q2  con llave vacía, mala, la de otro lector (Registro en Lucy, etc.) o sin cabecera: 401, y no se lee NocoDB (ambas rutas).
   Q3  con la llave de cada lector: 200 en `miembros`; la línea `[EQUIPO]` dice el lector (no la llave) y el código.
   Q4  `miembros` trae SOLO las fichas con la marca: no las que no la tienen, no las unidas, y sí las que tienen chat vacío o perfil raro.
-  Q5  cada miembro trae solo `id, nombre, perfiles, chat, activo` (ni teléfono ni notas); ningún dato secreto de prueba sale en la respuesta.
+  Q5  cada miembro trae solo `id, nombre, perfiles, chat, activo, telefono` (ni notas ni correo); ningún dato secreto de prueba sale en la respuesta.
+  Q5b `telefono` es el principal de la ficha, normalizado; si la casilla no es un teléfono, `null`; el secundario no sale.
+  Q5c `/equipo/chat` no trae `telefono`.
   Q6  perfiles: la lista de los que están en la lista oficial; otro valor no sale; `activo` es verdadero solo si la ficha lo tiene en verdadero.
   Q7  `chat` con el texto de la ficha (y con el número en JSON) da la ficha del miembro ACTIVO con ese chat, y nada más.
   Q8  `chat` de un miembro INACTIVO, de una ficha sin marca, de una ficha unida, o inexistente: `persona` = null.
@@ -58,8 +60,8 @@ LLAVES = {
 }
 LLAVE_REGISTRO_PERSONAS = "llave-registro-prueba-personas"
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
-SECRETOS = ("nota equipo secreta", "18090000101", "secreto@equipo.test", "18090000108")
-CAMPOS_MIEMBRO = {"id", "nombre", "perfiles", "chat", "activo"}
+SECRETOS = ("nota equipo secreta", "secreto@equipo.test", "18090000209")   # el secundario de la ficha 109: nunca sale
+CAMPOS_MIEMBRO = {"id", "nombre", "perfiles", "chat", "activo", "telefono"}
 C = base.EQUIPO_COLUMNAS
 COL_M, COL_P, COL_C, COL_A = C["marca"], C["perfiles"], C["chat"], C["activo"]
 
@@ -82,9 +84,10 @@ FILAS_EQUIPO = [
     _fila(104, "Unida de equipo", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "700004", COL_A: True, "unida_a": 101}),
     _fila(105, "Dos con mismo chat A", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "700005", COL_A: True}),
     _fila(106, "Dos con mismo chat B", **{COL_M: True, COL_P: "administrativo", COL_C: "700005", COL_A: True}),
-    _fila(107, "Miembro sin chat", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "", COL_A: True}),
-    _fila(108, "Puesto raro", **{COL_M: True, COL_P: "otro", COL_C: "700008", COL_A: True}),
-    _fila(109, "Varios perfiles", **{COL_M: True, COL_P: "tecnico_senior,administrativo,dueno", COL_C: "700009", COL_A: True}),
+    _fila(107, "Miembro sin chat", **{COL_M: True, COL_P: "tecnico_junior", COL_C: "", COL_A: True, "telefono": "pendiente"}),
+    _fila(108, "Puesto raro", **{COL_M: True, COL_P: "otro", COL_C: "700008", COL_A: True, "telefono": ""}),
+    _fila(109, "Varios perfiles", **{COL_M: True, COL_P: "tecnico_senior,administrativo,dueno", COL_C: "700009", COL_A: True,
+                                     "telefono_2": "18090000209"}),
 ]
 IDS_EQUIPO = {101, 102, 105, 106, 107, 108, 109}
 
@@ -207,7 +210,7 @@ class TestEquipoEnPersonas(unittest.TestCase):
         self.assertNotIn(103, {m["id"] for m in cuerpo["miembros"]})
         self.assertNotIn(104, {m["id"] for m in cuerpo["miembros"]})
 
-    # Q5: solo cinco campos y sin datos de contacto
+    # Q5: solo los seis campos (sin correo ni notas) y sin datos secretos
     def test_Q5_solo_datos_del_equipo(self):
         codigo, cuerpo = self.srv.pedir(RUTA_MIEMBROS, {}, LLAVES["lucy"])
         self.assertEqual(codigo, 200)
@@ -217,11 +220,28 @@ class TestEquipoEnPersonas(unittest.TestCase):
         for secreto in SECRETOS:
             self.assertNotIn(secreto, bruto)
 
+    # Q5b: el teléfono es el principal, normalizado; no válido = null; el secundario no sale
+    def test_Q5b_telefono_principal(self):
+        codigo, cuerpo = self.srv.pedir(RUTA_MIEMBROS, {}, LLAVES["registro"])
+        por_id = {m["id"]: m for m in cuerpo["miembros"]}
+        self.assertEqual(por_id[101]["telefono"], "18090000101")
+        self.assertEqual(por_id[109]["telefono"], "18090000109")
+        self.assertIsNone(por_id[107]["telefono"])
+        self.assertIsNone(por_id[108]["telefono"])
+        self.assertNotIn("18090000209", json.dumps(cuerpo))
+
+    # Q5c: la búsqueda por chat no trae teléfono
+    def test_Q5c_chat_sin_telefono(self):
+        codigo, cuerpo = self.srv.pedir(RUTA_CHAT, {"chat": "700009"}, LLAVES["registro"])
+        self.assertEqual(codigo, 200)
+        self.assertNotIn("telefono", cuerpo["persona"])
+
     # Q6: perfiles, chat y activo
     def test_Q6_puesto_chat_y_activo(self):
         codigo, cuerpo = self.srv.pedir(RUTA_MIEMBROS, {}, LLAVES["natalia"])
         por_id = {m["id"]: m for m in cuerpo["miembros"]}
-        self.assertEqual(por_id[101], {"id": 101, "nombre": "Tecnico Uno", "perfiles": ["tecnico_junior"], "chat": "700001", "activo": True})
+        self.assertEqual(por_id[101], {"id": 101, "nombre": "Tecnico Uno", "perfiles": ["tecnico_junior"], "chat": "700001", "activo": True,
+                                       "telefono": "18090000101"})
         self.assertEqual(por_id[102]["perfiles"], ["administrativo"])
         self.assertEqual(por_id[109]["perfiles"], ["tecnico_senior", "administrativo", "dueno"])
         self.assertIs(por_id[102]["activo"], False)
