@@ -398,7 +398,7 @@ class Manejador(BaseHTTPRequestHandler):
             if lector is None:
                 codigo, cuerpo = 401, ERROR_LLAVE
             elif ruta == personas_equipo.EQUIPO_MIEMBROS_RUTA:
-                codigo, cuerpo = personas_equipo.miembros(base, self._pedido())
+                codigo, cuerpo = personas_equipo.miembros(base, self._pedido(), lector)
             else:
                 codigo, cuerpo = personas_equipo.de_chat(base, self._pedido())
         ms = int((time.monotonic() - inicio) * 1000)

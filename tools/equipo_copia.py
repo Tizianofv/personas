@@ -19,7 +19,8 @@ Reglas de decisión (cada una con su prueba en `tests/test_equipo_copia.py`):
 
 Uso:
   railway run -s personas -- /usr/bin/python3 -B tools/equipo_copia.py --perfiles <archivo> --salida <txt>    # cuenta (GET)
-  ... --de-verdad --perfiles <archivo> --salida <txt> --equivalencias <json>   # escribe. NO SE CORRE en producción en esta pieza.
+  ... --de-verdad --perfiles <archivo> --salida <txt> --equivalencias <json>   # escribe columnas y marcas. NO SE CORRE en producción.
+  El guion no crea fichas: las «nueva» quedan como «falta ficha: la crea Tiziano» (decisión de Tiziano, 4-dic-2026).
 
 Lee `NOCODB_BASE` y `NOCODB_TOKEN` del entorno (no los imprime). Sale con 0 si cuenta bien, 1 si una lectura o escritura falla,
 2 si no hay salida, el modo es inválido o el archivo de perfiles no es válido.
@@ -163,7 +164,7 @@ def resumen(filas, faltan):
     lineas.append("Por miembro (Id de tecnicos | Id de ficha | perfiles | activo | chat | accion):")
     for f in filas:
         lineas.append("%s | %s | %s | %s | %s | %s" % (
-            f["tecnicos_id"], f["ficha_id"] if f["ficha_id"] is not None else "nueva", ", ".join(f["perfiles"]) or "vacío",
+            f["tecnicos_id"], f["ficha_id"] if f["ficha_id"] is not None else "falta ficha: la crea Tiziano", ", ".join(f["perfiles"]) or "vacío",
             "sí" if f["activo"] else "no", "sí" if f["chat"] else "no", f["accion"]))
     return "\n".join(lineas) + "\n"
 
@@ -175,11 +176,12 @@ def _leer():
 
 
 def escribir(filas, tecnicos, equivalencias):
-    """Modo de escribir. NO SE CORRE en producción en esta pieza. Crea las columnas que faltan (`equipo_columnas --crear`), crea las
-    fichas «nueva» con la puerta `personas.recibir` (solo nombre y teléfono) y marca las «marcar» con un PATCH de las cuatro columnas.
-    Guarda el Id de cada ficha por Id de tecnicos en `equivalencias` (archivo JSON): `tecnicos` no tiene columna para ese Id.
-    Las «dudosa» no se tocan. Sin probar contra NocoDB real: la marca por PATCH no pasa por la puerta, y `recibir` con origen
-    «reserva» solo está probado contra el doble."""
+    """Modo de escribir. NO SE CORRE en producción en esta pieza. Crea las columnas que faltan (`equipo_columnas --crear`) y marca,
+    con un PATCH de las cuatro columnas, a las «marcar» (las que ya tienen ficha). Guarda el Id de cada ficha por Id de tecnicos en
+    `equivalencias` (archivo JSON): `tecnicos` no tiene columna para ese Id.
+    El guion NO crea fichas (decisión de Tiziano, 4-dic-2026: solo él da de alta a alguien del equipo). Las «nueva» quedan como
+    «falta ficha: la crea Tiziano» y no se escriben. Las «dudosa» no se tocan. Sin probar contra NocoDB real: la marca por PATCH
+    no pasa por la puerta `personas.recibir`."""
     if equipo_columnas.main(["--crear"]) != 0:
         return 1
     nombres = {t.get("Id"): t for t in tecnicos}
@@ -187,16 +189,10 @@ def escribir(filas, tecnicos, equivalencias):
     for f in filas:
         if f["accion"] == "dudosa":
             continue
-        t = nombres.get(f["tecnicos_id"], {})
         if f["accion"] == "nueva":
-            r = personas.recibir({"origen": "reserva", "nombre": _texto(t.get("nombre")) or None,
-                                  "telefono_dicho": _texto(t.get("telefono")) or None})
-            if r.get("estado") != "aplicado" or not r.get("ficha_id"):
-                print("no se creó la ficha de un miembro: estado=%s motivo=%s" % (r.get("estado"), r.get("motivo")))
-                return 1
-            ficha_id = r["ficha_id"]
-        else:
-            ficha_id = f["ficha_id"]
+            continue            # falta ficha: la crea Tiziano. El guion no crea fichas.
+        t = nombres.get(f["tecnicos_id"], {})
+        ficha_id = f["ficha_id"]
         col = base.EQUIPO_COLUMNAS
         base.nc("PATCH", "/api/v2/tables/%s/records" % base.T_PERSONAS, body=[{
             "Id": ficha_id, col["marca"]: True, col["perfiles"]: ",".join(f["perfiles"]) or None,
