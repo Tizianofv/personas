@@ -14,6 +14,9 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/equipo/miembros, /equipo/chat   cabecera X-Personas-Equipo-Llave (llave por lector:
        PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
        de las fichas con la marca de miembro. Ninguna de las cuatro vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.
+  POST /api/servicio/personas/equipo/buscar, /equipo/acceso   misma cabecera, SOLO la llave de Registro (lector «registro»); otra llave: 401.
+       Credenciales busca fichas por nombre (`buscar`) y cambia la marca, el activo y los perfiles de una ficha que existe (`acceso`).
+       Ninguna otra escritura: no crea fichas ni toca nombre, teléfono, chat ni notas (`personas_equipo.py`).
   GET  /api/servicio/personas/config                                     cabecera X-Personas-Lectura-Llave
   GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
 
@@ -395,12 +398,16 @@ class Manejador(BaseHTTPRequestHandler):
             codigo, cuerpo = 503, ERROR_EQUIPO_SIN_LLAVES
         else:
             lector = personas_equipo.lector_de_la_llave(self.headers.get(personas_equipo.CABECERA_EQUIPO_LLAVE), LLAVES_EQUIPO)
-            if lector is None:
+            if lector is None or (ruta in personas_equipo.RUTAS_DE_CREDENCIALES and lector != personas_equipo.LECTOR_DE_CREDENCIALES):
                 codigo, cuerpo = 401, ERROR_LLAVE
             elif ruta == personas_equipo.EQUIPO_MIEMBROS_RUTA:
                 codigo, cuerpo = personas_equipo.miembros(base, self._pedido(), lector)
-            else:
+            elif ruta == personas_equipo.EQUIPO_CHAT_RUTA:
                 codigo, cuerpo = personas_equipo.de_chat(base, self._pedido())
+            elif ruta == personas_equipo.EQUIPO_BUSCAR_RUTA:
+                codigo, cuerpo = personas_equipo.buscar(base, self._pedido())
+            else:
+                codigo, cuerpo = personas_equipo.acceso(base, self._pedido())
         ms = int((time.monotonic() - inicio) * 1000)
         # La línea se escribe ANTES de contestar, como las de Proyectos: si fuera después, el cliente podría leer la respuesta antes.
         print("[EQUIPO] ruta=%s lector=%s codigo=%s ms=%d" % (ruta, lector or "-", codigo, ms), flush=True)
@@ -413,7 +420,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:
             return self._proyectos_nombres()
-        if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA):
+        if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
+                    personas_equipo.EQUIPO_ACCESO_RUTA):
             return self._equipo(ruta)
         if ruta == ENTRADA_RUTA:
             # La llave de la entrada se mira ANTES de leer el cuerpo. Sin ella, con otra o con la variable vacía: 401 y no se escribe nada.

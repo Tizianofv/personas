@@ -45,21 +45,42 @@ T_PERSONAS = "mhh7qqeru2ez8q1"
 # `tools/equipo_columnas.py` (GET de metadatos, y crear solo con `--crear`) confirme qué existe en NocoDB. Ninguna pantalla ni ruta
 # del programa las escribe: las pone quien da de alta a un miembro (Tiziano, en NocoDB).
 EQUIPO_COLUMNAS = {"marca": "equipo_miembro", "perfiles": "equipo_perfiles", "chat": "equipo_chat", "activo": "equipo_activo"}
-# Perfiles de una persona del equipo (Tiziano, 4-dic-2026). Una persona puede tener varios. El dueño es un perfil más.
+# La lista de perfiles de la pieza 1 (Tiziano, 4-dic-2026). Desde el 7-dic-2026 NO valida nada: el catálogo de perfiles es de
+# Credenciales (`DISENO-CREDENCIALES.md` §1, respuesta 2) y Personas acepta cualquier perfil del catálogo. La usan solo las
+# herramientas de una sola vez (`tools/equipo_columnas.py`, `tools/equipo_copia.py`).
 EQUIPO_PERFILES = ("tecnico_junior", "tecnico_senior", "administrativo", "pasante", "dueno")
+# Largo máximo de un perfil normalizado (letras). Una elección de la pieza: no sale de ningún documento.
+PERFIL_LARGO_MAX = 40
+
+
+def normalizar_perfil(valor):
+    """Un perfil como texto normalizado (espacios de más fuera y dentro quitados, en minúsculas), o `None` si no sirve: no es
+    texto, queda vacío, tiene coma (la coma separa los perfiles en la celda de NocoDB) o pasa de `PERFIL_LARGO_MAX`.
+    No hay lista: qué perfiles existen lo decide el catálogo de Credenciales."""
+    if not isinstance(valor, str):
+        return None
+    texto = " ".join(valor.split()).lower()
+    if not texto or "," in texto or len(texto) > PERFIL_LARGO_MAX:
+        return None
+    return texto
 
 
 def perfiles_de(valor):
-    """Los perfiles de una celda de la marca (el texto «a,b» que guarda NocoDB, o una lista): solo los conocidos, sin repetir,
-    en el orden de EQUIPO_PERFILES. Un valor fuera de la lista no sale."""
+    """Los perfiles de una celda de la marca (el texto «a,b» que guarda NocoDB, o una lista): normalizados, sin repetir y en el
+    orden en que están guardados. Sin lista cerrada: sale todo lo que está guardado y se normaliza; lo que no se normaliza (vacío,
+    con coma) no sale."""
     if isinstance(valor, (list, tuple)):
-        partes = [str(p) for p in valor]
+        partes = list(valor)
     elif isinstance(valor, str):
         partes = valor.split(",")
     else:
         partes = []
-    vistos = {p.strip() for p in partes}
-    return [p for p in EQUIPO_PERFILES if p in vistos]
+    salida = []
+    for parte in partes:
+        perfil = normalizar_perfil(parte)
+        if perfil and perfil not in salida:
+            salida.append(perfil)
+    return salida
 
 T_BANDEJA_PERSONAS = os.environ.get("NOCODB_T_BANDEJA_PERSONAS", "").strip()
 

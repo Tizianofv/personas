@@ -13,7 +13,7 @@ añaden a la tabla del doble de ESTE proceso (el doble vive aquí), y se quitan 
   Q5b SOLO la llave de Registro recibe `telefono`, el principal de la ficha, normalizado; si la casilla no es un teléfono, `null`; el secundario no sale.
       Las otras tres llaves no reciben el campo (ni `null`).
   Q5c `/equipo/chat` no trae `telefono`.
-  Q6  perfiles: la lista de los que están en la lista oficial; otro valor no sale; `activo` es verdadero solo si la ficha lo tiene en verdadero.
+  Q6  perfiles: lo guardado, normalizado y en su orden (sin lista cerrada desde 7-dic-2026); `activo` es verdadero solo si la ficha lo tiene en verdadero.
   Q7  `chat` con el texto de la ficha (y con el número en JSON) da la ficha del miembro ACTIVO con ese chat, y nada más.
   Q8  `chat` de un miembro INACTIVO, de una ficha sin marca, de una ficha unida, o inexistente: `persona` = null.
   Q9  dos miembros activos con el mismo chat: 409, y no sale ninguna persona.
@@ -251,7 +251,8 @@ class TestEquipoEnPersonas(unittest.TestCase):
         self.assertEqual(por_id[102]["perfiles"], ["administrativo"])
         self.assertEqual(por_id[109]["perfiles"], ["tecnico_senior", "administrativo", "dueno"])
         self.assertIs(por_id[102]["activo"], False)
-        self.assertEqual(por_id[108]["perfiles"], [])
+        # Desde la pieza de Credenciales (7-dic-2026) no hay lista cerrada: sale lo que está guardado (normalizado), «otro» también.
+        self.assertEqual(por_id[108]["perfiles"], ["otro"])
         self.assertIsNone(por_id[107]["chat"])
 
     # Q7: chat -> ficha correcta, también con el número en JSON

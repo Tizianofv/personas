@@ -5,6 +5,7 @@ Copiado tal cual de `contrato_dorado/generar.py` de la App de registro, commit `
 `Doble` que solo contesta GET, y los 16 pedidos `PEDIDOS` con los que se sacó `contrato_dorado/contrato.json`).
 Responde solo en 127.0.0.1. No toca NocoDB real.
 """
+import copy
 import http.server
 import json
 import re
@@ -101,6 +102,28 @@ class Doble:
         self.caidas_servidas = 0
         # `instrumentos`: la columna `instrumento` (MultiSelect) aparece en la meta de Personas. Por defecto no (ver COLUMNA_INSTRUMENTO).
         self.instrumentos = instrumentos
+        # `escribe` (solo lo pide `tests/test_equipo_credenciales.py`): deja pasar un PATCH de la tabla de fichas, que cambia la fila
+        # de ese `Id` con los campos del cuerpo, y lo anota en `escrituras`. Por defecto (False) el PATCH sigue siendo 405, como siempre.
+        self.escribe = False
+        self.escrituras = []
+
+    def responder_patch(self, ruta, cuerpo):
+        if not self.escribe:
+            self.no_get.append("PATCH")
+            return 405, {"msg": "doble: solo GET"}
+        m = re.fullmatch(r"/api/v2/tables/([^/]+)/records", ruta)
+        if not m or m.group(1) != T_PERSONAS:
+            self.errores.append("PATCH fuera de la tabla de fichas: %s" % ruta)
+            return 404, {"msg": "doble: solo se escribe la tabla de fichas"}
+        if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("Id"), int):
+            self.errores.append("PATCH sin Id entero: %r" % (cuerpo,))
+            return 400, {"msg": "doble: el PATCH necesita Id"}
+        for fila in TABLAS[T_PERSONAS]:
+            if fila.get("Id") == cuerpo["Id"]:
+                fila.update({k: v for k, v in cuerpo.items() if k != "Id"})
+                self.escrituras.append(copy.deepcopy(cuerpo))
+                return 200, dict(fila)
+        return 404, {"msg": "doble: registro no existe"}
 
     def _filas(self, tabla, where):
         filas = list(TABLAS[tabla])
@@ -210,7 +233,14 @@ class Doble:
                 doble.no_get.append(self.command)
                 self._enviar(405, {"msg": "doble: solo GET"})
 
-            do_POST = do_PUT = do_PATCH = do_DELETE = _otro
+            def do_PATCH(self):
+                url = urllib.parse.urlsplit(self.path)
+                largo = int(self.headers.get("Content-Length") or 0)
+                cuerpo = json.loads(self.rfile.read(largo).decode("utf-8") or "{}") if largo else {}
+                codigo, respuesta = doble.responder_patch(url.path, cuerpo)
+                self._enviar(codigo, respuesta)
+
+            do_POST = do_PUT = do_DELETE = _otro
 
             def _enviar(self, codigo, cuerpo):
                 datos = json.dumps(cuerpo).encode()
