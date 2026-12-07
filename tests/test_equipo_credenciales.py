@@ -38,6 +38,7 @@ sys.path.insert(0, str(RAIZ))
 
 import doble_nocodb as doble_mod  # noqa: E402
 import base  # noqa: E402
+import personas  # noqa: E402
 import personas_equipo  # noqa: E402
 import test_equipo as te  # noqa: E402  (solo para `_Servidor`, `_fila`, `LLAVES` y los datos del equipo; sus pruebas no se repiten aquí)
 
@@ -290,6 +291,35 @@ class _Falso:
 
     def acceso_de_prueba(self):
         return personas_equipo.acceso(self, {"persona_id": 5, "equipo": True, "activo": True, "perfiles": ["tecnico junior"]})
+
+
+class _CandadoVigilado:
+    """Un Personas de mentira que anota si el candado de la ficha está tomado en cada lectura y escritura de `acceso`."""
+
+    T_PERSONAS = "tabla-falsa"
+    ErrorDeNocodb = base.ErrorDeNocodb
+
+    def __init__(self):
+        self.tomado = []
+        self.ficha = {"Id": 5, "nombre": "Falsa", COL_M: False, COL_A: False, COL_P: None, "unida_a": None, "quitada_el": None}
+
+    def nc(self, metodo, ruta, body=None, query=None):
+        self.tomado.append((metodo, personas._candado_de_ficha(5).locked()))
+        if metodo == "GET":
+            return dict(self.ficha)
+        return {}
+
+    def escrituras_mandadas_en_este_pedido(self):
+        return 0
+
+
+class TestCandadoDeLaFicha(unittest.TestCase):
+    def test_B13_el_candado_cubre_leer_escribir_y_releer(self):
+        vigilado = _CandadoVigilado()
+        personas_equipo.acceso(vigilado, {"persona_id": 5, "equipo": True, "activo": True, "perfiles": ["tecnico junior"]})
+        metodos = [m for m, _ in vigilado.tomado]
+        self.assertEqual(metodos, ["GET", "PATCH", "GET"])
+        self.assertTrue(all(tomado for _, tomado in vigilado.tomado), vigilado.tomado)
 
 
 class TestCredencialesSinLlaves(unittest.TestCase):
