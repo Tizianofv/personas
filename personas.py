@@ -289,9 +289,13 @@ def buscar_personas(q, limit=12):
 
 def buscar_en_fichas(fichas, q, limit=12):
     """La regla del buscador sobre una lista de fichas ya leída: `buscar_personas` le pasa la caché de `get_personas`, y la ruta
-    de servicio `personas_servicio_rutas.buscar` le pasa una lectura estricta. Mismo orden por score y mismo tope."""
+    de servicio `personas_servicio_rutas.buscar` le pasa una lectura estricta. Mismo orden por score y mismo tope.
+    Si `q` es SOLO un número y es igual al `Id` (el número de ficha) de una ficha, esa ficha sale primero (score 4, por encima
+    del nombre y del teléfono). Igualdad exacta de valor: «42» es la ficha 42, no la 4 ni la 420; con ceros a la izquierda también."""
     qn = normalizar(q)
     qd = solo_digitos(q)
+    numero = q.strip()
+    es_numero = bool(re.fullmatch(r"\d+", numero))
     resultados = []
     for p in fichas:
         nombre = normalizar(p.get("nombre"))
@@ -306,6 +310,9 @@ def buscar_en_fichas(fichas, q, limit=12):
                 score = 2
         if len(qd) >= 4 and any(qd in tel for tel in tels):
             score = max(score, 3)
+        idp = p.get("Id")
+        if es_numero and isinstance(idp, int) and int(numero) == idp:
+            score = 4
         if score:
             resultados.append((score, p))
     resultados.sort(key=lambda t: (-t[0], normalizar(t[1].get("nombre"))))
