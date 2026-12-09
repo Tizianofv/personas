@@ -287,9 +287,19 @@ def buscar_personas(q, limit=12):
     return buscar_en_fichas(get_personas(), q, limit)
 
 
+def es_ficha_exacta(q, idp):
+    """¿El texto `q` es SOLO un número y es igual al `Id` (el número de ficha) `idp`? Regla única: la usan `buscar_en_fichas`
+    (la ruta de servicio y el check-in) y `portal_personas_pagina` (la lista de Personas). Igualdad de valor: «42» es la ficha 42,
+    no la 4 ni la 420; con ceros a la izquierda («0042») también."""
+    numero = (q or "").strip()
+    return bool(re.fullmatch(r"\d+", numero)) and isinstance(idp, int) and int(numero) == idp
+
+
 def buscar_en_fichas(fichas, q, limit=12):
     """La regla del buscador sobre una lista de fichas ya leída: `buscar_personas` le pasa la caché de `get_personas`, y la ruta
-    de servicio `personas_servicio_rutas.buscar` le pasa una lectura estricta. Mismo orden por score y mismo tope."""
+    de servicio `personas_servicio_rutas.buscar` le pasa una lectura estricta. Mismo orden por score y mismo tope.
+    Si `q` es SOLO un número y es igual al `Id` (el número de ficha) de una ficha, esa ficha sale primero (score 4, por encima
+    del nombre y del teléfono). Igualdad exacta de valor: «42» es la ficha 42, no la 4 ni la 420; con ceros a la izquierda también."""
     qn = normalizar(q)
     qd = solo_digitos(q)
     resultados = []
@@ -306,6 +316,8 @@ def buscar_en_fichas(fichas, q, limit=12):
                 score = 2
         if len(qd) >= 4 and any(qd in tel for tel in tels):
             score = max(score, 3)
+        if es_ficha_exacta(q, p.get("Id")):
+            score = 4
         if score:
             resultados.append((score, p))
     resultados.sort(key=lambda t: (-t[0], normalizar(t[1].get("nombre"))))
@@ -863,10 +875,13 @@ def portal_personas_pagina(q, orden, desde, limite, ver=None, col=PORTAL_ORDEN_P
     hallan = _portal_coincidentes(q, todas)
     if solo is not None:
         hallan = [p for p in hallan if solo(p["publica"])]
-    con = sorted((p for p in hallan if p["claves"][col] is not None), key=lambda p: (p["claves"][col], p["publica"]["Id"] or 0),
+    # La ficha cuyo `Id` es el número escrito va PRIMERA (la misma regla que `buscar_en_fichas`, `es_ficha_exacta`); el resto sigue el orden de siempre.
+    exactas = [p for p in hallan if es_ficha_exacta(q, p["publica"].get("Id"))]
+    resto = [p for p in hallan if not es_ficha_exacta(q, p["publica"].get("Id"))]
+    con = sorted((p for p in resto if p["claves"][col] is not None), key=lambda p: (p["claves"][col], p["publica"]["Id"] or 0),
                  reverse=(orden == "desc"))
-    sin = sorted((p for p in hallan if p["claves"][col] is None), key=lambda p: p["publica"]["Id"] or 0)
-    ordenadas = con + sin
+    sin = sorted((p for p in resto if p["claves"][col] is None), key=lambda p: p["publica"]["Id"] or 0)
+    ordenadas = exactas + con + sin
     trozo = ordenadas[desde:desde + limite]
     salida = {"ok": True, "total": len(todas), "coincidencias": len(ordenadas), "desde": desde,
               "orden": orden, "col": col, "hay_mas": desde + len(trozo) < len(ordenadas),
