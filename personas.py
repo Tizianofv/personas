@@ -3275,6 +3275,7 @@ UNION_CLASES = {
     "telefono": "telefonos", "telefono_2": "telefonos",
     "email": "correos", "email_2": "correos",
     "bsuid": "id_whatsapp",
+    "igsid": "id_instagram",       # el id de Instagram: una sola casilla, como `bsuid`; distintos en las dos fichas chocan y la persona escoge (un id, una persona)
     "nombre": "nombre", "nombre_whatsapp": "nombre",
     "instagram": "texto", "Cumpleanos": "texto", "Monto_tipico": "texto", "Forma_pago": "texto", "Sala_preferida": "texto",
     "Fuentes": "texto", "Maestro Clientes": "texto", "inscripciones": "texto", "Riesgo_noshow": "texto", "Agendo": "texto",
@@ -4149,7 +4150,7 @@ UNION_REGISTRO_COLUMNAS = {
     "terminada_en": "SingleLineText", "deshecha_por": "SingleLineText", "deshecha_en": "SingleLineText",
 }
 UNION_ESTADOS = ("en_curso", "unida", "deshaciendo", "deshecha")
-UNION_COLUMNAS_QUE_SE_VACIAN = ("nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "caras")
+UNION_COLUMNAS_QUE_SE_VACIAN = ("nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "igsid", "caras")
 UNION_PASADAS = 3                # veces que se repiten los pasos 2 a 4 si la ficha que sobra recibe algo nuevo
 _RE_CLAVE_DE_UNION = re.compile(r"[A-Za-z0-9_-]{8,64}")
 _UNION_LOCK = threading.Lock()   # una unión a la vez en este proceso
