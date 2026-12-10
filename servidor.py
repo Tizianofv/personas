@@ -114,6 +114,7 @@ import personas_escrituras
 import personas_lectura
 import personas_memoria
 import personas_mercadeo
+import personas_pagina
 import personas_portal_escritura
 import personas_portal_lectura
 import personas_servicio_rutas
@@ -192,6 +193,12 @@ ERROR_LLAVE = {"error": "llave de servicio inválida"}
 LLAVES_EQUIPO = personas_equipo.llaves_de_entorno(os.environ)
 ERROR_EQUIPO_SIN_LLAVES = {"ok": False, "error": "llaves de lectura del equipo sin configurar en Personas"}
 ERROR_IDENTIDAD = {"error": "identidad de portal ausente o no corresponde a la ruta"}
+# Las pantallas (`personas_pagina.py`): textos de la puerta de la cookie, para quien ve la pantalla.
+ERROR_UI_SIN_CONFIGURAR = {"error": "la entrada de Personas no está configurada"}
+ERROR_UI_SIN_SESION = {"error": "Entra a Personas desde Sesiones."}
+ERROR_UI_SIN_CABECERA = {"error": "El pedido no vino de la pantalla de Personas. No se guardó nada."}
+ERROR_UI_SIN_NOMBRE = {"error": "Tu entrada no trae tu nombre, y sin él no se puede guardar. Vuelve a entrar desde Sesiones."}
+UI_CUERPO_MAX = 1_000_000
 
 # TABLA ÚNICA de las lecturas: patrón de ruta (el mismo texto que la App usa) -> (nombre de la lectura en `personas_portal_lectura`,
 # tipo que la App pone en la identidad, ¿exige identidad?). Las claves salen de la App: CP3 las compara con `rutas_de_la_app` (las del
@@ -345,6 +352,50 @@ class Manejador(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             return None
 
+    def _enviar_pagina(self, r):
+        """Una respuesta de `personas_pagina` (HTML, estático, redirección): sin JSON, con sus cabeceras."""
+        self.send_response(r.codigo)
+        self.send_header("Content-Type", r.tipo)
+        self.send_header("Content-Length", str(len(r.cuerpo)))
+        for k, v in r.cabeceras.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(r.cuerpo)
+
+    def _ui(self, ruta, consulta, escribe):
+        """Las rutas `/ui/api/…` de las pantallas: la MISMA lógica del portal, detrás de la cookie de Personas y no de la llave. Orden: la
+        cookie (401), la ruta permitida (404), y en las escrituras la cabecera `X-Personas-Ui` (403) y el nombre de la cookie (403) ANTES de
+        leer el cuerpo. `quien` sale de la cookie, nunca del cuerpo. Sin llave o sin cookie buena no se toca NocoDB."""
+        if not os.environ.get(personas_pagina.VARIABLE_LLAVE, ""):
+            return self._enviar(503, ERROR_UI_SIN_CONFIGURAR)
+        yo = personas_pagina.persona_de_cookie(self.headers)
+        if yo is None:
+            return self._enviar(401, ERROR_UI_SIN_SESION)
+        interna = ruta[len(personas_pagina.UI_PREFIJO):]
+        if escribe:
+            entrada = _portal_entrada(interna, PORTAL_ESCRITURA)
+            permitidas = personas_pagina.UI_ESCRITURAS
+        else:
+            entrada = _portal_entrada(interna)
+            permitidas = personas_pagina.UI_LECTURAS
+        if entrada is None or entrada[1][0] not in permitidas:
+            return self._enviar(404, {"error": "ruta no existe"})
+        patron, (nombre, tipo, exige_identidad), grupos = entrada
+        if not escribe:
+            codigo, cuerpo = personas_portal_lectura.responder(nombre, grupos, consulta)
+            return self._enviar(codigo, cuerpo)
+        if (self.headers.get(personas_pagina.CABECERA_UI) or "").strip() != "1":
+            return self._enviar(403, ERROR_UI_SIN_CABECERA)
+        quien = str(yo.get("nombre") or "").strip()
+        if not quien:
+            return self._enviar(403, ERROR_UI_SIN_NOMBRE)
+        largo = int(self.headers.get("Content-Length") or 0)
+        if largo > UI_CUERPO_MAX:
+            return self._enviar(413, {"error": "el pedido es demasiado grande"})
+        crudo = self.rfile.read(largo) if largo else b""
+        codigo, cuerpo = personas_portal_escritura.responder(nombre, interna, grupos, crudo, quien)
+        return self._enviar(codigo, cuerpo)
+
     def _calcular(self, ruta):
         """`POST /calcular/<nombre>`. Deja UNA línea `[CALCULAR]` por pedido, también cuando la llave o la identidad lo rechazan."""
         inicio = time.monotonic()
@@ -436,6 +487,8 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         base.estrenar_la_cuenta_de_escrituras()     # cada pedido empieza sin escrituras mandadas (como `estrenar_el_pedido` de la App)
         ruta = urllib.parse.urlsplit(self.path).path
+        if ruta.startswith(personas_pagina.UI_API):
+            return self._ui(ruta, {}, True)
         if ruta == PROYECTOS_BUSCAR_RUTA:
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:
@@ -541,6 +594,16 @@ class Manejador(BaseHTTPRequestHandler):
             return self._enviar(200, {"ok": True})
         # La consulta se lee como la App (`Handler.parse`): `dict(parse_qsl(...))`, sin los valores vacíos.
         consulta = dict(urllib.parse.parse_qsl(url.query))
+        # Las pantallas de Personas (pieza 1): la entrada por pase, el armazón, sus archivos y las rutas `/ui/api/…` (todo detrás de la cookie).
+        if ruta == personas_pagina.RUTA_ENTRADA:
+            return self._enviar_pagina(personas_pagina.entrar(consulta.get("c", "")))
+        if ruta.startswith(personas_pagina.UI_API):
+            return self._ui(ruta, consulta, False)
+        estatico = personas_pagina.estatico(ruta)
+        if estatico is not None:
+            return self._enviar_pagina(estatico)
+        if personas_pagina.es_ruta_de_pagina(ruta):
+            return self._enviar_pagina(personas_pagina.pagina(ruta, self.headers))
         entrada = _portal_entrada(ruta)
         if entrada is not None:
             patron, (nombre, tipo, exige_identidad), grupos = entrada

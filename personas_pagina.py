@@ -1,0 +1,209 @@
+# -*- coding: utf-8 -*-
+"""Las PANTALLAS de Personas (pieza 1 de `disenos/personas-interfaz/NOTAS.md`): la entrada por pase, la lista y la ficha (ver y cambiar).
+
+Cómo entra una persona: Sesiones emite un boleto de un solo uso (`registro/credencial.py`, clase Boletos) y manda al navegador a
+`GET /entrar-personas?c=<boleto>`. Este programa lo canjea de servidor a servidor (`POST <SESIONES_CANJE_URL>/api/pase/canjear`, el
+mismo contrato de Mercadeo y Finanzas: 200 con JSON, o 404 por cualquier motivo). Si la respuesta no trae el permiso `personas` en
+`permisos`, 403; si el boleto no sirve, 401. Con boleto bueno, Personas pone su propia cookie `personas_sesion` firmada (HMAC con
+`PERSONAS_LLAVE_SESION`, 8 h) y manda a `/personas`.
+
+🔴 LO QUE LE TOCA A SESIONES (no se toca aquí; ver el reporte): emitir el boleto (`POST /api/pase/personas`, destino `personas`) y que
+`/api/pase/canjear` conteste, para ese destino, `permisos` con `personas` (la regla `entra_personas` de hoy, mirada AL CANJEAR) y
+`borrar_fichas` (la casilla `puede_borrar_fichas` de hoy), más `nombre` (el nombre verificado, el de `firma_escrita()`). Sin `nombre`
+la cookie sirve para VER pero no para escribir: una firma vacía no se acepta.
+
+Las pantallas (`pagina/`) llaman a `/ui/api/portal-personas…`, que es la MISMA lógica de las rutas del portal (`personas_portal_lectura`
+y `personas_portal_escritura`) detrás de la cookie en vez de la llave del portal. Solo las rutas de `UI_LECTURAS` y `UI_ESCRITURAS`;
+las demás (unir, borrar, nueva, por resolver…) todavía no existen aquí: 404, no una puerta a medias. Las escrituras piden además la
+cabecera `X-Personas-Ui: 1` (un formulario de otro sitio no puede ponerla sin permiso del navegador) y firman con `nombre` de la cookie,
+nunca con el `quien` del cuerpo.
+
+Variables (solo nombres): SESIONES_CANJE_URL, PERSONAS_LLAVE_SESION. Sin una de las dos: 503. Nada de lo que llega (boleto, cookie,
+cuerpo) va a registros.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import html
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from typing import NamedTuple
+
+PERMISO = "personas"
+PERMISOS_CONOCIDOS = ("personas", "borrar_fichas")      # lo único que pasa del canje a la cookie; lo demás se descarta
+NOMBRE_COOKIE = "personas_sesion"
+VIDA_COOKIE_S = 8 * 3600
+TOPE_CANJE_S = 5
+VARIABLE_CANJE = "SESIONES_CANJE_URL"
+VARIABLE_LLAVE = "PERSONAS_LLAVE_SESION"
+RUTA_ENTRADA = "/entrar-personas"
+RUTA_LISTA = "/personas"
+CABECERA_UI = "X-Personas-Ui"
+CARPETA_PAGINA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pagina")
+
+# Las páginas: patrón de la ruta -> nada más que el armazón (`app.html`); el JS mira la ruta y pinta lista o ficha.
+RUTAS_DE_PAGINA = (r"/", RUTA_LISTA, r"/personas/(\d{1,9})")
+# Archivos estáticos (sin datos de nadie): ruta -> (archivo, tipo).
+ESTATICOS = {
+    "/ui/personas.css": ("personas.css", "text/css; charset=utf-8"),
+    "/ui/personas.js": ("personas.js", "application/javascript; charset=utf-8"),
+}
+# Lo que las pantallas pueden pedir al programa. Son NOMBRES de `servidor.PORTAL_LECTURA` / `PORTAL_ESCRITURA`; una prueba exige que existan allí.
+UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`
+UI_API = "/ui/api/"
+UI_LECTURAS = ("lista", "ficha")
+UI_ESCRITURAS = ("editar",)
+
+
+class Respuesta(NamedTuple):
+    codigo: int
+    tipo: str
+    cuerpo: bytes
+    cabeceras: dict
+
+
+def _b64(datos: bytes) -> str:
+    return base64.urlsafe_b64encode(datos).decode("ascii").rstrip("=")
+
+
+def _de_b64(texto: str) -> bytes:
+    return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4))
+
+
+def _firma(payload: str, llave: str) -> str:
+    return hmac.new(llave.encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def emitir_cookie(datos: dict, llave: str, ahora: float | None = None) -> str:
+    ahora = time.time() if ahora is None else ahora
+    cuerpo = dict(datos, vence=ahora + VIDA_COOKIE_S)
+    payload = _b64(json.dumps(cuerpo, separators=(",", ":")).encode("utf-8"))
+    return payload + "." + _firma(payload, llave)
+
+
+def leer_cookie(valor: str | None, llave: str, ahora: float | None = None) -> dict | None:
+    """Los datos de la cookie, o None si falta, no está firmada con esta llave, venció o no tiene el permiso `personas`."""
+    ahora = time.time() if ahora is None else ahora
+    if not valor or "." not in valor or not llave:
+        return None
+    payload, _, firma = valor.rpartition(".")
+    if not hmac.compare_digest(firma, _firma(payload, llave)):
+        return None
+    try:
+        datos = json.loads(_de_b64(payload))
+        vence = float(datos.get("vence", 0))
+    except (ValueError, UnicodeDecodeError, AttributeError, TypeError):
+        return None
+    if not isinstance(datos, dict) or ahora >= vence:
+        return None
+    if PERMISO not in (datos.get("permisos") or []):
+        return None
+    return datos
+
+
+def canjear(codigo: str, base: str) -> dict | None:
+    """El boleto canjeado en Sesiones, o None si no sirve por cualquier motivo (sin razón)."""
+    if not codigo or not base.startswith(("http://", "https://")):
+        return None
+    pedido = urllib.request.Request(
+        base.rstrip("/") + "/api/pase/canjear",
+        data=json.dumps({"codigo": codigo}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(pedido, timeout=TOPE_CANJE_S) as r:
+            if r.status != 200:
+                return None
+            datos = json.loads(r.read(65536).decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return datos if isinstance(datos, dict) else None
+
+
+def _solo_texto(codigo: int, mensaje: str) -> Respuesta:
+    return Respuesta(codigo, "text/plain; charset=utf-8", mensaje.encode("utf-8"), {})
+
+
+def _firma_limpia(nombre) -> str:
+    """El nombre que queda escrito en los rastros: el separador `·` se neutraliza (como `sin_separador` de la App) y se corta a 80."""
+    return " ".join(str(nombre or "").replace("·", " ").split())[:80]
+
+
+def entrar(codigo: str, ahora: float | None = None) -> Respuesta:
+    """Respuesta de `GET /entrar-personas?c=…`: 302 con cookie si el boleto da el permiso `personas`; si no, 401 o 403."""
+    base = os.environ.get(VARIABLE_CANJE, "")
+    llave = os.environ.get(VARIABLE_LLAVE, "")
+    if not base or not llave:
+        return _solo_texto(503, "la entrada de Personas no está configurada")
+    datos = canjear(codigo, base)
+    if datos is None:
+        return _solo_texto(401, "el boleto no sirve")
+    permisos = datos.get("permisos")
+    if not isinstance(permisos, list) or PERMISO not in permisos:
+        return _solo_texto(403, "tu acceso no incluye Personas")
+    identidad = {"permisos": [p for p in PERMISOS_CONOCIDOS if p in permisos]}
+    nombre = _firma_limpia(datos.get("nombre"))
+    if nombre:
+        identidad["nombre"] = nombre
+    if "tecnico_id" in datos:
+        identidad["tecnico_id"] = datos["tecnico_id"]
+    cookie = emitir_cookie(identidad, llave, ahora)
+    return Respuesta(302, "text/plain; charset=utf-8", b"", {
+        "Location": RUTA_LISTA,
+        "Set-Cookie": f"{NOMBRE_COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={VIDA_COOKIE_S}",
+    })
+
+
+def cookie_de(cabecera_cookie: str | None) -> str | None:
+    """El valor de la cookie `personas_sesion` dentro de una cabecera `Cookie`."""
+    for trozo in (cabecera_cookie or "").split(";"):
+        nombre, _, valor = trozo.strip().partition("=")
+        if nombre == NOMBRE_COOKIE:
+            return valor
+    return None
+
+
+def persona_de_cookie(cabeceras) -> dict | None:
+    """Quien entró (lo que dio el canje), o None. Sin `PERSONAS_LLAVE_SESION` no hay con qué verificar: None."""
+    llave = os.environ.get(VARIABLE_LLAVE, "")
+    if not llave:
+        return None
+    return leer_cookie(cookie_de(cabeceras.get("Cookie")), llave)
+
+
+def _plantilla(nombre: str) -> str:
+    with open(os.path.join(CARPETA_PAGINA, nombre), encoding="utf-8") as f:
+        return f.read()
+
+
+def es_ruta_de_pagina(ruta: str) -> bool:
+    return any(re.fullmatch(p, ruta) for p in RUTAS_DE_PAGINA)
+
+
+def pagina(ruta: str, cabeceras) -> Respuesta:
+    """`GET /`, `/personas` o `/personas/<id>`: el armazón si la cookie es buena; si no, 401 con «entra desde Sesiones»; 503 sin llave."""
+    if not os.environ.get(VARIABLE_LLAVE, ""):
+        return _solo_texto(503, "la entrada de Personas no está configurada")
+    base = os.environ.get(VARIABLE_CANJE, "")
+    sesiones = html.escape(base.rstrip("/") + "/") if base.startswith(("http://", "https://")) else ""
+    if persona_de_cookie(cabeceras) is None:
+        cuerpo = _plantilla("sin_entrada.html").replace("{{sesiones}}", sesiones)
+        return Respuesta(401, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {})
+    cuerpo = _plantilla("app.html").replace("{{sesiones}}", sesiones)
+    return Respuesta(200, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
+
+
+def estatico(ruta: str) -> Respuesta | None:
+    """Un archivo del armazón (CSS o JS). No lleva datos de nadie: no pide cookie."""
+    entrada = ESTATICOS.get(ruta)
+    if entrada is None:
+        return None
+    archivo, tipo = entrada
+    with open(os.path.join(CARPETA_PAGINA, archivo), "rb") as f:
+        return Respuesta(200, tipo, f.read(), {"Cache-Control": "no-cache"})
