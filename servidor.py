@@ -93,6 +93,12 @@ nombre contesta 404 `sin cálculo para esa escritura` (el cliente de la App lo l
 JSON: 400 `pedido ilegible`. La ruta NUNCA escribe en NocoDB. Cada pedido a esta ruta deja UNA línea `[CALCULAR]` en el registro: el tiempo
 (ms) y cómo terminó (`respuesta_escrita`, o `cliente_cerro` si el cliente cerró antes). Sin identidad, sin cuerpo y sin ids.
 
+LAS PANTALLAS (pieza 1 de `disenos/personas-interfaz/NOTAS.md`, `personas_pagina.py` y `pagina/`): `GET /entrar-personas?c=<boleto>` (canjea el
+boleto de Sesiones y pone la cookie `personas_sesion`), `GET /`, `/personas` y `/personas/<id>` (el armazón, con cookie), `/ui/personas.js`
+y `/ui/personas.css` (sin cookie, sin datos) y `/ui/api/portal-personas…` (la lista y la ficha por GET y `…/<id>/editar` por POST: la
+misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las demás rutas del portal dan 404 ahí). Variables: SESIONES_CANJE_URL
+y PERSONAS_LLAVE_SESION. Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
+
 Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), NOCODB_BASE, NOCODB_TOKEN, PERSONAS_CUENTA_LLAVE,
 PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, NOCODB_T_*, y para la ruta de
 tipo «D»: GOOGLE_CONTACTOS_CLIENT_ID, GOOGLE_CONTACTOS_CLIENT_SECRET, GOOGLE_CONTACTOS_REFRESH_TOKEN (las mismas de la App).
