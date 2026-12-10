@@ -125,6 +125,10 @@ def bandeja():
         dato(15, "ivan", [], "18095550013", resultado="{esto no es json"),
         # ficha 14: nombre contenido y SIN fila de aviso -> cubierto con 0 avisos
         dato(16, "hugo", [("otro_valor", 14, None)], "18095550014"),
+        # fichas 7 (no viva) y 15: «misma persona» con una ficha que no está viva -> otra
+        dato(17, "Raul Pena", [("misma_persona", 7, 15)], "18095550007", no_guardado=("correo",)),
+        # una fila con DOS avisos rojos (dos choques) -> otra, aunque el nombre esté contenido
+        dato(18, "paz", [("otro_valor", 15, None), ("telefono_ajeno", None, 6)], "18095550015"),
         # lo que NO se lee ni se toca
         dato(30, "ana", [("otro_valor", 1, None)], "18095550001", estado="aplicado"),
         dato(31, "ana", [("otro_valor", 1, None)], "18095550001", estado="pendiente"),
@@ -151,6 +155,8 @@ ESPERADO = {
     ("otro_valor", (10,)): "otra",
     ("misma_persona", (12, 12)): "otra",
     ("sin_aviso", ()): "otra",
+    ("misma_persona", (7, 15)): "otra",
+    ("otro_valor", (15,)): "otra",
     ("otro_valor", (14,)): "cubierto",
 }
 

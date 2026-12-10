@@ -174,8 +174,8 @@ class TestClasificacion(unittest.TestCase):
 
     def test_C4_lo_que_no_es_dato_por_resolver_no_entra(self):
         total = self.cuerpo["total"]
-        # las filas 30 (aplicada), 31 (pendiente), 32 (marca de Por resolver) y el aviso informativo 505 no cuentan: solo cuentan las 16 de dato
-        self.assertEqual(total["filas"], 16)
+        # las filas 30 (aplicada), 31 (pendiente), 32 (marca de Por resolver) y el aviso informativo 505 no cuentan: solo cuentan las 18 de dato
+        self.assertEqual(total["filas"], 18)
         self.assertEqual(total["avisos"], 5)             # los avisos abiertos 500 a 504; el 505 es informativo
 
     def test_C5_la_decision_cambia_de_version_cuando_cambia_la_ficha(self):
@@ -359,7 +359,7 @@ class TestGuion(unittest.TestCase):
             s.doble.pedidos.clear()
             p = subprocess.run([sys.executable, "-B", str(GUION)], env=entorno, capture_output=True, text=True, timeout=120, cwd=str(RAIZ))
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            self.assertIn("cerraría 3 de 16 filas de dato (estado aplicado) y 1 avisos (estado resuelto); 0 decisiones sin contar", p.stdout)
+            self.assertIn("cerraría 3 de 18 filas de dato (estado aplicado) y 1 avisos (estado resuelto); 0 decisiones sin contar", p.stdout)
             self.assertIn("pedidos que no son lecturas y salieron a NocoDB: 0", p.stdout)
             self.assertEqual(s.escrituras(), [])
             self.assertEqual(s.doble.tablas, antes)
