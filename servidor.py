@@ -175,6 +175,12 @@ PROYECTOS_BUSCAR_RUTA = "/api/servicio/personas/proyectos/buscar"
 PROYECTOS_NOMBRES_RUTA = "/api/servicio/personas/proyectos/nombres"
 CABECERA_PROYECTOS_LLAVE = "X-Personas-Proyectos-Llave"
 ERROR_PROYECTOS_SIN_LLAVE = {"ok": False, "error": "llave de Proyectos sin configurar en Personas"}
+# Nombre para mostrar (plan «nombre-del-cliente», pieza 1, 9-dic-2026): llave PROPIA (`PERSONAS_TEXTOS_LLAVE`, cabecera
+# `X-Personas-Textos-Llave`). Ni la de Mercadeo ni la de Registro: la tabla `LECTURA_POST` no crece. Variable vacía: 503, sin leer.
+LLAVE_PERSONAS_TEXTOS = os.environ.get("PERSONAS_TEXTOS_LLAVE", "").strip()
+TEXTOS_RUTA = "/api/servicio/personas/textos"
+CABECERA_TEXTOS_LLAVE = "X-Personas-Textos-Llave"
+ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave de textos sin configurar en Personas"}
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -388,6 +394,20 @@ class Manejador(BaseHTTPRequestHandler):
         print("[PROYECTOS-NOMBRES] codigo=%s ms=%d" % (codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _textos(self):
+        """`POST /api/servicio/personas/textos`. La llave se mira ANTES del cuerpo y de NocoDB (misma puerta que Proyectos, llave
+        propia). Deja UNA línea `[TEXTOS]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres ni teléfonos en la línea."""
+        inicio = time.monotonic()
+        if not LLAVE_PERSONAS_TEXTOS:
+            codigo, cuerpo = 503, ERROR_TEXTOS_SIN_LLAVE
+        elif not lucy_llave_valida(self.headers.get(CABECERA_TEXTOS_LLAVE), LLAVE_PERSONAS_TEXTOS):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        else:
+            codigo, cuerpo = personas_servicio_rutas.texto_por_id(base, self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[TEXTOS] codigo=%s ms=%d" % (codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def _equipo(self, ruta):
         """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
         `[EQUIPO]` por pedido, también cuando lo rechaza: el lector (su nombre, no la llave), la ruta, el código y el tiempo. Sin
@@ -420,6 +440,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:
             return self._proyectos_nombres()
+        if ruta == TEXTOS_RUTA:
+            return self._textos()
         if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
                     personas_equipo.EQUIPO_ACCESO_RUTA):
             return self._equipo(ruta)

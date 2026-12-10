@@ -1911,6 +1911,44 @@ def clave_nombre(celda):
     return " ".join(normalizar(celda).split()) or None
 
 
+# UN SOLO NOMBRE PARA MOSTRAR AL CLIENTE (plan «nombre-del-cliente», pieza 1, 9-dic-2026). Quien dueño de la ficha es Personas:
+# ningún programa arma este texto por su cuenta; lo lee de aquí (la lectura `textos`, `personas_servicio_rutas.texto_por_id`).
+# El nombre de la ficha va primero; el perfil es `nombre_whatsapp` (lo pone el cliente; la App no lo escribe); el número es el de
+# `telefono`, tal como está escrito en la ficha. Lo que falta se dice, nunca se inventa.
+SIN_NOMBRE_EN_FICHA = "Sin nombre en la ficha"
+SIN_NUMERO_EN_FICHA = "sin número"
+SIN_DATOS_DE_CONTACTO = "Sin datos de contacto"
+
+
+def _texto_limpio(celda):
+    """El texto de una celda con los espacios de los extremos y los de adentro juntos; `None` si queda vacío."""
+    return " ".join(str(celda or "").split()) or None
+
+
+def persona_para_mostrar(ficha):
+    """Dada una ficha (dict con `nombre`, `nombre_whatsapp` y `telefono`), devuelve `{nombre, perfil, numero, texto}`.
+
+    `nombre`, `perfil` y `numero` son el dato limpio o `None` si falta (un espacio solo cuenta como falta). `numero` sale solo si
+    `telefono` da un teléfono válido (`_telefono_de_ficha`); si no, `None`. `texto` es lo que cualquier programa muestra tal cual:
+      · con nombre: «<nombre> · perfil <perfil> · <número>» (el perfil, si existe; el número, o «sin número»);
+      · sin nombre: «Sin nombre en la ficha» en lugar del nombre, con el mismo resto;
+      · sin nombre, sin perfil y sin número: «Sin datos de contacto».
+    """
+    f = ficha or {}
+    nombre = _texto_limpio(f.get("nombre"))
+    perfil = _texto_limpio(f.get("nombre_whatsapp"))
+    numero = _texto_limpio(f.get("telefono")) if _telefono_de_ficha(f.get("telefono")) is not None else None
+    if nombre is None and perfil is None and numero is None:
+        texto = SIN_DATOS_DE_CONTACTO
+    else:
+        partes = [nombre or SIN_NOMBRE_EN_FICHA]
+        if perfil is not None:
+            partes.append("perfil " + perfil)
+        partes.append(numero or SIN_NUMERO_EN_FICHA)
+        texto = " · ".join(partes)
+    return {"nombre": nombre, "perfil": perfil, "numero": numero, "texto": texto}
+
+
 def _leer_fichas_de_la_puerta():
     """UNA lectura de todas las fichas con lo único que la puerta compara. Se llama por su nombre en este módulo.
 

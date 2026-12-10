@@ -157,6 +157,38 @@ def nombres_por_id(s, cuerpo):
     return 200, {"personas": [{"id": i, "nombre": por_id[i].get("nombre")} for i in pedidos if i in por_id]}
 
 
+TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
+
+
+def texto_por_id(s, cuerpo):
+    """El nombre para mostrar de cada persona, LEÍDO de Personas (`POST /api/servicio/personas/textos`, llave de lectura).
+
+    Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta:
+    `{"personas": [{id, nombre, perfil, numero, texto}, ...]}`, en el orden de los ids pedidos, sin repetidos; `texto` es
+    `personas.persona_para_mostrar` (la única regla). Un id que no existe, o cuya ficha está unida o quitada (`ficha_fuera`), no
+    sale; no se dice cuál de los casos es. Lista vacía: `[]` sin leer. Fallo de lectura: 502 con el mismo texto fijo."""
+    if not (isinstance(cuerpo, dict) and set(cuerpo) == {"ids"} and isinstance(cuerpo["ids"], list)
+            and len(cuerpo["ids"]) <= NOMBRES_IDS_MAX and all(_entero_en(i, 1, None) for i in cuerpo["ids"])):
+        return 400, {"ok": False, "error": "El pedido de textos es {\"ids\": [1 a 50 enteros]}."}
+    pedidos = list(dict.fromkeys(cuerpo["ids"]))
+    if not pedidos:
+        return 200, {"personas": []}
+    try:
+        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, TEXTO_CAMPOS)
+    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista falsa
+        return 502, dict(ERROR_FIJO_LECTURA)
+    por_id = {}
+    for f in filas:
+        i = personas._anotaciones_entero(f.get("Id"))
+        if i is not None and not personas.ficha_fuera(f):
+            por_id[i] = f
+    salida = []
+    for i in pedidos:
+        if i in por_id:
+            salida.append(dict({"id": i}, **personas.persona_para_mostrar(por_id[i])))
+    return 200, {"personas": salida}
+
+
 CREDITOS_VIVOS_CAMPOS = "Id,nombre,telefono,credito"
 
 
