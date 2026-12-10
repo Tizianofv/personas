@@ -6,6 +6,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
 `personas_lectura_config` de su `server.py`):
   POST /api/servicio/personas/identidad, /fichas, /pagina, /anotaciones   cabecera X-Personas-Lectura-Llave  (PERSONAS_LECTURA_LLAVE)
   POST /api/servicio/personas/credito, /buscar, /bandeja, /creditos-vivos cabecera X-Personas-Registro-Llave (PERSONAS_REGISTRO_LLAVE)
+  POST /api/servicio/personas/por-resolver/decisiones y /cerrar  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): las filas por_resolver para Lucy
+  (`personas_por_resolver.py`).
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
@@ -94,7 +96,7 @@ JSON: 400 `pedido ilegible`. La ruta NUNCA escribe en NocoDB. Cada pedido a esta
 (ms) y cómo terminó (`respuesta_escrita`, o `cliente_cerro` si el cliente cerró antes). Sin identidad, sin cuerpo y sin ids.
 
 Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), NOCODB_BASE, NOCODB_TOKEN, PERSONAS_CUENTA_LLAVE,
-PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, NOCODB_T_*, y para la ruta de
+PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, NOCODB_T_*, y para la ruta de
 tipo «D»: GOOGLE_CONTACTOS_CLIENT_ID, GOOGLE_CONTACTOS_CLIENT_SECRET, GOOGLE_CONTACTOS_REFRESH_TOKEN (las mismas de la App).
 """
 import hmac
@@ -116,6 +118,7 @@ import personas_memoria
 import personas_mercadeo
 import personas_portal_escritura
 import personas_portal_lectura
+import personas_por_resolver
 import personas_servicio_rutas
 
 LLAVE_PERSONAS_LECTURA = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
@@ -181,6 +184,12 @@ ERROR_PROYECTOS_SIN_LLAVE = {"ok": False, "error": "llave de Proyectos sin confi
 TEXTOS_RUTA = "/api/servicio/personas/textos"
 CABECERA_TEXTOS_LLAVE = "X-Personas-Portal-Llave"
 ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar en Personas"}
+# Las filas `por_resolver` para Lucy (pieza 1 de `disenos/fichas-por-resolver-lucy`, 10-dic-2026): llave PROPIA (`PERSONAS_LUCY_LLAVE`, cabecera
+# `X-Personas-Lucy-Llave`) que abre SOLO las dos rutas de `personas_por_resolver.py`; ninguna otra llave las abre ni ella abre otras. Variable
+# vacía: 503, y no se lee NocoDB. Llave mala o ausente: 401, y el cuerpo no se lee.
+LLAVE_PERSONAS_LUCY = os.environ.get("PERSONAS_LUCY_LLAVE", "").strip()
+POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR)
+ERROR_LUCY_SIN_LLAVE = {"ok": False, "error": "llave de Lucy sin configurar en Personas"}
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -408,6 +417,22 @@ class Manejador(BaseHTTPRequestHandler):
         print("[TEXTOS] codigo=%s ms=%d" % (codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _por_resolver(self, ruta):
+        """`POST .../por-resolver/decisiones` y `.../cerrar`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea `[POR-RESOLVER]` por
+        pedido, también cuando lo rechaza: la ruta, el código y el tiempo; sin cuerpo, sin nombres, sin teléfonos y sin quién pidió."""
+        inicio = time.monotonic()
+        if not LLAVE_PERSONAS_LUCY:
+            codigo, cuerpo = 503, ERROR_LUCY_SIN_LLAVE
+        elif not lucy_llave_valida(self.headers.get(personas_por_resolver.CABECERA_LLAVE), LLAVE_PERSONAS_LUCY):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        elif ruta == personas_por_resolver.RUTA_DECISIONES:
+            codigo, cuerpo = personas_por_resolver.decisiones(self._pedido())
+        else:
+            codigo, cuerpo = personas_por_resolver.cerrar(self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[POR-RESOLVER] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def _equipo(self, ruta):
         """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
         `[EQUIPO]` por pedido, también cuando lo rechaza: el lector (su nombre, no la llave), la ruta, el código y el tiempo. Sin
@@ -442,6 +467,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._proyectos_nombres()
         if ruta == TEXTOS_RUTA:
             return self._textos()
+        if ruta in POR_RESOLVER_RUTAS:
+            return self._por_resolver(ruta)
         if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
                     personas_equipo.EQUIPO_ACCESO_RUTA):
             return self._equipo(ruta)
