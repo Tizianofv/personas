@@ -129,6 +129,9 @@ LLAVE_PERSONAS_LECTURA = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
 LLAVE_PERSONAS_REGISTRO = os.environ.get("PERSONAS_REGISTRO_LLAVE", "").strip()
 LLAVE_PERSONAS_ESCRITURA_REGISTRO = os.environ.get("PERSONAS_REGISTRO_ESCRITURA_LLAVE", "").strip()
 LLAVE_PERSONAS_PORTAL = os.environ.get("PERSONAS_PORTAL_LLAVE", "").strip()
+# La búsqueda para Finanzas (10-dic-2026): llave PROPIA que abre SOLO `buscar` (`LLAVES_SOLO_BUSCAR`), por la misma cabecera de Registro
+# (`X-Personas-Registro-Llave`). Las otras tres de Registro, `textos`, el equipo y toda escritura no la aceptan. Vacía, no abre nada.
+LLAVE_PERSONAS_BUSCAR = os.environ.get("PERSONAS_BUSCAR_LLAVE", "").strip()
 # La entrada de Natalia (`personas_entrada.py`): llave propia del grupo. Vacía, la ruta nace cerrada (401).
 LLAVE_PERSONAS_ENTRADA = os.environ.get("PERSONAS_ENTRADA_LLAVE", "").strip()
 ENTRADA_RUTA = "/api/servicio/personas/entrada"
@@ -548,7 +551,9 @@ class Manejador(BaseHTTPRequestHandler):
             return self._enviar(404, {"error": "ruta no existe"})
         nombre = LECTURA_POST[ruta]
         if nombre in REGISTRO_NOMBRES:
-            if not lucy_llave_valida(self.headers.get("X-Personas-Registro-Llave"), LLAVE_PERSONAS_REGISTRO):
+            pedida = self.headers.get("X-Personas-Registro-Llave")
+            if not (lucy_llave_valida(pedida, LLAVE_PERSONAS_REGISTRO)
+                    or (nombre == "buscar" and lucy_llave_valida(pedida, LLAVE_PERSONAS_BUSCAR))):
                 return self._enviar(401, ERROR_LLAVE)
         elif not lucy_llave_valida(self.headers.get("X-Personas-Lectura-Llave"), LLAVE_PERSONAS_LECTURA):
             return self._enviar(401, ERROR_LLAVE)
