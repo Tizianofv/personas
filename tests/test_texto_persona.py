@@ -4,8 +4,11 @@
 Pieza 1 de `disenos/nombre-del-cliente/PLAN.md` (9-dic-2026). Dos partes:
   T1 a T9  la función pura, con fichas inventadas: con nombre; sin nombre con perfil; sin nombre sin perfil; sin número; perfil y
            nombre con solo espacios; número solo; teléfono que no es teléfono; sin datos; espacios de adentro.
-  R1 a R5  la ruta, con el doble de NocoDB y el servidor como proceso aparte (camino real): llave mala o ausente da 401 sin leer;
-           la respuesta trae `texto` por cada id; un id que no existe no sale; cuerpo malo o más de 50 ids da 400 sin leer.
+  R1 a R6  la ruta, con el doble de NocoDB y el servidor como proceso aparte (camino real): llave mala o ausente da 401 sin leer;
+           la respuesta trae `texto` por cada id; un id que no existe no sale; cuerpo malo o más de 50 ids da 400 sin leer;
+           variable vacía da 503 sin leer.
+  R7 a R9  ids repetidos salen una vez; el orden es el del pedido; un fallo de lectura da 502, nunca 200 con lista vacía.
+La llave es la del portal (`PERSONAS_PORTAL_LLAVE`, cabecera `X-Personas-Portal-Llave`): Lucy ya la usa para leer Personas.
 """
 import json
 import socket
@@ -25,8 +28,8 @@ import doble_nocodb as doble_mod  # noqa: E402
 import personas  # noqa: E402
 
 RUTA = "/api/servicio/personas/textos"
-CABECERA_TEXTOS = "X-Personas-Textos-Llave"
-LLAVE_TEXTOS = "llave-de-prueba-textos-personas"
+CABECERA_TEXTOS = "X-Personas-Portal-Llave"
+LLAVE_TEXTOS = "llave-de-prueba-portal-personas"
 
 
 class TextoPura(unittest.TestCase):
@@ -90,7 +93,7 @@ class TextoRuta(unittest.TestCase):
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
             "PERSONAS_PROYECTOS_LLAVE": "",
-            "PERSONAS_TEXTOS_LLAVE": LLAVE_TEXTOS,
+            "PERSONAS_PORTAL_LLAVE": LLAVE_TEXTOS,
             "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
         }
         cls.proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
@@ -129,10 +132,10 @@ class TextoRuta(unittest.TestCase):
         self.assertEqual(self._post(json.dumps({"ids": [1]}).encode(), {CABECERA_TEXTOS: "otra"})[0], 401)
 
     def test_r1b_la_llave_de_otro_lector_no_abre_textos(self):
-        # Pareja: la de lectura de Mercadeo y la de Proyectos no abren `textos`; la de textos no abre `fichas` (lectura de Mercadeo).
+        # Pareja: la de lectura de Mercadeo y la de Proyectos no abren `textos`; la del portal no abre `nombres` de Proyectos.
         self.assertEqual(self._post(json.dumps({"ids": [1]}).encode(), {"X-Personas-Lectura-Llave": doble_mod.LLAVE_LECTURA})[0], 401)
         self.assertEqual(self._post(json.dumps({"ids": [1]}).encode(), {"X-Personas-Proyectos-Llave": LLAVE_TEXTOS})[0], 401)
-        codigo, _ = self._post(b"{}", {"X-Personas-Lectura-Llave": LLAVE_TEXTOS})
+        codigo, _ = self._post(b"{\"ids\": [1]}", {"X-Personas-Lectura-Llave": LLAVE_TEXTOS})
         self.assertEqual(codigo, 401)
 
     def test_r2_con_llave_trae_texto_por_cada_id(self):
@@ -160,9 +163,64 @@ class TextoRuta(unittest.TestCase):
     def test_r5_lista_vacia_da_vacia(self):
         self.assertEqual(self._pedir([]), (200, {"personas": []}))
 
+    def test_r7_ids_repetidos_salen_una_vez(self):
+        # m6: sin quitar duplicados, el mismo id saldría dos veces.
+        codigo, cuerpo = self._pedir([1, 2, 1, 2, 1])
+        self.assertEqual(codigo, 200)
+        self.assertEqual([p["id"] for p in cuerpo["personas"]], [1, 2])
+
+    def test_r8_orden_del_pedido_no_el_de_la_tabla(self):
+        # m7: el orden es el de los ids pedidos; la tabla tiene el 1 antes que el 2.
+        codigo, cuerpo = self._pedir([2, 1])
+        self.assertEqual(codigo, 200)
+        self.assertEqual([p["id"] for p in cuerpo["personas"]], [2, 1])
+
+
+class TextoLecturaCaida(unittest.TestCase):
+    """R9: si la lectura de NocoDB falla, 502 con el texto fijo; NUNCA 200 con lista vacía (eso diría «no hay nadie»)."""
+
+    def test_r9_fallo_de_lectura_da_502_no_lista_vacia(self):
+        doble = doble_mod.Doble(caidas=("GET",))
+        url_doble = doble.arrancar()
+        puerto = _libre()
+        entorno = {
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "HOST": "127.0.0.1", "PORT": str(puerto),
+            "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
+            "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
+            "PERSONAS_PROYECTOS_LLAVE": "", "PERSONAS_PORTAL_LLAVE": LLAVE_TEXTOS,
+            "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
+        }
+        proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                if proceso.poll() is not None:
+                    break
+                try:
+                    urllib.request.urlopen("http://127.0.0.1:%d/healthz" % puerto, timeout=5).close()
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            req = urllib.request.Request("http://127.0.0.1:%d%s" % (puerto, RUTA), data=b'{"ids": [1]}', method="POST",
+                                         headers={"Content-Type": "application/json", CABECERA_TEXTOS: LLAVE_TEXTOS})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    codigo, cuerpo = r.status, json.loads(r.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                codigo, cuerpo = e.code, json.loads(e.read().decode("utf-8"))
+            self.assertEqual(codigo, 502)
+            self.assertNotIn("personas", cuerpo)
+            self.assertIn("No se pudo leer Personas", cuerpo.get("error", ""))
+        finally:
+            if proceso.poll() is None:
+                proceso.terminate()
+                proceso.wait(timeout=10)
+            doble.parar()
+
 
 class TextoSinLlave(unittest.TestCase):
-    """R6: con `PERSONAS_TEXTOS_LLAVE` vacía, 503 con cualquier cabecera, y NocoDB no se toca (el doble no recibe ningún pedido)."""
+    """R6: con `PERSONAS_PORTAL_LLAVE` vacía, 503 con cualquier cabecera, y NocoDB no se toca (el doble no recibe ningún pedido)."""
 
     def test_r6_variable_vacia_da_503(self):
         doble = doble_mod.Doble()
@@ -173,7 +231,7 @@ class TextoSinLlave(unittest.TestCase):
             "HOST": "127.0.0.1", "PORT": str(puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
-            "PERSONAS_PROYECTOS_LLAVE": "", "PERSONAS_TEXTOS_LLAVE": "",
+            "PERSONAS_PROYECTOS_LLAVE": "", "PERSONAS_PORTAL_LLAVE": "",
             "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
         }
         proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,

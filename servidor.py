@@ -175,12 +175,12 @@ PROYECTOS_BUSCAR_RUTA = "/api/servicio/personas/proyectos/buscar"
 PROYECTOS_NOMBRES_RUTA = "/api/servicio/personas/proyectos/nombres"
 CABECERA_PROYECTOS_LLAVE = "X-Personas-Proyectos-Llave"
 ERROR_PROYECTOS_SIN_LLAVE = {"ok": False, "error": "llave de Proyectos sin configurar en Personas"}
-# Nombre para mostrar (plan «nombre-del-cliente», pieza 1, 9-dic-2026): llave PROPIA (`PERSONAS_TEXTOS_LLAVE`, cabecera
-# `X-Personas-Textos-Llave`). Ni la de Mercadeo ni la de Registro: la tabla `LECTURA_POST` no crece. Variable vacía: 503, sin leer.
-LLAVE_PERSONAS_TEXTOS = os.environ.get("PERSONAS_TEXTOS_LLAVE", "").strip()
+# Nombre para mostrar (plan «nombre-del-cliente», pieza 1, 9-dic-2026): usa la llave del PORTAL (`PERSONAS_PORTAL_LLAVE`, cabecera
+# `X-Personas-Portal-Llave`), que Lucy ya usa para leer Personas; no hay llave nueva. Sin identidad (quien/tipo): es una lectura
+# de solo texto, sin escritura. La tabla `LECTURA_POST` no crece (Mercadeo cuenta cuatro rutas). Variable vacía: 503, sin leer.
 TEXTOS_RUTA = "/api/servicio/personas/textos"
-CABECERA_TEXTOS_LLAVE = "X-Personas-Textos-Llave"
-ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave de textos sin configurar en Personas"}
+CABECERA_TEXTOS_LLAVE = "X-Personas-Portal-Llave"
+ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar en Personas"}
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -396,11 +396,11 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _textos(self):
         """`POST /api/servicio/personas/textos`. La llave se mira ANTES del cuerpo y de NocoDB (misma puerta que Proyectos, llave
-        propia). Deja UNA línea `[TEXTOS]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres ni teléfonos en la línea."""
+        del portal). Deja UNA línea `[TEXTOS]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres ni teléfonos en la línea."""
         inicio = time.monotonic()
-        if not LLAVE_PERSONAS_TEXTOS:
+        if not LLAVE_PERSONAS_PORTAL:
             codigo, cuerpo = 503, ERROR_TEXTOS_SIN_LLAVE
-        elif not lucy_llave_valida(self.headers.get(CABECERA_TEXTOS_LLAVE), LLAVE_PERSONAS_TEXTOS):
+        elif not lucy_llave_valida(self.headers.get(CABECERA_TEXTOS_LLAVE), LLAVE_PERSONAS_PORTAL):
             codigo, cuerpo = 401, ERROR_LLAVE
         else:
             codigo, cuerpo = personas_servicio_rutas.texto_por_id(base, self._pedido())
