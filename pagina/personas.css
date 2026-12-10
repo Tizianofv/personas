@@ -1,0 +1,65 @@
+body{margin:0;background:#f3f4f1;font-family:"Figtree",system-ui,sans-serif;color:#16201c}
+a{color:#0b6a63}a:hover{color:#084f4a}
+button,input,select,textarea{font-family:inherit}
+button{cursor:pointer}
+.cab{background:#fff;border-bottom:1px solid #dfe3de;padding:0 24px;height:60px;display:flex;align-items:center;gap:20px}
+.marca{font:700 15px/1 "Bricolage Grotesque",sans-serif;letter-spacing:.02em}
+.cab nav{display:flex;gap:4px;flex-wrap:wrap}
+.cab nav a{padding:8px 12px;border-radius:8px;text-decoration:none;color:#5f6a65;font-size:14px}
+.cab nav a.activa{color:#16201c;background:#eef0ec;font-weight:600}
+.cab nav a[href=""]{display:none}
+.raiz{max-width:1280px;width:100%;box-sizing:border-box;margin:0 auto;padding:24px 24px 40px;display:flex;flex-direction:column;gap:16px}
+.raiz.ficha{max-width:1200px;gap:18px}
+.sin-entrada{max-width:560px;padding-top:80px}
+h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
+.mudo{color:#5f6a65;margin:0}
+.fila-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:10px;border:1px solid #cfd5cf;background:#fff;color:#16201c;font-weight:600;font-size:14px;text-decoration:none}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.prim{border:0;background:#0f7c74;color:#fff;padding:0 16px}
+.btn.prim:disabled{opacity:.5}
+.buscador{flex:1 1 320px;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;background:#fff;border:1px solid #cfd5cf;border-radius:10px}
+.buscador input{border:0;outline:0;flex:1 1 auto;font-size:15px;background:none}
+.cuenta{font-size:13px;color:#5f6a65}
+.tabla{background:#fff;border:1px solid #dfe3de;border-radius:14px;overflow-x:auto}
+.tabla-in{min-width:960px}
+.cols,.fila{display:grid;grid-template-columns:minmax(170px,1.6fr) 130px minmax(150px,1.4fr) 120px 100px 70px 110px 100px;gap:10px;padding:10px 18px;align-items:center}
+.cols{font-size:13px;color:#5f6a65;font-weight:600}
+.cols button{border:0;background:none;padding:0;text-align:left;font:inherit;color:#5f6a65}
+.cols button.on{color:#16201c}
+.cols button:disabled{cursor:default}
+.fila{padding:13px 18px;border-top:1px solid #eceee9;color:#16201c;text-decoration:none;font-size:14px}
+.fila:hover{background:#f7f8f5}
+.fila b{font-weight:600}
+.fila span{overflow:hidden;text-overflow:ellipsis}
+.vacio{color:#9aa6a0}
+.verde{color:#1e6b3a;font-weight:600}
+.pie{padding:14px 18px;border-top:1px solid #eceee9;display:flex;gap:10px;align-items:center;font-size:14px;color:#5f6a65}
+.error{background:#fbeceb;color:#b3261e;border-radius:12px;padding:12px 16px;font-size:14px}
+.aviso{background:#fff7e0;color:#6b5200;border-radius:12px;padding:12px 16px;font-size:14px}
+.aviso-ok{background:#e6f2ea;color:#1e6b3a;border-radius:12px;padding:12px 16px;font-size:14px}
+.volver{font-size:14px;text-decoration:none;align-self:flex-start}
+.estado{font-size:14px;color:#5f6a65}
+.estado.cambios{color:#1e6b3a;font-weight:600}
+.estado.error{background:none;color:#b3261e;padding:0}
+.estado.guardado{color:#1e6b3a;font-weight:600}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px}
+.caja{background:#fff;border:1px solid #dfe3de;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.caja h2{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5f6a65}
+.campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.campo{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#3f4a45;min-width:0}
+.campo.ancho{grid-column:1/-1}
+.campo input,.campo textarea,.campo select{box-sizing:border-box;width:100%;font-size:15px;font-weight:400;color:#16201c;border:1px solid #cfd5cf;border-radius:9px;padding:9px 11px;background:#fff}
+.campo textarea{resize:vertical;min-height:40px}
+.campo .cambiado{border-color:#1e8a4c;background:#f1faf4}
+.campo .valor{font-size:15px;font-weight:400;color:#16201c;white-space:pre-wrap;overflow-wrap:anywhere}
+.campo .valor.nada{color:#9aa6a0}
+.multi{display:flex;gap:6px;flex-wrap:wrap}
+.multi button{height:36px;padding:0 12px;border-radius:9px;border:1px solid #cfd5cf;background:#fff;color:#16201c;font-size:13px;font-weight:600}
+.multi button[aria-pressed=true]{background:#0f7c74;border-color:#0f7c74;color:#fff}
+.multi button.cambiado{outline:2px solid #1e8a4c}
+.mer-fila{display:flex;gap:12px;font-size:14px;flex-wrap:wrap}
+.mer-k{width:200px;color:#5f6a65}
+.mer-baja{color:#b3261e;font-weight:700}
+@media (max-width:760px){.cols2,.campos{grid-template-columns:1fr}}
