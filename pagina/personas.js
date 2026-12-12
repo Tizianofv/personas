@@ -98,7 +98,7 @@
       espera = setTimeout(function () { st.q = entrada.value; cargar(true); }, 300);
     });
     raiz.replaceChildren(
-      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), h("a", { class: "btn", href: "/personas/por-resolver", texto: "Por resolver" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
+      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), h("a", { class: "btn", href: "/personas/por-resolver", texto: "Por resolver" }), h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
       h("div", { class: "fila-cab" }, [h("label", { class: "buscador" }, [entrada]), ordenBtn, cuenta]),
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
@@ -908,8 +908,58 @@
     cargar();
   }
 
+  // ---------- «Qué habría hecho» (pieza 3c): el cuadro de la entrada. `GET …/entrada/cuadro`; «Volver a contar» lo pide otra vez.
+  function queHabria() {
+    document.title = "Qué habría hecho · Personas";
+    raiz.className = "raiz";
+    var st = { datos: null, error: "", cargando: false };
+    var cuadro = h("div", { class: "col" });
+    var contar = h("button", { type: "button", class: "btn", texto: "Volver a contar", onclick: function () { cargar(); } });
+    raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Qué habría hecho" })]),
+      h("p", { class: "mudo", texto: "La entrada de Natalia todavía no escribe en ninguna ficha: recibe cada dato, decide y lo anota. Cada dato se cuenta por separado, contra las fichas que hay hoy: con la entrada encendida, un dato puede cambiar lo que pasa con el siguiente." }),
+      cuadro, h("div", { class: "fila-cab" }, [contar]));
+    function renglon(r, sub) {
+      var frase = r && typeof r.frase === "string" ? r.frase : "";
+      var n = r && r.n, p = r && r.personas;
+      var cuenta = Number.isInteger(n) && Number.isInteger(p) && p > 0 && p < n ? n + " datos, de " + p + (p === 1 ? " persona" : " personas") : (Number.isInteger(n) && n >= 0 ? String(n) : "?");
+      return h("div", { class: "mer-fila" + (sub ? " mudo" : "") }, [h("span", { texto: frase }), h("b", { texto: cuenta })]);
+    }
+    function pintar() {
+      var d = st.datos, nodos = [];
+      if (st.error) nodos.push(h("div", { class: "error", role: "alert", texto: st.error }));
+      if (st.cargando && !d) nodos.push(h("p", { class: "mudo", texto: "Contando…" }));
+      if (d && d.total === 0) nodos.push(h("p", { class: "mudo", texto: "Todavía no ha entrado ningún dato." }));
+      if (d && d.total > 0) {
+        var renglones = Array.isArray(d.renglones) ? d.renglones : [], motivos = Array.isArray(d.por_resolver) ? d.por_resolver : [];
+        nodos.push(h("section", { class: "caja" }, [renglon({ frase: "Datos contados", n: d.total }), renglon({ frase: "Personas distintas (por ID de WhatsApp o número)", n: d.personas })]));
+        if (d.completo === false) nodos.push(h("p", { class: "mudo", texto: "Contadas las primeras " + d.total + ": hay más datos sin contar." }));
+        var filas = [];
+        renglones.forEach(function (r) {
+          filas.push(renglon(r, false));
+          if (r && r.clave === "por_resolver") motivos.forEach(function (m) { filas.push(renglon(m, true)); });
+        });
+        nodos.push(h("section", { class: "caja" }, filas));
+      }
+      cuadro.replaceChildren.apply(cuadro, nodos);
+      contar.disabled = st.cargando;
+    }
+    function cargar() {
+      if (st.cargando) return;
+      st.cargando = true; st.error = ""; pintar();
+      api(API + "/entrada/cuadro").then(function (r) {
+        st.cargando = false;
+        if (!r || r.ok !== true || !Number.isInteger(r.total) || !Array.isArray(r.renglones)) { st.datos = null; st.error = "La respuesta del servidor no se entendió."; }
+        else { st.datos = r; }
+        pintar();
+      }, function (err) { st.cargando = false; st.datos = null; st.error = "No se pudo contar (" + textoDeError(err) + ")."; pintar(); });
+    }
+    pintar();
+    cargar();
+  }
+
   var m = /^\/personas\/(\d{1,9})$/.exec(location.pathname);
   if (location.pathname === "/personas/por-resolver") porResolver();
+  else if (location.pathname === "/personas/que-habria-hecho") queHabria();
   else if (location.pathname === "/personas/borradas") borradas();
   else if (location.pathname === "/personas/nueva") ficha("nueva");
   else if (m) ficha(m[1]); else lista();

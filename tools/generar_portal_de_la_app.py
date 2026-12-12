@@ -86,6 +86,10 @@ RUTAS = [
     ("google_conteo_sin_token", "/api/google/contactos/conteo", "", (), 502),
     ("google_conteo_caida", "/api/google/contactos/conteo", "", ("GET",), 503),
     ("google_conteo_sin_credencial", "/api/google/contactos/conteo", "", (), 503),
+    # Pantallas, pieza 3c, «Qué habría hecho»: el cuadro de la entrada (`entrada/cuadro`) sobre la bandeja del doble. Éxito, y la
+    # bandeja caída (502 con el texto del cuadro, sin conteo parcial).
+    ("portal_entrada_cuadro", "/api/portal-personas/entrada/cuadro", "", (), 200),
+    ("portal_entrada_cuadro_caida", "/api/portal-personas/entrada/cuadro", "", ("GET",), 502),
 ]
 # Las variables de entorno que el programa necesita para «revisar un borrado» (tablas de envíos y de uniones). Van en el entorno de
 # AMBOS lados (la App y el programa), igual que las demás tablas de la foto: la foto y la prueba tienen la misma configuración.

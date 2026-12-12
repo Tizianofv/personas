@@ -13,7 +13,8 @@ Los errores siguen el mismo orden que la App: primero los 400 de validación; de
   - cualquier otra excepción: 502 con el texto genérico.
 No se escriben logs (la App imprime el tipo de error; aquí no, para no sacar datos de clientes).
 
-Lo que NO está aquí (declarado en `servidor.PORTAL_FUERA_DEL_PROGRAMA`): `entrada/cuadro`. `borrar/revisar` sí está (parte 5): la App
+Parte 3c (pantallas, «Qué habría hecho»): `entrada/cuadro` está aquí (`personas_cuadro.cuadro_de_la_entrada`, un port del cuadro de la App
+que lee la bandeja de Personas). `borrar/revisar` sí está (parte 5): la App
 lo contesta con 502 si NocoDB falla al leer la ficha (el 404 de «ficha» es solo para `ficha`, como en la App: su `m` es la ficha).
 
 Parte 6 (tipo C): `buscar` (`GET /api/personas?q=`) e `instrumentos` (`GET /api/persona-instrumentos`). No son del portal: la App las
@@ -35,6 +36,7 @@ import re
 import base
 import google_contactos
 import personas
+import personas_cuadro
 
 ERROR_LECTURA = "No se pudo leer la base de personas. Inténtalo en un momento."
 FICHA_NO_ESTA = "Esa persona ya no está en la base."
@@ -117,6 +119,12 @@ def _instrumentos(grupos, consulta):
     return 200, {"instrumentos": base._opciones_select(base.T_PERSONAS, "instrumento")}
 
 
+def _cuadro(grupos, consulta):
+    """`GET /api/portal-personas/entrada/cuadro`: lo que habría hecho la entrada con las filas ya recibidas (`personas_cuadro`). Sus
+    errores (sin bandeja 503, sin confirmar 503, caída 502) los contesta el propio cuadro, con sus textos."""
+    return personas_cuadro.cuadro_de_la_entrada()
+
+
 def _google_conteo(grupos, consulta):
     """`GET /api/google/contactos/conteo` (tipo D, parte 8): cuántos contactos de Google casan con las fichas. No escribe nada (salvo el
     canje del token, que es un POST de autenticación a Google) y solo devuelve cifras (ni nombres, ni teléfonos, ni correos). Los errores son los de `google_contactos_conteo` de la App, tal cual: sin credencial
@@ -136,7 +144,7 @@ def _google_conteo(grupos, consulta):
 FUNCIONES = {
     "lista": _lista, "ficha": _ficha, "nueva": _nueva, "borradas": _borradas,
     "por_resolver": _por_resolver, "unir_revisar": _unir_revisar, "borrar_revisar": _borrar_revisar,
-    "buscar": _buscar, "instrumentos": _instrumentos, "google_conteo": _google_conteo,
+    "buscar": _buscar, "instrumentos": _instrumentos, "google_conteo": _google_conteo, "cuadro": _cuadro,
 }
 
 
