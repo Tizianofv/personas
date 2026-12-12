@@ -40,8 +40,8 @@ tipo de la ruta, «A», «C» o «D»).
 y no se lee NocoDB. Con la llave bien pero sin identidad, o con un tipo que no es el de la ruta: 400, y no se lee NocoDB. La cabecera
 de identidad que venga del navegador no decide nada si la llave no es la del portal. La App mira la puerta de sesión antes de
 reenviar; este programa no la ve. Las respuestas: `personas_portal_lectura.py` (copia de la App, `594ec12`), con la foto de
-`contrato/portal_lectura.json`. De las GET del portal y de sesión que la App contesta, la única que NO se porta es `entrada/cuadro`, en
-`PORTAL_FUERA_DEL_PROGRAMA`, con su motivo. Las GET de proveedores no están en esta tabla: van con Compras (decisión 3 del diseño).
+`contrato/portal_lectura.json`. De las GET del portal y de sesión que la App contesta, ninguna se queda fuera desde la pieza 3c: `entrada/cuadro` la sirve
+`personas_cuadro` (`PORTAL_FUERA_DEL_PROGRAMA` queda vacía). Las GET de proveedores no están en esta tabla: van con Compras (decisión 3 del diseño).
 La de Google (tipo «D») usa las tres variables `GOOGLE_CONTACTOS_*` de `google_contactos.VARIABLES`: sin ellas, 503 con sus nombres.
 
 ESCRITURAS DEL PORTAL (paso 5c, partes 3 a 5): las POST del portal en la tabla `PORTAL_ESCRITURA` (crear, editar, permiso, resolver,
@@ -72,9 +72,8 @@ LA FICHA DEL APRENDIZAJE (P6, tipo «C»): `POST /api/aprendizaje/fichas/<id>/ed
 función es `personas.editar_ficha_cliente`, la misma de la App. Lo que la App mira antes de reenviar (`entra_aprendizaje()`, la sesión)
 no lo ve el programa. El reenvío desde la App NO está hecho: es otra pieza, y la App sigue atendiendo esta ruta.
 
-NO PORTADO (declarado en `el-programa-personas.md`, «Lo que falta»): las GET de proveedores y `entrada/cuadro`. Del cuadro ya están el
-formato del `resultado` (`personas_entrada._entrada_leer_resultado`) y la bandeja; quedan sus piezas propias (`CuadroPersonas` y
-`cuadro_renglon` de la App), que son otra pieza.
+NO PORTADO (declarado en `el-programa-personas.md`, «Lo que falta»): las GET de proveedores. El cuadro de la entrada (`entrada/cuadro`)
+lo porta `personas_cuadro.py` desde la pieza 3c (`CuadroPersonas`, `cuadro_renglon`, `CUADRO_*`), leyendo la bandeja de Personas.
 
 MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/personas/mercadeo/baja` y `POST /api/servicio/personas/mercadeo/foto`,
 con la cabecera X-Personas-Mercadeo-Llave (PERSONAS_MERCADEO_LLAVE), mirada antes del cuerpo. Son las funciones `baja_de_natalia` y
@@ -241,17 +240,11 @@ PORTAL_LECTURA = {
     "/api/persona-instrumentos": ("instrumentos", PORTAL_TIPO_C, True),
     # Parte 8, tipo D (solo administración en la App): contar los contactos de Google que casan con las fichas. Solo cifras.
     "/api/google/contactos/conteo": ("google_conteo", PORTAL_TIPO_D, True),
+    # Pantallas, pieza 3c: «Qué habría hecho» (el cuadro de la entrada, calculado aquí con la bandeja de Personas: `personas_cuadro`).
+    "/api/portal-personas/entrada/cuadro": ("cuadro", PORTAL_TIPO_A, True),
 }
 # Rutas que la App contesta y que el programa NO sirve, con el motivo. CP3 exige que tabla + esto = las rutas de la App.
-PORTAL_FUERA_DEL_PROGRAMA = {
-    "/api/portal-personas/entrada/cuadro": (
-        "cuadro de la entrada (`cuadro_de_la_entrada`, App en 594ec12, `server.py:7350`). Lo que pide ya está en el programa: la "
-        "bandeja (`base._bandeja_leer`, `personas._bandeja_pagina`; la ruta `/api/servicio/personas/bandeja`, `personas_servicio_rutas"
-        ".bandeja`, es la que la App llama por red con `personas_cliente`) y la puerta (`personas.PUERTA_CASOS`, `PUERTA_AVISOS`, "
-        "`clave_id`, `clave_telefono`). El formato del `resultado` de cada fila ya está en el programa (`personas_entrada."
-        "_entrada_leer_resultado` y `_entrada_resumen`, desde la pieza P5a+P5b): no es lo que falta. Lo que falta son las piezas "
-        "propias del cuadro (`CuadroPersonas`, `cuadro_renglon`, `CUADRO_*`, App `server.py`), que no están portadas."),
-}
+PORTAL_FUERA_DEL_PROGRAMA = {}      # vacía desde la pieza 3c de las pantallas: `entrada/cuadro` la sirve `personas_cuadro`
 
 
 # ESCRITURAS POST del portal y de sesión (partes 3 a 5 y 7): la tabla de las POST, mismo formato que `PORTAL_LECTURA`. K0 de

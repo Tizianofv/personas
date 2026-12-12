@@ -917,6 +917,110 @@
       },
       "ruta": "/api/google/contactos/conteo",
       "status": 503
+    },
+    {
+      "caidas": [],
+      "consulta": "",
+      "lecturas_a_nocodb": 2,
+      "nombre": "portal_entrada_cuadro",
+      "respuesta": {
+        "completo": true,
+        "ok": true,
+        "personas": 0,
+        "por_resolver": [
+          {
+            "clave": "choca",
+            "frase": "Porque algo choca entre las dos fichas",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "no_son_la_misma",
+            "frase": "Porque alguien dijo que no son la misma persona",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "credito",
+            "frase": "Por el crédito",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "nueva_por_unir",
+            "frase": "Persona nueva que habría que unir después",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "no_cabe",
+            "frase": "Un teléfono o un correo no cabe, está repetido o es de otra ficha",
+            "n": 0,
+            "personas": 0
+          }
+        ],
+        "renglones": [
+          {
+            "clave": "crearia",
+            "frase": "Habría creado una ficha nueva",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "completaria",
+            "frase": "Habría completado una ficha que ya existe",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "sin_cambios",
+            "frase": "No habría cambiado nada",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "uniria",
+            "frase": "Habría unido dos fichas solas",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "por_resolver",
+            "frase": "Te habría mandado a «Por resolver»",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "descartadas",
+            "frase": "Descartadas: sin ID de WhatsApp ni número, o de un origen que no se conoce",
+            "n": 0,
+            "personas": 0
+          },
+          {
+            "clave": "sin_clasificar",
+            "frase": "Sin clasificar: el cuadro no supo en qué renglón ponerlas",
+            "n": 0,
+            "personas": 0
+          }
+        ],
+        "total": 0
+      },
+      "ruta": "/api/portal-personas/entrada/cuadro",
+      "status": 200
+    },
+    {
+      "caidas": [
+        "GET"
+      ],
+      "consulta": "",
+      "lecturas_a_nocodb": 0,
+      "nombre": "portal_entrada_cuadro_caida",
+      "respuesta": {
+        "error": "No se pudo leer la bandeja de la entrada. Inténtalo en un momento.",
+        "ok": false
+      },
+      "ruta": "/api/portal-personas/entrada/cuadro",
+      "status": 502
     }
   ],
   "rutas_de_la_app": [
