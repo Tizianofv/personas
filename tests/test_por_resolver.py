@@ -38,10 +38,12 @@ import escenarios_por_resolver as E  # noqa: E402
 import personas  # noqa: E402
 import personas_entrada  # noqa: E402
 import personas_equipo  # noqa: E402
+import personas_por_resolver as por_resolver  # noqa: E402
+import doble_nocodb  # noqa: E402
 
 GUION = RAIZ / "tools" / "contar_por_resolver.py"
 TIPOS_QUE_LA_REGLA_CONOCE = ("otro_valor", "misma_persona", "llave_repetida")
-ACCIONES_DEL_DISENO = ("completar", "queda_ficha", "queda_dato", "unir", "no_misma", "aparte")
+ACCIONES_DEL_DISENO = ("queda_ficha", "queda_dato", "unir", "no_misma", "aparte")   # las de la pieza 4 (`completar` ya es de la pieza 2)
 
 
 def _entorno_de_las_otras_llaves():
@@ -126,10 +128,11 @@ class TestClasificacion(unittest.TestCase):
         self.assertEqual(obtenido, E.ESPERADO)
         self.assertEqual(set(E.ESPERADO.values()), {"cubierto", "completar", "elegir_nombre", "misma_persona", "otra"})
         total = self.cuerpo["total"]
-        filas_de_dato = [f for f in E.bandeja() if f["estado"] == "por_resolver" and f["origen"] == "reserva" and not f["tipo_aviso"]]
+        # toda fila por_resolver que no es marca de «Por resolver» ni aviso cuenta: la de dato y la suelta
+        filas_de_dato = [f for f in E.bandeja() if f["estado"] == "por_resolver" and f["origen"] != "por-resolver" and not f["tipo_aviso"]]
         self.assertEqual(total["filas"], len(filas_de_dato))
         self.assertEqual(sum(c["filas"] for c in total["por_clase"].values()), len(filas_de_dato))
-        self.assertEqual(total["por_clase"]["cubierto"], {"decisiones": 2, "filas": 3, "avisos": 1})
+        self.assertEqual(total["por_clase"]["cubierto"], {"decisiones": 3, "filas": 3, "avisos": 2})
         self.assertEqual(total["por_clase"]["completar"], {"decisiones": 1, "filas": 1, "avisos": 1})
 
     def test_C2_los_tipos_de_aviso_se_sacan_de_la_puerta(self):
@@ -174,9 +177,11 @@ class TestClasificacion(unittest.TestCase):
 
     def test_C4_lo_que_no_es_dato_por_resolver_no_entra(self):
         total = self.cuerpo["total"]
-        # las filas 30 (aplicada), 31 (pendiente), 32 (marca de Por resolver) y el aviso informativo 505 no cuentan: solo cuentan las 18 de dato
-        self.assertEqual(total["filas"], 18)
-        self.assertEqual(total["avisos"], 5)             # los avisos abiertos 500 a 504; el 505 es informativo
+        # las filas 30 (aplicada), 31 (pendiente) y el aviso informativo 505 no cuentan; la marca de Por resolver (32) no entra: se cuenta aparte.
+        # Cuentan las 18 de dato y la suelta 33 (origen ajeno, por_resolver: tiene que salir como `otra`, no desaparecer).
+        self.assertEqual(total["filas"], 19)
+        self.assertEqual(total["avisos"], 6)             # los avisos abiertos 500 a 504 y el 506 (sin fila de dato); el 505 es informativo
+        self.assertEqual(total["marcas_fuera"], 1)       # la 32 (marca de «Por resolver»)
 
     def test_C5_la_decision_cambia_de_version_cuando_cambia_la_ficha(self):
         otra = copy.deepcopy(E.FICHAS)
@@ -263,7 +268,7 @@ class TestCerrar(unittest.TestCase):
             s.doble.pedidos.clear()
             casos = [("versión vieja", dict(self._pedido(d), version="0" * 40)), ("no existe", dict(self._pedido(d), decision="f" * 40))]
             no_cubiertas = [x for x in cuerpo["decisiones"] if x["clase"] != "cubierto"]
-            self.assertEqual(len(no_cubiertas), len(cuerpo["decisiones"]) - 2)
+            self.assertEqual(len(no_cubiertas), len(cuerpo["decisiones"]) - 3)      # tres `cubierto` en el doble (fichas 1, 13 y 14)
             casos += [("clase %s" % x["clase"], self._pedido(x)) for x in no_cubiertas]
             for nombre, pedido in casos:
                 with self.subTest(nombre):
@@ -359,7 +364,9 @@ class TestGuion(unittest.TestCase):
             s.doble.pedidos.clear()
             p = subprocess.run([sys.executable, "-B", str(GUION)], env=entorno, capture_output=True, text=True, timeout=120, cwd=str(RAIZ))
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            self.assertIn("cerraría 3 de 18 filas de dato (estado aplicado) y 1 avisos (estado resuelto); 0 decisiones sin contar", p.stdout)
+            self.assertIn("cubierto, modo que solo cuenta: cerraría 3 de 3 filas de dato y 2 avisos; escribiría 5 escrituras; 0 decisiones sin contar", p.stdout)
+            self.assertIn("completar, modo que solo cuenta: cerraría 1 de 1 filas de dato y 1 avisos; escribiría 3 escrituras; 0 decisiones sin contar", p.stdout)
+            self.assertIn("total: cerraría 4 filas de dato (estado aplicado) y 3 avisos (estado resuelto); escribiría 8 escrituras; 0 decisiones sin contar", p.stdout)
             self.assertIn("pedidos que no son lecturas y salieron a NocoDB: 0", p.stdout)
             self.assertEqual(s.escrituras(), [])
             self.assertEqual(s.doble.tablas, antes)
@@ -398,3 +405,221 @@ class _DobleQueIgnora(doble_escrituras.DobleEscrituras):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCompletar(unittest.TestCase):
+    """La acción `completar` (pieza 2): escribe el nombre del dato en la ficha por la puerta del portal, anota la línea en `Notas` y cierra.
+      K1  el cierre real: nombre de la ficha = el del dato, una sola línea en `Notas` con el nombre de antes, el resto de la ficha intacto, filas
+          `aplicado` con `cierre` (accion, antes, ahora), aviso `resuelto`; la entrada lee bien la fila cerrada.
+      K2  `contar: true` dice exactamente lo que se escribe: su huella es la de las escrituras que salen de verdad; no escribe nada.
+      K3  repetir con la misma versión: 409 `ya_no_aplica`, nada se escribe, la línea de `Notas` no se duplica.
+      K4  la decisión cambió entre leer y cerrar (la ficha cambió de nombre, o una fila ya se cerró a mano): 409, nada se escribe.
+      K5  un corte a medias (la ficha ya tiene el nombre y la fila no se cerró): la repetición la ve como `cubierto` y la termina sin
+          duplicar la línea de `Notas`.
+      K6  la acción `completar` solo sale en una decisión de clase `completar` (una `cubierto` la rechaza sin escribir).
+    """
+
+    FICHA = 2                  # «Luis», con el teléfono del dato: clase `completar`
+    DATO_FILAS = (3,)          # la fila de dato «Luis Alberto Mota»
+    AVISO = 501
+
+    def _d(self, s):
+        d = E.llave_de(s.decisiones(), "otro_valor", (self.FICHA,))
+        self.assertEqual(d["clase"], "completar", d)
+        return d
+
+    def _ped(self, d, accion="completar", **extra):
+        return dict({"decision": d["decision"], "version": d["version"], "accion": accion, "quien_pidio": "Tiziano"}, **extra)
+
+    def _ficha(self, s, Id=FICHA):
+        return next(f for f in s.doble.tablas[doble_nocodb.T_PERSONAS] if f["Id"] == Id)
+
+    def _escrituras_reales(self, s):
+        """Las escrituras que salieron al doble, como (tabla, método, cuerpo): lo que `contar` tiene que haber dicho."""
+        return [{"tabla": p["ruta"].split("/")[4], "metodo": p["metodo"], "cuerpo": p["cuerpo"]} for p in s.doble.pedidos if p["metodo"] != "GET"]
+
+    def test_K1_cierre_real_nombre_notas_y_filas(self):
+        with E.Servidor() as s:
+            antes = copy.deepcopy(self._ficha(s))
+            d = self._d(s)
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(d))
+            self.assertEqual((codigo, r["estado"]), (200, "cerrada"), r)
+            despues = self._ficha(s)
+            self.assertEqual(despues["nombre"], "Luis Alberto Mota")
+            linea = [x for x in str(despues.get("notas") or "").split("\n") if "nombre completado por Lucy" in x]
+            self.assertEqual(len(linea), 1, despues.get("notas"))
+            self.assertIn("antes: «Luis»", linea[0])
+            self.assertNotIn("18095550002", linea[0])
+            for campo in ("telefono", "telefono_2", "email", "email_2", "nombre_whatsapp", "credito", "quitada_el"):
+                self.assertEqual(despues.get(campo), antes.get(campo), campo)
+            self.assertEqual(s.fila(3)["estado"], "aplicado")
+            self.assertEqual(s.fila(self.AVISO)["estado"], "resuelto")
+            cierre = json.loads(s.fila(3)["resultado"])["cierre"]
+            self.assertEqual((cierre["accion"], cierre["nombre_antes"], cierre["nombre_ahora"]), ("completar", "Luis", "Luis Alberto Mota"))
+            self.assertIsNotNone(personas_entrada._entrada_leer_resultado(s.fila(3)["resultado"]))
+
+    def test_K2_contar_dice_lo_que_escribe_y_no_escribe(self):
+        with E.Servidor() as s:
+            d = self._d(s)
+            codigo, c = s.post(E.RUTA_CERRAR, self._ped(d, contar=True))
+            self.assertEqual((codigo, c["estado"], c["contar"]), (200, "contado", True), c)
+            self.assertEqual(s.escrituras(), [], "contar escribió algo")
+            self.assertEqual(self._ficha(s)["nombre"], "Luis")
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(d))
+            self.assertEqual((codigo, r["estado"]), (200, "cerrada"), r)
+            reales = self._escrituras_reales(s)
+            self.assertEqual(c["escribiria"], len(reales), (c, reales))
+            self.assertEqual(r["escritas"], len(reales))
+            # la huella de lo que salió de verdad (tabla, método y cuerpo) es la que contó el modo que solo cuenta
+            self.assertEqual(por_resolver._huella(reales), c["huella"])
+            self.assertEqual(r["huella"], c["huella"])
+
+    def test_K3_repetir_no_escribe_ni_duplica_la_linea(self):
+        with E.Servidor() as s:
+            d = self._d(s)
+            self.assertEqual(s.post(E.RUTA_CERRAR, self._ped(d))[0], 200)
+            notas_1 = self._ficha(s)["notas"]
+            s.doble.pedidos.clear()
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(d))
+            self.assertEqual((codigo, r["estado"]), (409, "ya_no_aplica"), r)
+            self.assertEqual(s.escrituras(), [])
+            self.assertEqual(self._ficha(s)["notas"], notas_1)
+            self.assertEqual(str(notas_1).count("nombre completado por Lucy"), 1)
+
+    def test_K4_la_decision_cambio_entre_leer_y_cerrar_no_se_escribe(self):
+        # a) la ficha cambió de nombre después de leer
+        with E.Servidor() as s:
+            d = self._d(s)
+            self._ficha(s)["nombre"] = "Luis Mota"
+            s.doble.pedidos.clear()
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(d))
+            self.assertEqual((codigo, r["estado"]), (409, "ya_no_aplica"), r)
+            self.assertEqual(s.escrituras(), [])
+            self.assertEqual(self._ficha(s)["nombre"], "Luis Mota")
+        # b) alguien cerró la fila a mano en Sesiones después de leer
+        with E.Servidor() as s:
+            d = self._d(s)
+            s.fila(3)["estado"] = "aplicado"
+            s.doble.pedidos.clear()
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(d))
+            self.assertEqual((codigo, r["estado"]), (409, "ya_no_aplica"), r)
+            self.assertEqual(s.escrituras(), [])
+            self.assertEqual(self._ficha(s)["nombre"], "Luis")
+
+    def test_K5_corte_a_medias_se_termina_sin_duplicar(self):
+        # PATCH 1 = la ficha (la puerta), PATCH 2 = el aviso, PATCH 3 = la fila de dato: el corte cae en la fila
+        doble = _DobleQueSeCorta(corta_en=3)
+        with E.Servidor(doble=doble) as s:
+            d = self._d(s)
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(d))
+            self.assertEqual((codigo, r["estado"]), (502, "sin_confirmar"), r)
+            self.assertEqual(self._ficha(s)["nombre"], "Luis Alberto Mota")
+            self.assertEqual(s.fila(3)["estado"], "por_resolver")
+            nueva = E.llave_de(s.decisiones(), "otro_valor", (self.FICHA,))
+            self.assertEqual(nueva["clase"], "cubierto")      # ya tiene el nombre: lo que queda se cierra como `cubierto`
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(nueva, accion="cubierto"))
+            self.assertEqual((codigo, r["estado"]), (200, "cerrada"), r)
+            self.assertEqual(s.fila(3)["estado"], "aplicado")
+            self.assertEqual(s.fila(self.AVISO)["estado"], "resuelto")
+            self.assertEqual(str(self._ficha(s)["notas"]).count("nombre completado por Lucy"), 1)
+
+    def test_K6_completar_solo_en_su_clase(self):
+        with E.Servidor() as s:
+            cubierta = E.llave_de(s.decisiones(), "otro_valor", (1,))
+            s.doble.pedidos.clear()
+            codigo, r = s.post(E.RUTA_CERRAR, self._ped(cubierta, accion="completar"))
+            self.assertEqual((codigo, r["estado"]), (409, "clase_no_permite"), r)
+            self.assertEqual(s.escrituras(), [])
+
+
+def _aviso_de_produccion(Id=600, ficha_id=2, nombre="Luis Alberto Mota", telefono_dicho="18095550002", extra_valores=None):
+    """Un aviso SIN fila de dato, con la forma de los 15 de producción (medida el 12-dic, solo GET): `nombre` y `telefono_dicho` llenos,
+    `telefono_meta` vacío, `resultado` con `accion`, `estado` y `valores` (nombre no guardado; teléfono ya estaba)."""
+    valores = {"nombre": "no_guardado", "telefono": "ya_estaba"}
+    valores.update(extra_valores or {})
+    return {"Id": Id, "clave": "aviso-" + "b" * 40, "origen": "google", "estado": "por_resolver", "tipo_aviso": "otro_valor",
+            "ficha_id": ficha_id, "otra_ficha_id": None,
+            "resultado": json.dumps({"accion": "sin_cambios", "estado": "por_resolver", "valores": valores,
+                                     "avisos": [{"tipo": "otro_valor", "ficha_id": ficha_id, "otra_ficha_id": None}]}, sort_keys=True),
+            "nombre": nombre, "telefono_meta": None, "telefono_dicho": telefono_dicho, "id_whatsapp": None, "correo": None,
+            "CreatedAt": "2026-10-27T10:00:01Z"}
+
+
+class TestCompletarSoloAviso(unittest.TestCase):
+    """`completar` de una decisión que nace SOLO de un aviso (sin fila de dato): el nombre sale del aviso (`nombre`), el teléfono que
+    se compara sale de `telefono_dicho`. Pruebas por el camino real (servidor y doble).
+      A1  `contar` dice lo que escribiría (2: la ficha y el aviso) y no escribe nada; la huella es la de lo que sale de verdad.
+      A2  el cierre real: nombre de la ficha = el del aviso, una línea en `Notas` con el de antes, el aviso `resuelto` con `cierre`.
+      A3  repetir: 409 `ya_no_aplica`, nada se escribe.
+      A4  seguridad: si el teléfono dictado es de OTRA ficha, la decisión sale `otra` y `completar` da 409 sin escribir.
+      A5  seguridad: si el nombre de la ficha no está contenido en el del aviso, sale `elegir_nombre` y `completar` da 409.
+      A6  seguridad: si la ficha cambió de nombre después de leer, 409 `ya_no_aplica` y nada se escribe.
+    """
+
+    def _s(self, filas):
+        return E.Servidor(filas=filas)
+
+    def test_A1_contar_dice_lo_que_escribe(self):
+        with self._s([_aviso_de_produccion()]) as s:
+            d = E.llave_de(s.decisiones(), "otro_valor", (2,))
+            self.assertEqual(d["clase"], "completar", d)
+            self.assertEqual((d["filas"], d["avisos"]), (0, 1))
+            codigo, c = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "Tiziano", "contar": True})
+            self.assertEqual((codigo, c["estado"], c["escribiria"]), (200, "contado", 2), c)
+            self.assertEqual(s.escrituras(), [])
+            self.assertEqual(next(f for f in s.doble.tablas[doble_nocodb.T_PERSONAS] if f["Id"] == 2)["nombre"], "Luis")
+            codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "Tiziano"})
+            self.assertEqual((codigo, r["estado"]), (200, "cerrada"), r)
+            reales = [{"tabla": p["ruta"].split("/")[4], "metodo": p["metodo"], "cuerpo": p["cuerpo"]} for p in s.doble.pedidos if p["metodo"] != "GET"]
+            self.assertEqual(len(reales), c["escribiria"])
+            self.assertEqual(por_resolver._huella(reales), c["huella"])
+
+    def test_A2_cierre_real_con_rastro(self):
+        with self._s([_aviso_de_produccion()]) as s:
+            d = E.llave_de(s.decisiones(), "otro_valor", (2,))
+            codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "Tiziano"})
+            self.assertEqual((codigo, r["estado"]), (200, "cerrada"), r)
+            ficha = next(f for f in s.doble.tablas[doble_nocodb.T_PERSONAS] if f["Id"] == 2)
+            self.assertEqual(ficha["nombre"], "Luis Alberto Mota")
+            lineas = [x for x in str(ficha.get("notas") or "").split("\n") if "nombre completado por Lucy" in x]
+            self.assertEqual(len(lineas), 1)
+            self.assertIn("antes: «Luis»", lineas[0])
+            self.assertEqual(ficha["telefono"], "18095550002")
+            aviso = s.fila(600)
+            self.assertEqual(aviso["estado"], "resuelto")
+            cierre = json.loads(aviso["resultado"])["cierre"]
+            self.assertEqual((cierre["accion"], cierre["nombre_antes"], cierre["nombre_ahora"]), ("completar", "Luis", "Luis Alberto Mota"))
+
+    def test_A3_repetir_no_escribe(self):
+        with self._s([_aviso_de_produccion()]) as s:
+            d = E.llave_de(s.decisiones(), "otro_valor", (2,))
+            self.assertEqual(s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "T"})[0], 200)
+            s.doble.pedidos.clear()
+            codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "T"})
+            self.assertEqual((codigo, r["estado"]), (409, "ya_no_aplica"), r)
+            self.assertEqual(s.escrituras(), [])
+
+    def test_A4_telefono_de_otra_ficha_sale_como_otra(self):
+        with self._s([_aviso_de_produccion(telefono_dicho="18095550009")]) as s:     # 9 es de la ficha 9
+            d = E.llave_de(s.decisiones(), "otro_valor", (2,))
+            self.assertEqual(d["clase"], "otra")
+            codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "T"})
+            self.assertEqual((codigo, r["estado"]), (409, "clase_no_permite"), r)
+            self.assertEqual(s.escrituras(), [])
+
+    def test_A5_nombre_que_no_contiene_al_de_la_ficha_sale_elegir(self):
+        with self._s([_aviso_de_produccion(nombre="Ana Maria")]) as s:
+            d = E.llave_de(s.decisiones(), "otro_valor", (2,))
+            self.assertEqual(d["clase"], "elegir_nombre")
+            codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "T"})
+            self.assertEqual((codigo, r["estado"]), (409, "clase_no_permite"), r)
+            self.assertEqual(s.escrituras(), [])
+
+    def test_A6_la_ficha_cambio_despues_de_leer(self):
+        with self._s([_aviso_de_produccion()]) as s:
+            d = E.llave_de(s.decisiones(), "otro_valor", (2,))
+            next(f for f in s.doble.tablas[doble_nocodb.T_PERSONAS] if f["Id"] == 2)["nombre"] = "Luis Mota"
+            s.doble.pedidos.clear()
+            codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "T"})
+            self.assertEqual((codigo, r["estado"]), (409, "ya_no_aplica"), r)
+            self.assertEqual(s.escrituras(), [])
