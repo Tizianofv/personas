@@ -182,6 +182,11 @@ class Servidor:
         self.doble = doble or doble_escrituras.DobleEscrituras()
         self.doble.tablas[T_BANDEJA] = copy.deepcopy(filas if filas is not None else bandeja())
         self.doble.tablas[T_PERSONAS] = copy.deepcopy(fichas if fichas is not None else FICHAS)
+        # la columna `notas` (LongText en NocoDB, la que `completar` anota) no está en las fichas de prueba: se declara aquí, con su valor vacío
+        for ficha_de_prueba in self.doble.tablas[T_PERSONAS]:
+            ficha_de_prueba.setdefault("notas", "")
+        if not any(c["title"] == "notas" for c in self.doble.meta[T_PERSONAS]):
+            self.doble.meta[T_PERSONAS] = list(self.doble.meta[T_PERSONAS]) + [{"title": "notas", "uidt": "LongText", "system": False}]
         self.llave = llave
         self.entorno_extra = entorno_extra or {}
         self.comando = comando or [sys.executable, "-B", str(RAIZ / "servidor.py")]

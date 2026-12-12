@@ -5,9 +5,9 @@ Dos rutas, las dos con la llave `PERSONAS_LUCY_LLAVE` (cabecera `X-Personas-Lucy
 
   `POST /api/servicio/personas/por-resolver/decisiones`   solo lee. Agrupa las filas de dato `por_resolver` en DECISIONES (una ficha, otra
                                                           ficha y un tipo de choque) y le pone clase a cada una.
-  `POST /api/servicio/personas/por-resolver/cerrar`       cierra UNA decisión sin volver a procesar sus filas. En esta pieza solo la acción
-                                                          `cubierto`; las demás (completar, queda_ficha, queda_dato, unir, no_misma, aparte)
-                                                          son de las piezas 2 y 4 y contestan 400 `accion_no_disponible`.
+  `POST /api/servicio/personas/por-resolver/cerrar`       cierra UNA decisión sin volver a procesar sus filas. Acciones: `cubierto` (pieza 2) y `completar`
+                                                          (pieza 2); las demás (queda_ficha, queda_dato, unir, no_misma, aparte) son de la pieza 4 y
+                                                          contestan 400 `accion_no_disponible`.
 
 LAS CLASES (las decide este módulo; Lucy no tiene ninguna regla de nombres):
   cubierto        todo lo que quedó `no_guardado` es el nombre y las palabras del nombre del dato están todas en el nombre de la ficha.
@@ -28,12 +28,13 @@ después las filas de dato a `aplicado` (el nombre cuenta como `ya_estaba` y el 
 corta a medias, las filas de dato siguen saliendo en `decisiones` y la repetición termina lo que falte (al revés, el aviso quedaría abierto sin
 decisión que lo cierre). Nada vuelve a `pendiente`. Con `contar: true` hace todo menos escribir (`_nc_o_plan` de `personas.py`).
 
-Qué NO hay aquí (declarado): las acciones de las piezas 2 y 4; en `decisiones`, los conteos de sesiones y pagos de cada ficha y la revisión
+Qué NO hay aquí (declarado): las acciones de la pieza 4; en `decisiones`, los conteos de sesiones y pagos de cada ficha y la revisión
 de unión (`union`) que el diseño pone para las tarjetas de Telegram (piezas 4 y 5).
 """
 import hashlib
 import json
 import re
+import time
 
 import base as _base
 import personas
@@ -43,7 +44,8 @@ RUTA_CERRAR = "/api/servicio/personas/por-resolver/cerrar"
 CABECERA_LLAVE = "X-Personas-Lucy-Llave"
 
 CLASES = ("cubierto", "completar", "elegir_nombre", "misma_persona", "otra")
-ACCIONES = {"cubierto": "cubierto"}                     # acción -> la clase que la permite (las demás son de las piezas 2 y 4)
+ACCIONES = {"cubierto": "cubierto", "completar": "completar"}   # acción -> la clase que la permite (las demás son de las piezas 4 y 5)
+COMPLETAR_EDITABLES = {"nombre": personas.FICHA_EDITABLES["nombre"], "notas": personas.FICHA_EDITABLES["notas"]}   # lo que `completar` escribe, por la puerta del portal
 CAMPOS = "Id,clave,estado,origen,tipo_aviso,ficha_id,otra_ficha_id,resultado,nombre,telefono_meta,telefono_dicho,id_whatsapp,correo,CreatedAt"
 TOPE_LECTURAS = 100                                     # páginas de 200 filas (igual que los avisos de «Por resolver»)
 TIPOS_DE_NOMBRE = ("otro_valor",)
@@ -255,7 +257,7 @@ def calcular():
             "clase": clase, "tipo": clave[0], "filas": len(d["filas"]), "avisos": len(d["avisos"]),
             "desde": min((str(f.get("CreatedAt") or "") for f in (d["filas"] or d["avisos"])), default="") or None,
             "fichas": [_ficha_corta(i, fichas.get(i)) for i in ids],
-            "_filas": d["filas"], "_avisos": d["avisos"]}
+            "_filas": d["filas"], "_avisos": d["avisos"], "_ficha": clave[1] if clave[0] not in SIN_CHOQUE else None}
         if clase in ("cubierto", "completar", "elegir_nombre"):
             decision["dato"] = {"nombre": personas._celda_texto(primera.get("nombre")), "origen": primera.get("origen")}
         salida.append(decision)
@@ -305,24 +307,140 @@ def _quien(pedido):
     return q if q and len(q) <= MAX_QUIEN else None
 
 
-def _plan_cubierto(d, por):
-    """Lo que `cubierto` escribe para esta decisión, en su orden: primero los avisos, luego las filas de dato."""
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+REGLA = {"cubierto": "nombre_contenido_en_la_ficha", "completar": "nombre_del_dato_completa_la_ficha"}
+
+
+def _fecha_rd(ahora=None):
+    """La fecha de hoy en Santo Domingo (UTC-4, sin horario de verano), como la pone la ficha: «12-dic-2026»."""
+    t = time.gmtime((time.time() if ahora is None else ahora) - 4 * 3600)
+    return "%02d-%s-%d" % (t.tm_mday, MESES[t.tm_mon - 1], t.tm_year)
+
+
+def _linea_de_notas(antes, por):
+    """La línea que `completar` agrega al final de `Notas`: qué nombre había antes y quién lo pidió. Sin teléfono ni correo."""
+    return "%s: nombre completado por Lucy, a pedido de %s; antes: «%s»." % (_fecha_rd(), por, antes or "(vacío)")
+
+
+def _notas_con(notas, linea):
+    base = (notas or "").rstrip()
+    return base + "\n" + linea if base else linea
+
+
+def _leer_ficha_filas(ficha_id, cols):
+    """La ficha con ese `Id` y esas columnas, como lista (vacía si no existe). Lo mismo que lee el portal para su edición."""
+    try:
+        fila = _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records/{int(ficha_id)}",
+                        query={"fields": ",".join(["Id"] + list(dict.fromkeys(cols)))})
+    except _base.ErrorDeNocodb as e:
+        if e.status == 404:
+            return []
+        raise
+    return [fila] if isinstance(fila, dict) and fila.get("Id") is not None else []
+
+
+def _plan_filas(d, por, accion):
+    """Lo que `cubierto` y `completar` escriben en la bandeja, en su orden: primero los avisos (`resuelto`), después las filas de dato
+    (`aplicado`), con su `resultado.cierre`. Nada vuelve a `pendiente`. Devuelve la lista de cuerpos PATCH."""
     cuando = personas._ahora_utc()
     quien = "Lucy (por %s)" % por
     plan = [{"Id": a["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": cuando} for a in d["_avisos"]]
     for f in d["_filas"]:
         res = _leer_resultado(f.get("resultado")) or {}
         valores = dict(res.get("valores") or {})
-        valores["nombre"] = dict(valores.get("nombre") or {}, resultado="ya_estaba")
-        cierre = {"por": quien, "cuando": cuando, "accion": "cubierto", "regla": "nombre_contenido_en_la_ficha"}
+        valores["nombre"] = dict(valores.get("nombre") or {}, resultado="ya_estaba" if accion == "cubierto" else "guardado")
+        cierre = {"por": quien, "cuando": cuando, "accion": accion, "regla": REGLA[accion]}
+        if accion == "completar":
+            cierre.update(nombre_antes=d["_antes"], nombre_ahora=d["_ahora"])
         nuevo = dict(res, estado="aplicado", valores=valores, cierre=cierre)
         plan.append({"Id": f["Id"], "estado": "aplicado", "resultado": json.dumps(nuevo, sort_keys=True, ensure_ascii=True)})
     return plan
 
 
+def _huella(planeados):
+    """La huella de lo que se escribe (tabla, método y cuerpo, en orden). Sin los sellos de reloj (`resuelto_en`, `cierre.cuando`): cambian
+    entre `contar` y la escritura real, y no son lo que se decide. Así `contar` y el cierre real se comparan por lo que escriben."""
+    limpios = []
+    for p in planeados:
+        cuerpo = dict(p["cuerpo"])
+        cuerpo.pop("resuelto_en", None)
+        if isinstance(cuerpo.get("resultado"), str):
+            r = _leer_resultado(cuerpo["resultado"]) or {}
+            (r.get("cierre") or {}).pop("cuando", None)
+            cuerpo["resultado"] = json.dumps(r, sort_keys=True, ensure_ascii=True)
+        limpios.append({"tabla": p["tabla"], "metodo": p["metodo"], "cuerpo": cuerpo})
+    return hashlib.sha256(json.dumps(limpios, sort_keys=True, ensure_ascii=True).encode("utf-8")).hexdigest()[:40]
+
+
+def _resumen(d):
+    return {"decision": d["decision"], "filas_de_dato": len(d["_filas"]), "avisos": len(d["_avisos"]),
+            "filas_quedan": "aplicado", "avisos_quedan": "resuelto"}
+
+
+def _cerrar_filas(d, por, accion, contar, planeados_ficha=()):
+    """Escribe (o cuenta) el cierre de la decisión: primero `planeados_ficha` (la escritura de la ficha, que ya viene decidida y confirmada
+    por la puerta) y luego las filas. Con `contar` no sale nada. Con escritura, se relee cada fila y solo entonces se dice cerrada."""
+    tabla = personas._por_resolver_tabla()
+    plan = _plan_filas(d, por, accion)
+    planeados = list(planeados_ficha) + [{"tabla": tabla, "metodo": "PATCH", "cuerpo": c} for c in plan]
+    resumen = _resumen(d)
+    if contar:
+        return 200, dict(resumen, ok=True, contar=True, estado="contado", escribiria=len(planeados), huella=_huella(planeados))
+    try:
+        for c in plan:
+            personas._nc_o_plan(False, None, "PATCH", tabla, c)
+    except _base.SoloLectura:
+        raise
+    except Exception:                                      # noqa: BLE001
+        return _sin_confirmar()
+    try:                                                   # se relee cada fila: nada se dice cerrado sin haberlo visto cerrado
+        for c in plan:
+            fila = personas._entrada_leer_fila(c["Id"])
+            if fila is None or any(fila.get(k) != v for k, v in c.items() if k in ("estado", "resultado")):
+                return _sin_confirmar()
+    except Exception:                                      # noqa: BLE001
+        return _sin_confirmar()
+    return 200, dict(resumen, ok=True, contar=False, estado="cerrada", escritas=len(planeados), huella=_huella(planeados))
+
+
+def _cerrar_completar(d, por, contar):
+    """`completar`: escribe el nombre del dato en la ficha por la puerta de edición del portal (UNA escritura con el nombre y la línea en
+    `Notas`), y luego cierra las filas y avisos. Con `contar`, la misma puerta dice qué escribiría y no escribe nada."""
+    nombres = {personas.clave_nombre(f.get("nombre")) for f in d["_filas"]}
+    if len(nombres) != 1 or None in nombres:
+        return 409, {"ok": False, "estado": "clase_no_permite", "error": "Las filas de esa decisión traen nombres distintos: no se completa nada."}
+    ficha_id = d["_ficha"]
+    fichas = _leer_ficha_filas(ficha_id, ["nombre", "notas"])
+    if not fichas:
+        return 409, {"ok": False, "estado": "ya_no_aplica", "error": "Esa ficha ya no existe. Pide las decisiones otra vez."}
+    ficha = fichas[0]
+    antes = str(ficha.get("nombre") or "")
+    notas = str(ficha.get("notas") or "")
+    d["_antes"] = personas._celda_texto(antes)
+    d["_ahora"] = personas._celda_texto(d["_filas"][0].get("nombre"))
+    cuerpo_puerta = {"id": ficha_id, "cambios": {"nombre": d["_ahora"], "notas": _notas_con(notas, _linea_de_notas(d["_antes"], por))},
+                     "base": {"nombre": antes, "notas": notas}}
+    codigo, datos = personas._guardar_edicion_de_persona(cuerpo_puerta, "Lucy (por %s)" % por, COMPLETAR_EDITABLES,
+                                                         lambda cols: _leer_ficha_filas(ficha_id, cols), "LUCY-COMPLETAR-NOMBRE",
+                                                         portal=True, solo_contar=True)
+    if codigo != 200:
+        return codigo, dict(datos, ok=False)
+    planeados_ficha = [dict(p) for p in datos.get("escrituras", [])]
+    if contar:
+        return _cerrar_filas(d, por, "completar", True, planeados_ficha)
+    codigo, datos = personas._guardar_edicion_de_persona(cuerpo_puerta, "Lucy (por %s)" % por, COMPLETAR_EDITABLES,
+                                                         lambda cols: _leer_ficha_filas(ficha_id, cols), "LUCY-COMPLETAR-NOMBRE",
+                                                         portal=True, solo_contar=False)
+    if codigo != 200 or datos.get("estado") not in ("guardado", "sin_cambios"):
+        return codigo, dict(datos, ok=False)
+    return _cerrar_filas(d, por, "completar", False, planeados_ficha)
+
+
 def cerrar(pedido):
     """`POST …/por-resolver/cerrar`, después de la llave. Cuerpo: `{decision, version, accion, quien_pidio}` y, opcional, `contar` (bool).
-    Vuelve a calcular la decisión con lo que hay AHORA: si ya no está, su versión cambió o su clase no es la que pide la acción, 409 y no escribe."""
+    Vuelve a calcular la decisión con lo que hay AHORA: si ya no está, su versión cambió o su clase no es la que pide la acción, 409 y no escribe.
+    `cubierto` cierra las filas y avisos sin tocar la ficha. `completar` escribe el nombre del dato en la ficha (por la puerta de edición) y
+    anota la línea en `Notas`, y después cierra. Con `contar: true` hace todo menos escribir y dice cuántas escrituras serían (`huella`)."""
     claves = {"decision", "version", "accion", "quien_pidio", "contar"}
     if (not isinstance(pedido, dict) or not {"decision", "version", "accion", "quien_pidio"} <= set(pedido) or not set(pedido) <= claves
             or not isinstance(pedido.get("contar", False), bool)
@@ -345,26 +463,6 @@ def cerrar(pedido):
             return 409, {"ok": False, "estado": "ya_no_aplica", "error": "Esa decisión cambió o ya no existe. Pide las decisiones otra vez."}
         if d["clase"] != ACCIONES[pedido["accion"]]:
             return 409, {"ok": False, "estado": "clase_no_permite", "error": "La clase de esa decisión no permite esa acción."}
-        plan = _plan_cubierto(d, por)
-        tabla = personas._por_resolver_tabla()
-        planeados = []
-        try:
-            for cuerpo in plan:
-                personas._nc_o_plan(contar, planeados, "PATCH", tabla, cuerpo)
-        except _base.SoloLectura:
-            raise
-        except Exception:                                      # noqa: BLE001
-            return _sin_confirmar()
-        resumen = {"decision": d["decision"], "filas_de_dato": len(d["_filas"]), "avisos": len(d["_avisos"]),
-                   "filas_quedan": "aplicado", "avisos_quedan": "resuelto"}
-        if contar:
-            return 200, dict(resumen, ok=True, contar=True, estado="contado", escribiria=len(planeados))
-        try:                                                   # se relee cada fila: nada se dice cerrado sin haberlo visto cerrado
-            for cuerpo in plan:
-                fila = personas._entrada_leer_fila(cuerpo["Id"])
-                if fila is None or any(fila.get(k) != v for k, v in cuerpo.items() if k in ("estado", "resultado")):
-                    return _sin_confirmar()
-        except Exception:                                      # noqa: BLE001
-            return _sin_confirmar()
-    return 200, dict(resumen, ok=True, contar=False, estado="cerrada")
-
+        if pedido["accion"] == "completar":
+            return _cerrar_completar(d, por, contar)
+        return _cerrar_filas(d, por, "cubierto", contar)
