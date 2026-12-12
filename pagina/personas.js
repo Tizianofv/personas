@@ -98,7 +98,7 @@
       espera = setTimeout(function () { st.q = entrada.value; cargar(true); }, 300);
     });
     raiz.replaceChildren(
-      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" })]),
+      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), h("a", { class: "btn", href: "/personas/por-resolver", texto: "Por resolver" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
       h("div", { class: "fila-cab" }, [h("label", { class: "buscador" }, [entrada]), ordenBtn, cuenta]),
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
@@ -208,7 +208,8 @@
 
   function ficha(id) {
     raiz.className = "raiz ficha";
-    var st = { dato: null, ed: null, enviando: false, mensaje: null };
+    var nueva = id === "nueva";      // «+ Nueva persona»: la misma ficha vacía, con su propia página (`/personas/nueva`)
+    var st = { dato: null, ed: null, enviando: false, mensaje: null, creada: null };
     var cerrar = h("a", { class: "btn", href: "/personas", texto: "Cerrar" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("p", { class: "mudo", texto: "Cargando…" }));
 
@@ -231,7 +232,7 @@
     }
     var estado = h("span", { class: "estado", role: "status", "aria-live": "polite" });
     var btnDeshacer = h("button", { type: "button", class: "btn", texto: "Deshacer", onclick: deshacer });
-    var btnGuardar = h("button", { type: "button", class: "btn prim", texto: "Guardar", onclick: guardar });
+    var btnGuardar = h("button", { type: "button", class: "btn prim", texto: nueva ? "Crear" : "Guardar", onclick: guardar });
     function refrescarBarra() {
       var e = textoDeEstado(), n = cambiados().length;
       estado.className = "estado" + e.clase;
@@ -321,6 +322,7 @@
       return h("section", { class: "caja" }, [h("h2", { texto: "Mercadeo" })].concat(filas));
     }
     function pintar() {
+      if (nueva) return pintarNueva();
       if (modo !== "ficha") return pintarPieza2();
       var d = st.dato;
       var nombre = texto(d.nombre).trim();
@@ -348,7 +350,61 @@
       ].concat(avisos, [h("div", { class: "cols2" }, [h("div", { class: "col" }, izq), h("div", { class: "col" }, der)])]));
     }
 
+    /* ── Nueva persona: la ficha vacía (`GET /ui/api/portal-personas/nueva`) y «Crear» (`POST /ui/api/portal-personas`, con `cambios` y
+       `clave_envio`). Sin Mercadeo ni Actividad. Lo que dice el servidor (avisos de la puerta, ya creada) sale tal cual. ── */
+    // El texto de un fallo al crear. Un 502 `sin_confirmar` no dice «abre la ficha» (la ficha no existe todavía): dice que busquen a la persona.
+    function textoDeCrear(err) {
+      var d = (err && err.data) || {};
+      var propio = typeof d.error === "string" && d.error.trim() ? d.error.trim() + " " : "";
+      if (d.sin_confirmar === true) return propio + "No se pudo confirmar si quedó creada. Busca a la persona por su nombre antes de repetirlo.";
+      return propio || textoDeFallo(err);
+    }
+    function avisosDe(r) {
+      return (Array.isArray(r && r.avisos) ? r.avisos : []).map(function (a) { return a && a.texto; }).filter(function (x) { return typeof x === "string" && x; }).join(" ");
+    }
+    function pintarNueva() {
+      var d = st.dato || { grupos: [] };
+      document.title = "Nueva persona · Personas";
+      refrescarBarra();                                      // el estado y Crear/Deshacer dependen de lo escrito (o de si ya se creó)
+      var izq = [], der = [];
+      // Sin Actividad (la llena el sistema) ni Mercadeo: la ficha nueva solo tiene lo que se escribe.
+      (d.grupos || []).filter(function (g) { return g.titulo !== "Actividad (lo llena el sistema)"; }).forEach(function (g) { (g.titulo === "Perfil" ? der : izq).push(grupo(g)); });
+      var peso = { "Contacto": 0, "Proveedor": 1 };
+      izq.sort(function (a, b) { var ta = a.querySelector("h2").textContent, tb = b.querySelector("h2").textContent; return (peso[ta] != null ? peso[ta] : 2) - (peso[tb] != null ? peso[tb] : 2); });
+      var nodos = [h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }),
+        h("div", { class: "fila-cab" }, [h("h1", { texto: "Nueva persona" }), estado, btnDeshacer, btnGuardar, cerrar])];
+      if (st.creada) {
+        nodos.push(h("div", { class: "aviso-ok", role: "status", texto: st.creada.texto }));
+        nodos.push(h("div", { class: "fila-cab" }, [h("a", { class: "btn prim", href: "/personas/" + encodeURIComponent(st.creada.id), texto: "Abrir la ficha" }),
+          h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
+      }
+      nodos.push(h("div", { class: "cols2" }, [h("div", { class: "col" }, izq), h("div", { class: "col" }, der)]));
+      raiz.replaceChildren.apply(raiz, nodos);
+    }
+    async function crear() {
+      var ed = st.ed;
+      if (!ed || st.enviando || st.creada) return;
+      var cambios = {};
+      Object.keys(ed.actual).forEach(function (k) { if (ed.actual[k].trim() !== "") cambios[k] = ed.actual[k]; });
+      if (!(cambios.nombre || "").trim()) { st.mensaje = { tipo: "error", texto: "Ponle al menos el nombre." }; return pintar(); }
+      st.enviando = true; st.mensaje = null; pintar();
+      var r = null, fallo = null;
+      try { r = await api(API, { method: "POST", body: JSON.stringify({ cambios: cambios, clave_envio: ed.envio }) }); }
+      catch (err) { fallo = err; }
+      st.enviando = false;
+      if (!fallo && r && r.estado === "creada" && Number.isInteger(r.id)) {
+        var puerta = avisosDe(r);
+        st.creada = { id: r.id, texto: (r.ya_creada ? "Creada (ya estaba creada: no se creó otra vez)." : "Creada. Ya sale en la lista.") + (puerta ? " " + puerta : "") };
+        st.ed = null;
+        if (r.ficha && Array.isArray(r.ficha.grupos)) st.dato = r.ficha;
+        return pintar();
+      }
+      st.mensaje = { tipo: "error", texto: fallo ? textoDeCrear(fallo) : "La respuesta del servidor no confirma que se creó. Busca a la persona por su nombre antes de repetirlo." };
+      pintar();
+    }
+
     async function guardar() {
+      if (nueva) return crear();
       var ed = st.ed;
       if (!ed || st.enviando) return;
       var claves = cambiados();
@@ -478,7 +534,7 @@
 
     function irUnir() {
       etiquetar(st.dato);
-      U = { buscar: "", filas: null, errorBusqueda: "", otra: null, rev: null, revisando: false, errorRev: "", elige: {}, contactos: {}, clave: null, enviando: false, errorEnvio: "", espera: null, resEl: null };
+      U = { buscar: "", filas: null, errorBusqueda: "", otra: null, rev: null, revisando: false, errorRev: "", elige: {}, contactos: {}, clave: null, enviando: false, errorEnvio: "", espera: null, resEl: null, aviso: null };
       modo = "unir"; mensajeHecho = ""; pintar();
     }
     function pintarUnir() {
@@ -543,7 +599,11 @@
         U.revisando = false;
         // Con motivos (no se puede unir) el servidor no manda `casillas`: basta con `unible`.
         if (!r || typeof r.unible !== "boolean") { U.errorRev = "La respuesta del servidor no se entendió."; return pintarUnir(); }
-        U.rev = r; pintarUnir();
+        U.rev = r;
+        // El nombre de la otra ficha sale de la revisión (desde «Por resolver» se llega con solo su número).
+        var otraR = [r.queda, r.sobra].filter(function (x) { return x && x.id !== st.dato.id; })[0];
+        if (otraR) U.otra.nombre = texto(otraR.nombre).trim();
+        pintarUnir();
       }, function (err) {
         if (modo !== "unir" || !U.otra || U.otra.Id !== f.Id) return;
         U.revisando = false; U.errorRev = textoDeFallo(err); pintarUnir();
@@ -617,7 +677,7 @@
       U.clave = U.clave || claveNueva();
       U.enviando = true; U.errorEnvio = ""; pintarUnir();
       api(API + "/" + encodeURIComponent(st.dato.id) + "/unir", { method: "POST",
-        body: JSON.stringify({ otra: U.otra.Id, queda: r.queda.id, resoluciones: resol, clave: U.clave }) }).then(function (res) {
+        body: JSON.stringify(Object.assign({ otra: U.otra.Id, queda: r.queda.id, resoluciones: resol, clave: U.clave }, U.aviso ? { aviso: U.aviso } : {})) }).then(function (res) {
         if (!res || res.estado !== "unida") { U.enviando = false; U.errorEnvio = "La respuesta del servidor no confirma que se unió. Abre la ficha y mira cómo quedó antes de repetirlo."; return pintarUnir(); }
         location.replace("/personas/" + encodeURIComponent(r.queda.id) + "?hecho=unir");
       }, function (err) {
@@ -710,9 +770,15 @@
     cerrar.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); });
     document.querySelectorAll("a[href]").forEach(function (a) { if (a !== cerrar) a.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); }); });
 
-    api(API + "/" + encodeURIComponent(id)).then(function (d) {
+    api(API + "/" + (nueva ? "nueva" : encodeURIComponent(id))).then(function (d) {
       if (!d || !Array.isArray(d.grupos)) throw Object.assign(new Error("ilegible"), { status: 200, data: { error: "la respuesta del servidor no se entendió" } });
       st.dato = d; st.ed = edDesde(d); pintar();
+      var qp = new URLSearchParams(location.search);
+      if (!nueva && qp.has("unir")) {                 // desde «Por resolver»: la unión empezada con la otra ficha y el aviso
+        irUnir();
+        if (/^\d{1,9}$/.test(qp.get("unir"))) elegirOtra({ Id: Number(qp.get("unir")), nombre: "" });
+        if (qp.get("aviso")) U.aviso = qp.get("aviso");
+      }
     }, function (err) {
       raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "error", role: "alert", texto: "No se pudo abrir la ficha (" + textoDeError(err) + ")." }));
     }).catch(function (err) {
@@ -761,7 +827,90 @@
     });
   }
 
+  /* ───────────────────────────── POR RESOLVER ───────────────────────────── */
+  // Lo que falta decidir (`GET …/por-resolver`). Resolver y reabrir son `POST …/por-resolver/resolver|reabrir` con `{clave}`.
+  // «Unir» de un grupo o de un aviso abre la ficha con la unión empezada (`?unir=<otra>&aviso=<clave>`, ver `ficha`).
+  function porResolver() {
+    document.title = "Por resolver · Personas";
+    raiz.className = "raiz";
+    var st = { datos: null, error: "", mensaje: "", enviando: false };
+    var cuerpo = h("div", { class: "col" });
+    raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Por resolver" })]),
+      h("p", { class: "mudo", texto: "Fichas que parecen ser de la misma persona. Marcar un renglón como resuelto no cambia ninguna ficha: solo hace que deje de salir aquí." }),
+      cuerpo);
+    function enlace(texto_, href, prim) { return h("a", { class: "btn" + (prim ? " prim" : ""), href: href, texto: texto_ }); }
+    function boton(texto_, fn) { return h("button", { type: "button", class: "btn", disabled: st.enviando, texto: texto_, onclick: fn }); }
+    function fichaDe(f) {
+      var nombre = texto(f.nombre).trim();
+      var lineas = [texto(f.telefono), texto(f.correo), f.visitas == null ? "" : f.visitas + " visitas"].filter(function (x) { return x !== ""; });
+      return h("div", { class: "mer-fila" }, [h("b", { texto: nombre || "(sin nombre)" }), h("span", { class: "mudo", texto: lineas.join(" · ") }),
+        Number.isInteger(f.id) ? enlace("Abrir ficha", "/personas/" + encodeURIComponent(f.id)) : null]);
+    }
+    function renglonGrupo(g, resuelto) {
+      var fs = Array.isArray(g.fichas) ? g.fichas : [];
+      var acciones = [];
+      if (resuelto) acciones.push(boton("Volver a poner en la lista", function () { marcar(g.clave, true); }));
+      else {
+        if (fs.length >= 2 && Number.isInteger(fs[0].id) && Number.isInteger(fs[1].id)) acciones.push(enlace("Unir", "/personas/" + fs[0].id + "?unir=" + fs[1].id));
+        acciones.push(boton("Marcar como resuelto", function () { marcar(g.clave, false); }));
+      }
+      var pie = resuelto ? h("span", { class: "mudo", texto: "Resuelto" + (g.resuelto_por ? " por " + texto(g.resuelto_por) : "") }) : null;
+      return h("section", { class: "caja" }, [h("h2", { texto: texto(g.titulo) + (g.valor ? " · " + texto(g.valor) : "") })]
+        .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, [pie].concat(acciones))]));
+    }
+    function renglonAviso(a) {
+      var amarillo = a.color === "amarillo";
+      var fs = Array.isArray(a.fichas) ? a.fichas : [];
+      var acciones = [];
+      if (!amarillo && a.unir === true && fs.length && Number.isInteger(fs[0].id)) {
+        acciones.push(enlace("Unir", "/personas/" + fs[0].id + "?unir=" + (fs[1] && Number.isInteger(fs[1].id) ? fs[1].id : "") + "&aviso=" + encodeURIComponent(a.clave)));
+      }
+      acciones.push(boton(amarillo ? "Visto" : "Resuelto", function () { marcar(a.clave, false); }));
+      return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : "Espera por ti") + " · " + texto(a.frase) })]
+        .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, acciones)]));
+    }
+    function pintar() {
+      var d = st.datos, nodos = [];
+      if (st.error) nodos.push(h("div", { class: "error", role: "alert", texto: st.error }));
+      if (st.mensaje) nodos.push(h("div", { class: "aviso-ok", role: "status", texto: st.mensaje }));
+      if (d) {
+        if (d.aviso) nodos.push(h("div", { class: "aviso", role: "status", texto: d.aviso }));
+        if (d.avisos_puerta_aviso) nodos.push(h("div", { class: "aviso", role: "status", texto: d.avisos_puerta_aviso }));
+        (d.avisos_puerta || []).forEach(function (a) { nodos.push(renglonAviso(a)); });
+        (d.abiertos || []).forEach(function (g) { nodos.push(renglonGrupo(g, false)); });
+        if (!(d.abiertos || []).length && !(d.avisos_puerta || []).length) nodos.push(h("p", { class: "mudo", texto: "No hay nada por resolver." }));
+        if ((d.resueltos || []).length) {
+          nodos.push(h("h2", { texto: "Ya resueltos (" + d.resueltos.length + ")" }));
+          d.resueltos.forEach(function (g) { nodos.push(renglonGrupo(g, true)); });
+        }
+      }
+      cuerpo.replaceChildren.apply(cuerpo, nodos);
+    }
+    function cargar() {
+      api(API + "/por-resolver").then(function (r) {
+        if (!r || !Array.isArray(r.abiertos)) { st.error = "La respuesta del servidor no se entendió."; st.datos = null; }
+        else { st.datos = r; st.error = ""; }
+        pintar();
+      }, function (err) { st.error = "No se pudo cargar «Por resolver» (" + textoDeError(err) + ")."; st.datos = null; pintar(); });
+    }
+    // Resolver o reabrir un renglón. Lo que se dice es lo que contesta el servidor: si no confirma, no se da por hecho.
+    function marcar(clave, reabrir) {
+      if (st.enviando || !clave) return;
+      st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
+      api(API + "/por-resolver/" + (reabrir ? "reabrir" : "resolver"), { method: "POST", body: JSON.stringify({ clave: clave }) }).then(function (r) {
+        st.enviando = false;
+        if (r && r.ok === true && r.estado === (reabrir ? "abierto" : "resuelto")) st.mensaje = reabrir ? "Volvió a la lista." : "Marcado como resuelto.";
+        else st.error = "La respuesta del servidor no se entendió: no des por hecho que quedó marcado.";
+        cargar();
+      }, function (err) { st.enviando = false; st.error = textoDeEscritura(err); cargar(); });
+    }
+    pintar();
+    cargar();
+  }
+
   var m = /^\/personas\/(\d{1,9})$/.exec(location.pathname);
-  if (location.pathname === "/personas/borradas") borradas();
+  if (location.pathname === "/personas/por-resolver") porResolver();
+  else if (location.pathname === "/personas/borradas") borradas();
+  else if (location.pathname === "/personas/nueva") ficha("nueva");
   else if (m) ficha(m[1]); else lista();
 })();
