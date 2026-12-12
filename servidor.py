@@ -216,6 +216,7 @@ ERROR_UI_SIN_CONFIGURAR = {"error": "la entrada de Personas no está configurada
 ERROR_UI_SIN_SESION = {"error": "Entra a Personas desde Sesiones."}
 ERROR_UI_SIN_CABECERA = {"error": "El pedido no vino de la pantalla de Personas. No se guardó nada."}
 ERROR_UI_SIN_NOMBRE = {"error": "Tu entrada no trae tu nombre, y sin él no se puede guardar. Vuelve a entrar desde Sesiones."}
+ERROR_UI_SIN_BORRAR = {"error": "Tu acceso no incluye borrar fichas."}
 UI_CUERPO_MAX = 1_000_000
 
 # TABLA ÚNICA de las lecturas: patrón de ruta (el mismo texto que la App usa) -> (nombre de la lectura en `personas_portal_lectura`,
@@ -389,6 +390,8 @@ class Manejador(BaseHTTPRequestHandler):
         yo = personas_pagina.persona_de_cookie(self.headers)
         if yo is None:
             return self._enviar(401, ERROR_UI_SIN_SESION)
+        if ruta == personas_pagina.UI_YO and not escribe:
+            return self._enviar(200, {"permisos": [p for p in personas_pagina.PERMISOS_CONOCIDOS if p in (yo.get("permisos") or [])]})
         interna = ruta[len(personas_pagina.UI_PREFIJO):]
         if escribe:
             entrada = _portal_entrada(interna, PORTAL_ESCRITURA)
@@ -399,6 +402,8 @@ class Manejador(BaseHTTPRequestHandler):
         if entrada is None or entrada[1][0] not in permitidas:
             return self._enviar(404, {"error": "ruta no existe"})
         patron, (nombre, tipo, exige_identidad), grupos = entrada
+        if nombre in personas_pagina.UI_PIDEN_BORRAR and not personas_pagina.puede_borrar(yo):
+            return self._enviar(403, ERROR_UI_SIN_BORRAR)
         if not escribe:
             codigo, cuerpo = personas_portal_lectura.responder(nombre, grupos, consulta)
             return self._enviar(codigo, cuerpo)

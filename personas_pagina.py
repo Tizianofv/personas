@@ -14,9 +14,12 @@ la cookie sirve para VER pero no para escribir: una firma vacía no se acepta.
 
 Las pantallas (`pagina/`) llaman a `/ui/api/portal-personas…`, que es la MISMA lógica de las rutas del portal (`personas_portal_lectura`
 y `personas_portal_escritura`) detrás de la cookie en vez de la llave del portal. Solo las rutas de `UI_LECTURAS` y `UI_ESCRITURAS`;
-las demás (unir, borrar, nueva, por resolver…) todavía no existen aquí: 404, no una puerta a medias. Las escrituras piden además la
+las demás (nueva, por resolver, qué habría hecho…) todavía no existen aquí: 404, no una puerta a medias. Pieza 2: unir (revisar, unir,
+terminar, deshacer), borrar (revisar, borrar, devolver) y Borradas. Borrar, devolver y revisar el borrado piden además el permiso
+`borrar_fichas` de la cookie (403 antes de leer el cuerpo y antes de NocoDB), igual que la App. Las escrituras piden además la
 cabecera `X-Personas-Ui: 1` (un formulario de otro sitio no puede ponerla sin permiso del navegador) y firman con `nombre` de la cookie,
-nunca con el `quien` del cuerpo.
+nunca con el `quien` del cuerpo. `GET /ui/api/yo` dice qué permisos trae la cookie (sin NocoDB), para que la pantalla no ofrezca lo
+que el servidor va a negar.
 
 Variables (solo nombres): SESIONES_CANJE_URL, PERSONAS_LLAVE_SESION. Sin una de las dos: 503. Nada de lo que llega (boleto, cookie,
 cuerpo) va a registros.
@@ -48,7 +51,7 @@ CABECERA_UI = "X-Personas-Ui"
 CARPETA_PAGINA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pagina")
 
 # Las páginas: patrón de la ruta -> nada más que el armazón (`app.html`); el JS mira la ruta y pinta lista o ficha.
-RUTAS_DE_PAGINA = (r"/", RUTA_LISTA, r"/personas/(\d{1,9})")
+RUTAS_DE_PAGINA = (r"/", RUTA_LISTA, r"/personas/(\d{1,9})", r"/personas/borradas")
 # Archivos estáticos (sin datos de nadie): ruta -> (archivo, tipo).
 ESTATICOS = {
     "/ui/personas.css": ("personas.css", "text/css; charset=utf-8"),
@@ -57,8 +60,17 @@ ESTATICOS = {
 # Lo que las pantallas pueden pedir al programa. Son NOMBRES de `servidor.PORTAL_LECTURA` / `PORTAL_ESCRITURA`; una prueba exige que existan allí.
 UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`
 UI_API = "/ui/api/"
-UI_LECTURAS = ("lista", "ficha")
-UI_ESCRITURAS = ("editar",)
+UI_LECTURAS = ("lista", "ficha", "unir_revisar", "borradas", "borrar_revisar")
+UI_ESCRITURAS = ("editar", "unir", "continuar", "deshacer", "borrar", "devolver")
+# Lo que además pide la casilla `borrar_fichas` de la cookie (la App lo pide igual antes de reenviar): 403 si no la trae.
+UI_PIDEN_BORRAR = ("borrar", "devolver", "borrar_revisar")
+UI_YO = UI_PREFIJO + "/api/yo"     # quién y con qué permisos: solo lo que trae la cookie, sin NocoDB
+PERMISO_BORRAR = "borrar_fichas"
+
+
+def puede_borrar(yo) -> bool:
+    """¿La cookie trae el permiso de borrar? `yo` es lo que devuelve `persona_de_cookie`."""
+    return PERMISO_BORRAR in ((yo or {}).get("permisos") or [])
 
 
 class Respuesta(NamedTuple):

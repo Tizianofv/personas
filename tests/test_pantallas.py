@@ -15,7 +15,8 @@ cookie que el programa pone al canjear: nada de la cookie se arma a mano salvo e
   E5  (en proceso) la cookie vencida y la que no trae el permiso no valen; el nombre de la firma pierde el «·».
   L1  la lista y la ficha por `/ui/api` dan EXACTAMENTE lo que da el portal con su llave (`/api/portal-personas`), y la lista respeta
       búsqueda, orden y columna (400 con lo mismo que el portal ante `col` mala).
-  L2  lo que las pantallas pueden pedir es lo de esta pieza (lista, ficha y editar) y NADA MÁS: cada ruta de las tablas del portal
+  L2  lo que las pantallas pueden pedir es lo de la pieza (lista, ficha, editar; desde la pieza 2, unir, borrar, devolver y Borradas,
+      en `test_pantallas_p2.py`) y NADA MÁS: cada ruta de las tablas del portal
       (lecturas y escrituras, sacadas de `servidor.PORTAL_LECTURA` y `PORTAL_ESCRITURA`) que no sea de la pieza da 404 bajo `/ui/api`, y
       ninguna escritura llega a NocoDB. Los nombres permitidos existen en las tablas.
   C1  cambiar: con cookie y cabecera `X-Personas-Ui`, un cambio se guarda (200 `guardado`, el doble recibe el PATCH) y la ficha releída trae el valor.
@@ -327,8 +328,9 @@ class Lectura(PruebaConMundo):
         self.assertEqual((c, f["nombre"]), (200, "Persona de prueba 2"))
 
     def test_l2_las_pantallas_piden_solo_lo_de_la_pieza(self):
-        self.assertEqual(sorted(personas_pagina.UI_LECTURAS), ["ficha", "lista"])        # el alcance de la pieza 1, dicho a mano
-        self.assertEqual(sorted(personas_pagina.UI_ESCRITURAS), ["editar"])
+        # El alcance de las piezas 1 y 2, dicho a mano (si cambia, se cambia aquí a propósito).
+        self.assertEqual(sorted(personas_pagina.UI_LECTURAS), ["borradas", "borrar_revisar", "ficha", "lista", "unir_revisar"])
+        self.assertEqual(sorted(personas_pagina.UI_ESCRITURAS), ["borrar", "continuar", "deshacer", "devolver", "editar", "unir"])
         nombres_l = {v[0] for v in servidor.PORTAL_LECTURA.values()}
         nombres_e = {v[0] for v in servidor.PORTAL_ESCRITURA.values()}
         self.assertTrue(set(personas_pagina.UI_LECTURAS) <= nombres_l)
@@ -457,7 +459,7 @@ class Pagina(unittest.TestCase):
         for ll in llamadas:
             if ll.strip().startswith("ruta"):          # la definición de `api(ruta, ...)`
                 continue
-            self.assertTrue(ll.strip().startswith("API"), ll)
+            self.assertTrue(ll.strip().startswith("API") or ll.strip() == '"/ui/api/yo"', ll)     # `yo` es la de permisos (pieza 2)
         self.assertIn('var API = "/ui/api/portal-personas"', self.JS)
         self.assertEqual(re.findall(r'fetch\(([^,)]*)', self.JS), ["ruta"])             # el único `fetch` es el de `api`
 
