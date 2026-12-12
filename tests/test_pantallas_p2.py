@@ -288,7 +288,7 @@ class Rutas(unittest.TestCase):
     def test_r1_cada_ruta_del_portal_fuera_de_la_pieza_da_404_bajo_ui(self):
         # El alcance de la pieza 1 y la 2, escrito A MANO: si el módulo cambia su lista, esta prueba se entera (no se compara consigo misma).
         permitidas = {"lista", "ficha", "editar", "unir_revisar", "borradas", "borrar_revisar", "unir", "continuar", "deshacer", "borrar",
-                      "devolver"}
+                      "devolver", "nueva", "crear"}      # pieza 3 (Nueva persona) suma `nueva` y `crear`
         self.assertEqual(set(personas_pagina.UI_LECTURAS) | set(personas_pagina.UI_ESCRITURAS), permitidas)
         todas = [("GET", p, v) for p, v in servidor.PORTAL_LECTURA.items()]
         todas += [("POST", p, v) for p, v in servidor.PORTAL_ESCRITURA.items()]

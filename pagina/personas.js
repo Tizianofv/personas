@@ -98,7 +98,7 @@
       espera = setTimeout(function () { st.q = entrada.value; cargar(true); }, 300);
     });
     raiz.replaceChildren(
-      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" })]),
+      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
       h("div", { class: "fila-cab" }, [h("label", { class: "buscador" }, [entrada]), ordenBtn, cuenta]),
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
@@ -208,7 +208,8 @@
 
   function ficha(id) {
     raiz.className = "raiz ficha";
-    var st = { dato: null, ed: null, enviando: false, mensaje: null };
+    var nueva = id === "nueva";      // «+ Nueva persona»: la misma ficha vacía, con su propia página (`/personas/nueva`)
+    var st = { dato: null, ed: null, enviando: false, mensaje: null, creada: null };
     var cerrar = h("a", { class: "btn", href: "/personas", texto: "Cerrar" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("p", { class: "mudo", texto: "Cargando…" }));
 
@@ -231,7 +232,7 @@
     }
     var estado = h("span", { class: "estado", role: "status", "aria-live": "polite" });
     var btnDeshacer = h("button", { type: "button", class: "btn", texto: "Deshacer", onclick: deshacer });
-    var btnGuardar = h("button", { type: "button", class: "btn prim", texto: "Guardar", onclick: guardar });
+    var btnGuardar = h("button", { type: "button", class: "btn prim", texto: nueva ? "Crear" : "Guardar", onclick: guardar });
     function refrescarBarra() {
       var e = textoDeEstado(), n = cambiados().length;
       estado.className = "estado" + e.clase;
@@ -321,6 +322,7 @@
       return h("section", { class: "caja" }, [h("h2", { texto: "Mercadeo" })].concat(filas));
     }
     function pintar() {
+      if (nueva) return pintarNueva();
       if (modo !== "ficha") return pintarPieza2();
       var d = st.dato;
       var nombre = texto(d.nombre).trim();
@@ -348,7 +350,53 @@
       ].concat(avisos, [h("div", { class: "cols2" }, [h("div", { class: "col" }, izq), h("div", { class: "col" }, der)])]));
     }
 
+    /* ── Nueva persona: la ficha vacía (`GET /ui/api/portal-personas/nueva`) y «Crear» (`POST /ui/api/portal-personas`, con `cambios` y
+       `clave_envio`). Sin Mercadeo ni Actividad. Lo que dice el servidor (avisos de la puerta, ya creada) sale tal cual. ── */
+    function avisosDe(r) {
+      return (Array.isArray(r && r.avisos) ? r.avisos : []).map(function (a) { return a && a.texto; }).filter(function (x) { return typeof x === "string" && x; }).join(" ");
+    }
+    function pintarNueva() {
+      var d = st.dato || { grupos: [] };
+      document.title = "Nueva persona · Personas";
+      var izq = [], der = [];
+      // Sin Actividad (la llena el sistema) ni Mercadeo: la ficha nueva solo tiene lo que se escribe.
+      (d.grupos || []).filter(function (g) { return g.titulo !== "Actividad (lo llena el sistema)"; }).forEach(function (g) { (g.titulo === "Perfil" ? der : izq).push(grupo(g)); });
+      var peso = { "Contacto": 0, "Proveedor": 1 };
+      izq.sort(function (a, b) { var ta = a.querySelector("h2").textContent, tb = b.querySelector("h2").textContent; return (peso[ta] != null ? peso[ta] : 2) - (peso[tb] != null ? peso[tb] : 2); });
+      var nodos = [h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }),
+        h("div", { class: "fila-cab" }, [h("h1", { texto: "Nueva persona" }), estado, btnDeshacer, btnGuardar, cerrar])];
+      if (st.creada) {
+        nodos.push(h("div", { class: "aviso-ok", role: "status", texto: st.creada.texto }));
+        nodos.push(h("div", { class: "fila-cab" }, [h("a", { class: "btn prim", href: "/personas/" + encodeURIComponent(st.creada.id), texto: "Abrir la ficha" }),
+          h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
+      }
+      nodos.push(h("div", { class: "cols2" }, [h("div", { class: "col" }, izq), h("div", { class: "col" }, der)]));
+      raiz.replaceChildren.apply(raiz, nodos);
+    }
+    async function crear() {
+      var ed = st.ed;
+      if (!ed || st.enviando || st.creada) return;
+      var cambios = {};
+      Object.keys(ed.actual).forEach(function (k) { if (ed.actual[k].trim() !== "") cambios[k] = ed.actual[k]; });
+      if (!(cambios.nombre || "").trim()) { st.mensaje = { tipo: "error", texto: "Ponle al menos el nombre." }; return pintar(); }
+      st.enviando = true; st.mensaje = null; pintar();
+      var r = null, fallo = null;
+      try { r = await api(API, { method: "POST", body: JSON.stringify({ cambios: cambios, clave_envio: ed.envio }) }); }
+      catch (err) { fallo = err; }
+      st.enviando = false;
+      if (!fallo && r && r.estado === "creada" && Number.isInteger(r.id)) {
+        var puerta = avisosDe(r);
+        st.creada = { id: r.id, texto: (r.ya_creada ? "Creada (ya estaba creada: no se creó otra vez)." : "Creada. Ya sale en la lista.") + (puerta ? " " + puerta : "") };
+        st.ed = null;
+        if (r.ficha && Array.isArray(r.ficha.grupos)) st.dato = r.ficha;
+        return pintar();
+      }
+      st.mensaje = { tipo: "error", texto: fallo ? textoDeEscritura(fallo) : "La respuesta del servidor no confirma que se creó. Busca a la persona por su nombre antes de repetirlo." };
+      pintar();
+    }
+
     async function guardar() {
+      if (nueva) return crear();
       var ed = st.ed;
       if (!ed || st.enviando) return;
       var claves = cambiados();
@@ -710,7 +758,7 @@
     cerrar.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); });
     document.querySelectorAll("a[href]").forEach(function (a) { if (a !== cerrar) a.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); }); });
 
-    api(API + "/" + encodeURIComponent(id)).then(function (d) {
+    api(API + "/" + (nueva ? "nueva" : encodeURIComponent(id))).then(function (d) {
       if (!d || !Array.isArray(d.grupos)) throw Object.assign(new Error("ilegible"), { status: 200, data: { error: "la respuesta del servidor no se entendió" } });
       st.dato = d; st.ed = edDesde(d); pintar();
     }, function (err) {
@@ -763,5 +811,6 @@
 
   var m = /^\/personas\/(\d{1,9})$/.exec(location.pathname);
   if (location.pathname === "/personas/borradas") borradas();
+  else if (location.pathname === "/personas/nueva") ficha("nueva");
   else if (m) ficha(m[1]); else lista();
 })();

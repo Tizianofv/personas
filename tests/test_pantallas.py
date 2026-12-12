@@ -329,8 +329,8 @@ class Lectura(PruebaConMundo):
 
     def test_l2_las_pantallas_piden_solo_lo_de_la_pieza(self):
         # El alcance de las piezas 1 y 2, dicho a mano (si cambia, se cambia aquí a propósito).
-        self.assertEqual(sorted(personas_pagina.UI_LECTURAS), ["borradas", "borrar_revisar", "ficha", "lista", "unir_revisar"])
-        self.assertEqual(sorted(personas_pagina.UI_ESCRITURAS), ["borrar", "continuar", "deshacer", "devolver", "editar", "unir"])
+        self.assertEqual(sorted(personas_pagina.UI_LECTURAS), ["borradas", "borrar_revisar", "ficha", "lista", "nueva", "unir_revisar"])   # pieza 3: + nueva
+        self.assertEqual(sorted(personas_pagina.UI_ESCRITURAS), ["borrar", "continuar", "crear", "deshacer", "devolver", "editar", "unir"])   # pieza 3: + crear
         nombres_l = {v[0] for v in servidor.PORTAL_LECTURA.values()}
         nombres_e = {v[0] for v in servidor.PORTAL_ESCRITURA.values()}
         self.assertTrue(set(personas_pagina.UI_LECTURAS) <= nombres_l)
