@@ -205,7 +205,7 @@
     var cabeza = medidas.length ? "Lo que hoy está con el número de antes dejará de aparecerle a esta persona:" : "De lo que se pudo medir, nada está con el número de antes.";
     return "Vas a cambiar el teléfono de " + d.de + " a " + d.a + ".\n\n" + cabeza + "\n" + lineas.join("\n")
       + "\nEl libro de movimientos del crédito vive en Natalia y esta pantalla no puede medirlo."
-      + "\nEsta pantalla no mueve nada de eso.\n\n¿Guardar el teléfono nuevo?";
+      + "\nEsta pantalla no mueve nada de eso.\n\n¿Cambiarlo de todos modos?";
   }
   function textoDeFallo(fallo, r) {
     var d = (fallo && fallo.data) || {};
@@ -252,7 +252,7 @@
     function escribir(llave, valor, caja) {
       if (!st.ed || st.enviando || !Object.prototype.hasOwnProperty.call(st.ed.actual, llave)) return;
       st.ed.actual[llave] = norm(valor);
-      st.mensaje = null;
+      st.mensaje = null; st.telefono = null;
       if (caja) caja.classList.toggle("cambiado", st.ed.actual[llave] !== st.ed.orig[llave]);
       refrescarBarra();
     }
@@ -268,7 +268,7 @@
     function deshacer() {
       if (!st.ed || st.enviando) return;
       st.ed.actual = Object.assign({}, st.ed.orig);
-      st.mensaje = null;
+      st.mensaje = null; st.telefono = null;
       pintar();
     }
 
@@ -454,6 +454,7 @@
       if (d.actividad_vieja === true) avisos.push(h("div", { class: "aviso", role: "status", texto: AVISO_ACTIVIDAD }));
       if (mensajeHecho) avisos.push(h("div", { class: "aviso-ok", role: "status", texto: mensajeHecho }));
       avisos = avisos.concat(bannerDeUnion(d));
+      if (st.telefono) avisos.push(telefonoPendiente());
       var sucia = cambiados().length > 0 || st.enviando;
       var botones = [];
       if (puedeBorrar) botones.push(h("button", { type: "button", class: "btn peligro", disabled: sucia, texto: "Borrar", onclick: irBorrar }));
@@ -524,7 +525,7 @@
       pintar();
     }
 
-    async function guardar() {
+    function guardar() {
       if (nueva) return crear();
       var ed = st.ed;
       if (!ed || st.enviando) return;
@@ -532,26 +533,37 @@
       if (!claves.length) return;
       var cambios = {}, base = {};
       claves.forEach(function (k) { cambios[k] = ed.actual[k]; base[k] = ed.base[k]; });
-      st.enviando = true; st.mensaje = null; pintar();
-      function mandar(confirmo) {
-        return api(API + "/" + encodeURIComponent(st.dato.id) + "/editar", { method: "POST",
-          body: JSON.stringify(Object.assign({ id: st.dato.id, cambios: cambios, base: base, clave_envio: ed.envio }, confirmo ? { confirmo_telefono: confirmo } : {})) });
-      }
-      var r = null, fallo = null;
-      try {
-        try { r = await mandar(null); }
-        catch (err) {
-          var d = (err && err.data) || {};
-          if (err && err.status === 409 && d.motivo === "confirmar_cambio_telefono") {
-            if (!window.confirm(cambioDeTelefono(d))) {
-              st.enviando = false;
-              st.mensaje = { tipo: "aviso", texto: "No se guardó nada: no confirmaste el cambio de teléfono." };
-              return pintar();
-            }
-            r = await mandar({ de: d.de, a: d.a });
-          } else throw err;
+      mandarCambios(claves, cambios, base, null);
+    }
+    // Un envío de cambios. Si el servidor pide confirmar el cambio de teléfono (409), no guarda nada: la página muestra la pregunta con
+    // sus dos botones (no la ventana del navegador) y «Sí» repite el envío con esa confirmación exacta.
+    function mandarCambios(claves, cambios, base, confirmo) {
+      var ed = st.ed;
+      st.enviando = true; st.mensaje = null; st.telefono = null; pintar();
+      api(API + "/" + encodeURIComponent(st.dato.id) + "/editar", { method: "POST",
+        body: JSON.stringify(Object.assign({ id: st.dato.id, cambios: cambios, base: base, clave_envio: ed.envio }, confirmo ? { confirmo_telefono: confirmo } : {})) }).then(function (r) {
+        resultadoGuardar(claves, r, null);
+      }, function (err) {
+        var d = (err && err.data) || {};
+        if (!confirmo && err && err.status === 409 && d.motivo === "confirmar_cambio_telefono") {
+          st.enviando = false;
+          st.telefono = { texto: cambioDeTelefono(d), claves: claves, cambios: cambios, base: base, de: d.de, a: d.a };
+          return pintar();
         }
-      } catch (err) { fallo = err; }
+        resultadoGuardar(claves, null, err);
+      });
+    }
+    // La pregunta del cambio de teléfono: «Sí» manda el mismo cambio con su confirmación; «No» no guarda nada.
+    function telefonoPendiente() {
+      var t = st.telefono;
+      return h("div", { class: "aviso", role: "alert" }, t.texto.split("\n").map(function (l) { return h("p", { texto: l }); }).concat([
+        h("div", { class: "fila-cab" }, [
+          h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Sí, cambiarlo", onclick: function () {
+            var x = st.telefono; st.telefono = null; mandarCambios(x.claves, x.cambios, x.base, { de: x.de, a: x.a }); } }),
+          h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "No, dejarlo como está", onclick: function () {
+            st.telefono = null; st.mensaje = { tipo: "aviso", texto: "No se guardó nada: no confirmaste el cambio de teléfono." }; pintar(); } })])]));
+    }
+    function resultadoGuardar(claves, r, fallo) {
       st.enviando = false;
       if (!fallo && r && (r.estado === "guardado" || r.estado === "sin_cambios")) {
         var guardado = r.estado === "guardado";

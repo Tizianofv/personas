@@ -238,5 +238,58 @@ class ReintentosJS(unittest.TestCase):
         self.assertNotRegex(self.js, r"innerHTML|eval\(|document\.write")
 
 
+class Telefono(tp.PruebaConMundo):
+    """Pieza 4d: cambiar el teléfono de quien ya tenía uno. El servidor pide la confirmación de ESE cambio (409) y no guarda; con ella, guarda."""
+    @classmethod
+    def setUpClass(cls):
+        cls.m = tp.Mundo(entorno_extra=dict(esc.ENTORNO_BORRAR))
+        cls.cookie = cls.m.entrar(tp.BOLETO_BUENO)
+
+    def setUp(self):
+        self.m.doble.pedidos.clear()
+        self.m.doble.errores.clear()
+
+    def _escrituras(self):
+        return [p for p in self.m.doble.pedidos if p["metodo"] in ("POST", "PATCH", "PUT", "DELETE")]
+
+    def test_t1_cambio_de_telefono_sin_confirmar_no_escribe_y_con_confirmacion_si(self):
+        d = tp.json_de(self.m.pedir("GET", UI + "/2", cookie=self.cookie)[2])
+        viejo = (d.get("edicion") or {}).get("base", {}).get("telefono", "")
+        if not viejo:
+            self.skipTest("la persona 2 del doble no tiene teléfono: el cambio no se puede probar aquí")
+        nuevo = "809-555-0199"
+        cuerpo = {"id": 2, "cambios": {"telefono": nuevo}, "base": {"telefono": viejo}, "clave_envio": "t1-envio-" + nuevo}
+        antes = len(self._escrituras())
+        cod, _, b = self.m.pedir("POST", UI + "/2/editar", cookie=self.cookie, cuerpo=cuerpo, ui=True)
+        pide = tp.json_de(b)
+        self.assertEqual((cod, pide.get("motivo")), (409, "confirmar_cambio_telefono"), b[:300])
+        # El servidor normaliza el número (solo dígitos): la confirmación va con lo que ÉL dice, como hace la pantalla.
+        self.assertEqual(pide.get("de"), viejo)
+        self.assertTrue(str(pide.get("a")).endswith("8095550199"), pide)   # el número nuevo, normalizado por el servidor
+        self.assertEqual(len(self._escrituras()), antes, "sin confirmar no se escribe nada")
+        cuerpo["confirmo_telefono"] = {"de": pide["de"], "a": pide["a"]}
+        cod, _, b = self.m.pedir("POST", UI + "/2/editar", cookie=self.cookie, cuerpo=cuerpo, ui=True)
+        self.assertEqual(cod, 200, b[:300])
+        self.assertEqual(tp.json_de(b).get("estado"), "guardado", b[:300])
+        self.assertGreater(len(self._escrituras()), antes)
+
+
+class TelefonoJS(unittest.TestCase):
+    """La pregunta del teléfono está en la página, con sus dos botones, y no en la ventana del navegador (estático)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = JS.read_text(encoding="utf-8")
+
+    def test_t2_sin_ventana_del_navegador_y_con_dos_botones(self):
+        self.assertNotIn("window.confirm(cambioDeTelefono", self.js)
+        self.assertNotIn("¿Guardar el teléfono nuevo?", self.js)
+        self.assertIn('texto: "Sí, cambiarlo"', self.js)
+        self.assertIn('texto: "No, dejarlo como está"', self.js)
+        self.assertIn("st.telefono = { texto: cambioDeTelefono(d), claves: claves, cambios: cambios, base: base, de: d.de, a: d.a };", self.js)
+        self.assertIn("mandarCambios(x.claves, x.cambios, x.base, { de: x.de, a: x.a });", self.js)
+        self.assertIn("No se guardó nada: no confirmaste el cambio de teléfono.", self.js)
+
+
 if __name__ == "__main__":
     unittest.main()
