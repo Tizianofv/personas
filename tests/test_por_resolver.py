@@ -126,10 +126,11 @@ class TestClasificacion(unittest.TestCase):
         self.assertEqual(obtenido, E.ESPERADO)
         self.assertEqual(set(E.ESPERADO.values()), {"cubierto", "completar", "elegir_nombre", "misma_persona", "otra"})
         total = self.cuerpo["total"]
-        filas_de_dato = [f for f in E.bandeja() if f["estado"] == "por_resolver" and f["origen"] == "reserva" and not f["tipo_aviso"]]
+        # toda fila por_resolver que no es marca de «Por resolver» ni aviso cuenta: la de dato y la suelta
+        filas_de_dato = [f for f in E.bandeja() if f["estado"] == "por_resolver" and f["origen"] != "por-resolver" and not f["tipo_aviso"]]
         self.assertEqual(total["filas"], len(filas_de_dato))
         self.assertEqual(sum(c["filas"] for c in total["por_clase"].values()), len(filas_de_dato))
-        self.assertEqual(total["por_clase"]["cubierto"], {"decisiones": 2, "filas": 3, "avisos": 1})
+        self.assertEqual(total["por_clase"]["cubierto"], {"decisiones": 3, "filas": 3, "avisos": 2})
         self.assertEqual(total["por_clase"]["completar"], {"decisiones": 1, "filas": 1, "avisos": 1})
 
     def test_C2_los_tipos_de_aviso_se_sacan_de_la_puerta(self):
@@ -174,9 +175,11 @@ class TestClasificacion(unittest.TestCase):
 
     def test_C4_lo_que_no_es_dato_por_resolver_no_entra(self):
         total = self.cuerpo["total"]
-        # las filas 30 (aplicada), 31 (pendiente), 32 (marca de Por resolver) y el aviso informativo 505 no cuentan: solo cuentan las 18 de dato
-        self.assertEqual(total["filas"], 18)
-        self.assertEqual(total["avisos"], 5)             # los avisos abiertos 500 a 504; el 505 es informativo
+        # las filas 30 (aplicada), 31 (pendiente) y el aviso informativo 505 no cuentan; la marca de Por resolver (32) no entra: se cuenta aparte.
+        # Cuentan las 18 de dato y la suelta 33 (origen ajeno, por_resolver: tiene que salir como `otra`, no desaparecer).
+        self.assertEqual(total["filas"], 19)
+        self.assertEqual(total["avisos"], 6)             # los avisos abiertos 500 a 504 y el 506 (sin fila de dato); el 505 es informativo
+        self.assertEqual(total["marcas_fuera"], 1)       # la 32 (marca de «Por resolver»)
 
     def test_C5_la_decision_cambia_de_version_cuando_cambia_la_ficha(self):
         otra = copy.deepcopy(E.FICHAS)
@@ -263,7 +266,7 @@ class TestCerrar(unittest.TestCase):
             s.doble.pedidos.clear()
             casos = [("versión vieja", dict(self._pedido(d), version="0" * 40)), ("no existe", dict(self._pedido(d), decision="f" * 40))]
             no_cubiertas = [x for x in cuerpo["decisiones"] if x["clase"] != "cubierto"]
-            self.assertEqual(len(no_cubiertas), len(cuerpo["decisiones"]) - 2)
+            self.assertEqual(len(no_cubiertas), len(cuerpo["decisiones"]) - 3)      # tres `cubierto` en el doble (fichas 1, 13 y 14)
             casos += [("clase %s" % x["clase"], self._pedido(x)) for x in no_cubiertas]
             for nombre, pedido in casos:
                 with self.subTest(nombre):
@@ -359,7 +362,7 @@ class TestGuion(unittest.TestCase):
             s.doble.pedidos.clear()
             p = subprocess.run([sys.executable, "-B", str(GUION)], env=entorno, capture_output=True, text=True, timeout=120, cwd=str(RAIZ))
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            self.assertIn("cerraría 3 de 18 filas de dato (estado aplicado) y 1 avisos (estado resuelto); 0 decisiones sin contar", p.stdout)
+            self.assertIn("cerraría 3 de 19 filas de dato (estado aplicado) y 2 avisos (estado resuelto); 0 decisiones sin contar", p.stdout)
             self.assertIn("pedidos que no son lecturas y salieron a NocoDB: 0", p.stdout)
             self.assertEqual(s.escrituras(), [])
             self.assertEqual(s.doble.tablas, antes)

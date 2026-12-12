@@ -136,6 +136,12 @@ def bandeja():
          "otra_ficha_id": 2, "resultado": None, "nombre": None, "telefono_meta": None, "telefono_dicho": None, "id_whatsapp": None, "correo": None,
          "CreatedAt": "2026-10-01T10:00:00Z"},
         aviso(505, "otro_valor", 1, None, "ana", estado="informativo"),
+        # ficha 13: un aviso rojo ABIERTO SIN fila de dato (la forma de los 43 avisos de Google del 27-oct) -> cubierto, decisión propia
+        aviso(506, "otro_valor", 13, None, "Ivan"),
+        # una fila `por_resolver` que no es dato, ni aviso abierto, ni marca (origen de otra cosa) -> otra, nunca en silencio
+        {"Id": 33, "clave": "ajena-" + "1" * 40, "origen": "portal", "estado": "por_resolver", "tipo_aviso": None, "ficha_id": None,
+         "otra_ficha_id": None, "resultado": None, "nombre": "suelta", "telefono_meta": None, "telefono_dicho": None, "id_whatsapp": None,
+         "correo": None, "CreatedAt": "2026-10-02T10:00:00Z"},
     ]
     return copy.deepcopy(filas)
 
@@ -158,6 +164,8 @@ ESPERADO = {
     ("misma_persona", (7, 15)): "otra",
     ("otro_valor", (15,)): "otra",
     ("otro_valor", (14,)): "cubierto",
+    ("otro_valor", (13,)): "cubierto",                  # aviso sin fila de dato
+    ("sin_clasificar", ()): "otra",                     # fila suelta (origen ajeno, sin aviso)
 }
 
 

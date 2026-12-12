@@ -17,7 +17,11 @@ LAS CLASES (las decide este módulo; Lucy no tiene ninguna regla de nombres):
   misma_persona   aviso rojo `misma_persona` o `llave_repetida` entre dos fichas distintas y vivas.
   otra            todo lo demás. LO QUE NO SE SABE CLASIFICAR CAE AQUÍ y nunca se cierra solo: tipo de aviso que no está en `PUERTA_AVISOS`,
                   resultado que no se lee, varios choques en una fila, filas de una misma decisión de clases distintas, un aviso abierto del
-                  mismo choque que no es de la misma clase, una ficha que no está viva.
+                  mismo choque que no es de la misma clase, una ficha que no está viva, una fila `por_resolver` que no es dato ni aviso
+                  (suelta). Ninguna fila `por_resolver` queda fuera en silencio: las marcas de «Por resolver» (origen `por-resolver`) son
+                  lo único que no entra, y se cuentan en `total.marcas_fuera`.
+
+Un aviso rojo abierto SIN fila de dato es una decisión propia (el aviso solo, con el nombre y los valores de su fila): así llegan los avisos de Google.
 
 `cerrar` con `cubierto`: la ficha NO se toca. Primero los avisos abiertos de la decisión pasan a `resuelto` (con `resuelto_por` y `resuelto_en`),
 después las filas de dato a `aplicado` (el nombre cuenta como `ya_estaba` y el `resultado` guarda `cierre`). Ese orden es a propósito: si se
@@ -141,14 +145,21 @@ def _clase_de(choque, fila, no_guardados, fichas):
 
 
 def _leer_bandeja():
-    """`(filas de dato por_resolver, avisos rojos abiertos)` de la bandeja, por `Id`. Levanta `_Incompleta` si la lectura no llegó al final."""
-    datos, avisos = {}, {}
+    """`(filas de dato por_resolver, avisos rojos abiertos, filas sueltas, marcas)` de la bandeja, por `Id`. Toda fila `por_resolver` cae en
+    una de las cuatro: nada se descarta en silencio. Las «sueltas» son filas `por_resolver` que no son dato ni aviso abierto; las «marcas»
+    son las de «Por resolver» (origen `por-resolver`), que no son filas de la entrada y solo se cuentan. Levanta `_Incompleta` si la lectura
+    no llegó al final."""
+    datos, avisos, sueltas, marcas = {}, {}, {}, []
 
     def visitar(_estado, f):
         if personas._es_fila_de_dato_por_resolver(f):
             datos[f["Id"]] = f
         elif personas._es_aviso_abierto(f) and f.get("estado") == "por_resolver":
             avisos[f["Id"]] = f
+        elif f.get("origen") == personas.POR_RESOLVER_ORIGEN:
+            marcas.append(f.get("Id"))
+        else:
+            sueltas[f["Id"]] = f
     try:
         completa = _base._bandeja_leer(("por_resolver",), CAMPOS, visitar, 200, TOPE_LECTURAS)
     except _base.SoloLectura:
@@ -157,7 +168,7 @@ def _leer_bandeja():
         raise _Incompleta() from e
     if not completa:
         raise _Incompleta()
-    return datos, avisos
+    return datos, avisos, sueltas, marcas
 
 
 def _fichas_vivas():
@@ -197,12 +208,20 @@ def _ficha_corta(i, ficha):
             "correo_dominio": _correo_dominio(ficha)}
 
 
+SIN_CHOQUE = ("sin_aviso", "sin_clasificar")       # decisiones sin ficha: una fila sin aviso rojo legible, o una fila suelta (siempre `otra`)
+
+
 def calcular():
-    """Las decisiones abiertas de la bandeja, calculadas ahora. Devuelve la lista (cada una con `_filas` y `_avisos` para `cerrar`).
-    Levanta `_Incompleta` si algo no se pudo leer entero."""
-    datos, avisos = _leer_bandeja()
+    """Las decisiones abiertas de la bandeja, calculadas ahora. Devuelve `(decisiones, marcas)`: cada decisión lleva `_filas` y `_avisos`
+    para `cerrar`; `marcas` es cuántas filas de «Por resolver» hay (no son filas de la entrada y no entran).
+    Un aviso abierto SIN fila de dato es una decisión por sí mismo (el aviso, con el nombre y los valores de su fila). Una fila `por_resolver`
+    que no es dato ni aviso abierto es una decisión `otra` (nunca se cierra sola). Levanta `_Incompleta` si algo no se pudo leer entero."""
+    datos, avisos, sueltas, marcas = _leer_bandeja()
     fichas = _fichas_vivas()
     por_choque = {}
+
+    def grupo(clave):
+        return por_choque.setdefault(clave, {"filas": [], "avisos": [], "clases": set()})
     for f in sorted(datos.values(), key=lambda r: r["Id"]):
         choque, res, varios = _choque_de_la_fila(f)
         if choque is None:
@@ -211,35 +230,37 @@ def calcular():
             clave = choque
             no_g = _no_guardados(res)
             clase = "otra" if (varios or no_g is None) else _clase_de(choque, f, no_g, fichas)
-        d = por_choque.setdefault(clave, {"filas": [], "avisos": [], "clases": set()})
+        d = grupo(clave)
         d["filas"].append(f)
         d["clases"].add(clase)
     for a in sorted(avisos.values(), key=lambda r: r["Id"]):
         choque = (a.get("tipo_aviso"), _entero(a.get("ficha_id")), _entero(a.get("otra_ficha_id")))
-        if choque not in por_choque:
-            continue                                         # un aviso sin fila de dato que lo espere no es de ninguna decisión
-        res = _leer_resultado(a.get("resultado")) or {}
-        no_g = _no_guardados(res)
-        por_choque[choque]["avisos"].append(a)
-        por_choque[choque]["clases"].add("otra" if (not _es_rojo(choque[0])) else _clase_de(choque, a, no_g, fichas))
+        no_g = _no_guardados(_leer_resultado(a.get("resultado")) or {})
+        d = grupo(choque)
+        d["avisos"].append(a)
+        d["clases"].add(_clase_de(choque, a, no_g, fichas) if _es_rojo(choque[0]) else "otra")
+    for f in sorted(sueltas.values(), key=lambda r: r["Id"]):
+        d = grupo(("sin_clasificar", None, "fila-%d" % f["Id"]))
+        d["filas"].append(f)
+        d["clases"].add("otra")
     salida = []
     for clave, d in por_choque.items():
         clase = next(iter(d["clases"])) if len(d["clases"]) == 1 else "otra"
-        if clave[0] == "sin_aviso":
+        if clave[0] in SIN_CHOQUE:
             clase = "otra"
-        ids = [i for i in (clave[1], clave[2]) if i is not None]
+        ids = [] if clave[0] in SIN_CHOQUE else [i for i in (clave[1], clave[2]) if i is not None]
+        primera = (d["filas"] or d["avisos"])[0]
         decision = {
             "decision": _id_de(clave), "version": _version_de(clave, d["filas"], d["avisos"], fichas, ids),
             "clase": clase, "tipo": clave[0], "filas": len(d["filas"]), "avisos": len(d["avisos"]),
-            "desde": min((str(f.get("CreatedAt") or "") for f in d["filas"]), default="") or None,
+            "desde": min((str(f.get("CreatedAt") or "") for f in (d["filas"] or d["avisos"])), default="") or None,
             "fichas": [_ficha_corta(i, fichas.get(i)) for i in ids],
             "_filas": d["filas"], "_avisos": d["avisos"]}
         if clase in ("cubierto", "completar", "elegir_nombre"):
-            primera = d["filas"][0]
             decision["dato"] = {"nombre": personas._celda_texto(primera.get("nombre")), "origen": primera.get("origen")}
         salida.append(decision)
     salida.sort(key=lambda x: (x["desde"] or "", x["decision"]))
-    return salida
+    return salida, len(marcas)
 
 
 def _publica(d):
@@ -267,12 +288,12 @@ def decisiones(pedido):
     if not _base.T_BANDEJA_PERSONAS:
         return 503, {"ok": False, "error": "sin_bandeja"}
     try:
-        lista = calcular()
+        lista, marcas = calcular()
     except _Incompleta:
         return _sin_confirmar()
     por_clase = _cuenta_por_clase(lista)
     return 200, {"ok": True, "total": {"decisiones": len(lista), "filas": sum(d["filas"] for d in lista), "avisos": sum(d["avisos"] for d in lista),
-                                        "por_clase": por_clase},
+                                        "marcas_fuera": marcas, "por_clase": por_clase},
                  "decisiones": [_publica(d) for d in lista]}
 
 
@@ -317,7 +338,7 @@ def cerrar(pedido):
     contar = pedido.get("contar", False)
     with personas._POR_RESOLVER_LOCK:
         try:
-            d = next((x for x in calcular() if x["decision"] == pedido["decision"]), None)
+            d = next((x for x in calcular()[0] if x["decision"] == pedido["decision"]), None)
         except _Incompleta:
             return _sin_confirmar()
         if d is None or d["version"] != pedido["version"]:

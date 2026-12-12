@@ -40,12 +40,12 @@ def main():
         print("falta NOCODB_BASE o NOCODB_T_BANDEJA_PERSONAS")
         return 2
     try:
-        lista = por_resolver.calcular()
+        lista, marcas = por_resolver.calcular()
     except por_resolver._Incompleta:
         print("la bandeja o las fichas no se pudieron leer enteras: no se cuenta nada")
         return 2
     total_filas = sum(d["filas"] for d in lista)
-    print("filas por_resolver de dato: %d, en %d decisiones" % (total_filas, len(lista)))
+    print("filas por_resolver de dato: %d, en %d decisiones (marcas de «Por resolver», fuera: %d)" % (total_filas, len(lista), marcas))
     por_clase = por_resolver._cuenta_por_clase(lista)
     for clase in por_resolver.CLASES:
         c = por_clase[clase]
