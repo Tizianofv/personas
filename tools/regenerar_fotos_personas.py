@@ -170,9 +170,16 @@ def main():
     if modo == "escribir":
         if cuenta["otra"] or err_e or err_l:
             raise SystemExit("NO se escribe: hay %d diferencias fuera de igsid o errores del doble (ver %s)" % (cuenta["otra"], salida_txt))
+        textos = []
         for ruta, foto in ((FOTA_ESCRITURAS, nuevo_e), (FOTA_LECTURA, nuevo_l)):
             foto["fuente"] = FUENTE
-            texto = json.dumps(foto, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+            textos.append((ruta, json.dumps(foto, ensure_ascii=False, indent=2, sort_keys=True) + "\n"))
+        cambiadas = [ruta.name for ruta, texto in textos if ruta.read_text(encoding="utf-8") != texto]
+        campos = sorted({pieza.split("[")[0] for d in todas for pieza in d[1].split("/")[-1:]})
+        print("fotos que cambian: %d de %d %s" % (len(cambiadas), len(textos), cambiadas))
+        print("campos que cambian (ultimo tramo de cada ruta): %s" % (", ".join(campos) or "ninguno"))
+        print("REVISA el diff antes del commit: git diff -- contrato contrato_dorado (lista completa en %s)" % salida_txt)
+        for ruta, texto in textos:
             ruta.write_text(texto, encoding="utf-8")
             sha = hashlib.sha256(ruta.read_bytes()).hexdigest()
             sha_archivo = ruta.parent / ("SHA256_portal_escrituras" if ruta == FOTA_ESCRITURAS else "SHA256_portal")
