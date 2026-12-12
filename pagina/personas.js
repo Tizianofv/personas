@@ -973,7 +973,7 @@
   function porResolver() {
     document.title = "Por resolver · Personas";
     raiz.className = "raiz";
-    var st = { datos: null, error: "", mensaje: "", enviando: false };
+    var st = { datos: null, error: "", mensaje: "", enviando: false, pregunta: null };
     var cuerpo = h("div", { class: "col" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Por resolver" })]),
       h("p", { class: "mudo", texto: "Fichas que parecen ser de la misma persona. Marcar un renglón como resuelto no cambia ninguna ficha: solo hace que deje de salir aquí." }),
@@ -1006,7 +1006,12 @@
         acciones.push(enlace("Unir", "/personas/" + fs[0].id + "?unir=" + (fs[1] && Number.isInteger(fs[1].id) ? fs[1].id : "") + "&aviso=" + encodeURIComponent(a.clave)));
       }
       if (amarillo && Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union)) {
-        acciones.push(boton("Deshacer la unión", function () { deshacerAviso(a); }));
+        // Como la pantalla de hoy: primero la pregunta «¿Deshacer la unión?», y solo después se escribe.
+        if (st.pregunta === a.clave) {
+          acciones.push(h("span", { class: "mudo", texto: "¿Deshacer la unión?" }));
+          acciones.push(boton("Sí, deshacer la unión", function () { st.pregunta = null; deshacerAviso(a); }));
+          acciones.push(boton("No", function () { st.pregunta = null; pintar(); }));
+        } else acciones.push(boton("Deshacer la unión", function () { st.pregunta = a.clave; pintar(); }));
       }
       acciones.push(boton(amarillo ? "Visto" : "Resuelto", function () { marcar(a.clave, false); }));
       return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : "Espera por ti") + " · " + texto(a.frase) })]
@@ -1041,7 +1046,7 @@
     function deshacerAviso(a) {
       if (st.enviando) return;
       st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
-      api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra }) }).then(function (r) {
+      api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra, aviso: a.clave }) }).then(function (r) {
         st.enviando = false;
         if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola.";
         else if (r && r.ok === true) st.error = "La unión quedó a medias. Abre la ficha y repite «Deshacer la unión» para terminarla.";

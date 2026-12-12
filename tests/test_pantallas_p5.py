@@ -293,3 +293,14 @@ class TelefonoJS(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeshacerAvisoJS(unittest.TestCase):
+    """«Deshacer la unión» de un aviso amarillo: pregunta antes de escribir y manda `aviso` (como la pantalla de hoy, 03-personas.js 1417-1421 y 1473)."""
+
+    def test_d1_pregunta_antes_y_manda_el_aviso(self):
+        js = JS.read_text(encoding="utf-8")
+        self.assertIn('texto: "Sí, deshacer la unión"', js)
+        self.assertIn("st.pregunta = a.clave; pintar();", js)
+        self.assertIn("aviso: a.clave }", js)
+        self.assertNotIn("window.confirm(\"¿Deshacer", js)
