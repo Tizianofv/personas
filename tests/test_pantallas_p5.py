@@ -177,5 +177,66 @@ class AnotarJS(unittest.TestCase):
         self.assertRegex(self.js, r"if \(!fallo && r && r\.ok === true && \(est === \"anotado\" \|\| est === \"ya_estaba\"\)")
         self.assertIn("st.dato.mercadeo = m;", self.js)
 
+class Reintentos(tp.PruebaConMundo):
+    """Pieza 4c: «Reintentar» (lista y ficha) y «Volver a intentar» (borrar). Lo que la pantalla pide, contra lo que el servidor contesta."""
+    @classmethod
+    def setUpClass(cls):
+        cls.m = tp.Mundo(entorno_extra=dict(esc.ENTORNO_BORRAR))
+        cls.cookie = cls.m.entrar(tp.BOLETO_BUENO)
+
+    def setUp(self):
+        self.m.doble.pedidos.clear()
+        self.m.doble.errores.clear()
+
+    def test_r4_la_lista_que_reintenta_es_la_que_contesta_el_servidor(self):
+        cod, _, bruto = self.m.pedir("GET", UI + "?q=&orden=asc&col=nombre&desde=0", cookie=self.cookie)
+        d = tp.json_de(bruto)
+        self.assertEqual(cod, 200, bruto[:200])
+        self.assertTrue(isinstance(d.get("filas"), list) and isinstance(d.get("total"), int) and isinstance(d.get("coincidencias"), int), d)
+
+    def test_r4b_los_errores_de_la_lista_y_la_ficha_se_dicen_y_no_leen_nada(self):
+        cod, _, _ = self.m.pedir("GET", UI + "?q=&orden=asc&col=nombre&desde=0", cookie=None)
+        self.assertEqual(cod, 401)
+        cod, _, _ = self.m.pedir("GET", UI + "/2", cookie=None)
+        self.assertEqual(cod, 401)
+        self.assertTrue(self.m.sin_tocar_nocodb(), self.m.doble.pedidos[:3])
+        cod, _, _ = self.m.pedir("GET", UI + "/999999999", cookie=self.cookie)
+        self.assertNotEqual(cod, 200)                       # la ficha que no existe: la pantalla dice por qué y ofrece «Reintentar»
+
+    def test_r5_repetir_el_borrado_con_la_misma_clave_no_borra_dos_veces(self):
+        clave = esc.CLAVE_BORRAR
+        cod1, _, b1 = self.m.pedir("POST", UI + "/1/borrar", cookie=self.cookie, cuerpo={"clave": clave}, ui=True)
+        cod2, _, b2 = self.m.pedir("POST", UI + "/1/borrar", cookie=self.cookie, cuerpo={"clave": clave}, ui=True)
+        self.assertEqual((cod1, tp.json_de(b1).get("estado")), (200, "quitada"), b1[:200])
+        self.assertEqual((cod2, tp.json_de(b2).get("estado")), (200, "quitada"), b2[:200])
+        self.assertTrue(tp.json_de(b2).get("ya_estaba") is True, "la segunda vez dice que ya estaba")
+
+    def test_r5b_un_error_de_pedido_no_dice_que_se_puede_repetir(self):
+        cod, _, b = self.m.pedir("POST", UI + "/1/borrar", cookie=self.cookie, cuerpo={"clave": ""}, ui=True)
+        self.assertGreaterEqual(cod, 400, b[:200])
+        self.assertIsNot(tp.json_de(b).get("puede_repetir"), True)   # sin `puede_repetir`, la pantalla no ofrece «Volver a intentar» tras un 4xx
+
+
+class ReintentosJS(unittest.TestCase):
+    """Los botones de reintento, por texto: qué pide cada uno y cuándo sale."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.js = JS.read_text(encoding="utf-8")
+
+    def test_r6_reintentar_de_la_lista_y_de_la_ficha(self):
+        self.assertRegex(self.js, r'texto: "Reintentar", onclick: function \(\) \{ cargar\(true\); \}')
+        self.assertRegex(self.js, r'texto: "Reintentar", onclick: function \(\) \{ cargar\(false\); \}')
+        self.assertRegex(self.js, r'texto: "Reintentar", onclick: cargarFicha')
+        self.assertIn("function fallaCarga(err)", self.js)
+        self.assertIn("    cargarFicha();", self.js)
+
+    def test_r7_volver_a_intentar_del_borrado(self):
+        self.assertIn("B.puedeReintentar = err.status === 0 || d.puede_repetir === true;", self.js)
+        self.assertIn('texto: B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar', self.js)
+        self.assertIn('texto: "Volver a intentar", onclick: irBorrar', self.js)
+        self.assertNotRegex(self.js, r"innerHTML|eval\(|document\.write")
+
+
 if __name__ == "__main__":
     unittest.main()

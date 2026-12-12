@@ -136,7 +136,7 @@
     function pintar() {
       pintarCab();
       avisos.replaceChildren();
-      if (st.error) avisos.appendChild(h("div", { class: "error", role: "alert", texto: st.error }));
+      if (st.error) avisos.appendChild(h("div", { class: "error", role: "alert" }, [st.error, " ", h("button", { type: "button", class: "btn", texto: "Reintentar", onclick: function () { cargar(true); } })]));
       if (st.aviso) avisos.appendChild(h("div", { class: "aviso", role: "status", texto: st.aviso }));
       cuerpo.replaceChildren.apply(cuerpo, st.filas.map(fila));
       if (!st.filas.length && !st.cargando && !st.error && st.coincidencias !== null) {
@@ -145,7 +145,7 @@
       cuenta.textContent = st.coincidencias === null ? "" : (st.q.trim() ? st.coincidencias + " de " + st.total + " personas" : st.total + " personas");
       centinela.replaceChildren();
       if (st.cargando) centinela.appendChild(h("span", { texto: "Cargando…" }));
-      if (st.errorPagina) centinela.appendChild(h("span", { class: "estado error", texto: st.errorPagina }));
+      if (st.errorPagina) centinela.appendChild(h("span", { class: "estado error" }, [st.errorPagina, " ", h("button", { type: "button", class: "btn", texto: "Reintentar", onclick: function () { cargar(false); } })]));
       if (st.hayMas && !st.cargando) centinela.appendChild(h("button", { type: "button", class: "btn", onclick: function () { cargar(false); }, texto: "Cargar más" }));
     }
     function cargar(desdeCero) {
@@ -807,7 +807,7 @@
     }
 
     function irBorrar() {
-      B = { rev: null, cargando: true, error: "", clave: claveNueva(), enviando: false, borrada: false, devuelta: false, nombre: nombreDe(st.dato) };
+      B = { rev: null, cargando: true, error: "", clave: claveNueva(), enviando: false, borrada: false, devuelta: false, nombre: nombreDe(st.dato), puedeReintentar: false };
       modo = "borrar"; mensajeHecho = ""; pintar();
       api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar/revisar").then(function (r) {
         B.cargando = false;
@@ -819,17 +819,19 @@
     }
     function confirmarBorrar() {
       if (B.enviando) return;
-      B.enviando = true; B.error = ""; pintar();
+      B.enviando = true; B.error = ""; B.puedeReintentar = false; pintar();
+      // «Volver a intentar» repite el borrado con la MISMA clave: el servidor no lo hace dos veces.
       api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar", { method: "POST", body: JSON.stringify({ clave: B.clave }) }).then(function (r) {
         B.enviando = false;
         if (r && r.estado === "quitada") { B.borrada = true; modo = "borrada"; return pintar(); }
         B.error = "La respuesta del servidor no confirma que se borró. Abre la ficha y mira cómo quedó antes de repetirlo.";
+        B.puedeReintentar = true;
         pintar();
       }, function (err) {
         B.enviando = false;
         var d = (err && err.data) || {};
         if (err && err.status === 409 && Array.isArray(d.paradas)) { B.rev = { puede: false, paradas: d.paradas, cuelga: B.rev && B.rev.cuelga }; modo = "noSeBorra"; return pintar(); }
-        B.error = textoDeEscritura(err); pintar();
+        B.error = textoDeEscritura(err); B.puedeReintentar = err.status === 0 || d.puede_repetir === true; pintar();
       });
     }
     function devolverBorrado() {
@@ -858,8 +860,10 @@
             h("p", { class: "mudo", texto: "Tiene: " + [cuentaDe(cu.visitas, "visita", "visitas"), cuentaDe(cu.reservas, "reserva", "reservas"), cuentaDe(cu.pagos, "pago", "pagos"), cuentaDe(cu.mensajes, "mensaje", "mensajes")].join(", ") + "." })]));
         }
         if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
+        // Revisar falló: «Volver a intentar» repite la revisión. Borrar falló y el servidor (o la red) dice que se puede repetir: se repite con la misma clave.
+        if (B.error && !B.rev && !B.cargando) nodos.push(h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn prim", texto: "Volver a intentar", onclick: irBorrar })]));
         if (B.rev && B.rev.puede) nodos.push(h("div", { class: "fila-cab" }, [
-          h("button", { type: "button", class: "btn prim rojo", disabled: B.enviando, texto: "Sí, borrar", onclick: confirmarBorrar }),
+          h("button", { type: "button", class: "btn prim rojo", disabled: B.enviando, texto: B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar }),
           h("button", { type: "button", class: "btn", disabled: B.enviando, texto: "No, dejarla", onclick: volverFicha })]));
       } else if (modo === "noSeBorra") {
         var paradas = (B && B.rev && B.rev.paradas) || [];
@@ -891,20 +895,23 @@
     cerrar.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); });
     document.querySelectorAll("a[href]").forEach(function (a) { if (a !== cerrar) a.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); }); });
 
-    api(API + "/" + (nueva ? "nueva" : encodeURIComponent(id))).then(function (d) {
-      if (!d || !Array.isArray(d.grupos)) throw Object.assign(new Error("ilegible"), { status: 200, data: { error: "la respuesta del servidor no se entendió" } });
-      st.dato = d; st.ed = edDesde(d); pintar();
-      var qp = new URLSearchParams(location.search);
-      if (!nueva && qp.has("unir")) {                 // desde «Por resolver»: la unión empezada con la otra ficha y el aviso
-        irUnir();
-        if (/^\d{1,9}$/.test(qp.get("unir"))) elegirOtra({ Id: Number(qp.get("unir")), nombre: "" });
-        if (qp.get("aviso")) U.aviso = qp.get("aviso");
-      }
-    }, function (err) {
-      raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "error", role: "alert", texto: "No se pudo abrir la ficha (" + textoDeError(err) + ")." }));
-    }).catch(function (err) {
-      raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "error", role: "alert", texto: "No se pudo abrir la ficha (" + textoDeError(err) + ")." }));
-    });
+    function cargarFicha() {
+      api(API + "/" + (nueva ? "nueva" : encodeURIComponent(id))).then(function (d) {
+        if (!d || !Array.isArray(d.grupos)) throw Object.assign(new Error("ilegible"), { status: 200, data: { error: "la respuesta del servidor no se entendió" } });
+        st.dato = d; st.ed = edDesde(d); pintar();
+        var qp = new URLSearchParams(location.search);
+        if (!nueva && qp.has("unir")) {                 // desde «Por resolver»: la unión empezada con la otra ficha y el aviso
+          irUnir();
+          if (/^\d{1,9}$/.test(qp.get("unir"))) elegirOtra({ Id: Number(qp.get("unir")), nombre: "" });
+          if (qp.get("aviso")) U.aviso = qp.get("aviso");
+        }
+      }, function (err) { fallaCarga(err); }).catch(function (err) { fallaCarga(err); });
+    }
+    function fallaCarga(err) {
+      raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "error", role: "alert", texto: "No se pudo abrir la ficha (" + textoDeError(err) + ")." }),
+        h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", texto: "Reintentar", onclick: cargarFicha })]));
+    }
+    cargarFicha();
   }
 
   /* ───────────────────────────── BORRADAS ───────────────────────────── */
