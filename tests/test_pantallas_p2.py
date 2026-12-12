@@ -226,6 +226,54 @@ class Unir(unittest.TestCase):
         self.assertEqual(len(self.m.doble.tablas[doble_nocodb.T_UNIONES]), filas_antes)
 
 
+class Paradas(unittest.TestCase):
+    """Lo que la pantalla dice al no poder borrar, contra lo que el servidor contesta de verdad (doble de unión)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.m = _mundo(union=True)
+        cls.cookie = cls.m.entrar(tp.BOLETO_BUENO)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.m.cerrar()
+
+    def setUp(self):
+        self.m.doble.pedidos.clear()
+        self.m.doble.errores.clear()
+
+    def pedir(self, metodo, ruta, cuerpo=None, ui=True):
+        return self.m.pedir(metodo, ruta, cookie=self.cookie, cuerpo=cuerpo, ui=ui)
+
+    def test_p1_unir_no_vuelve_borrable_una_ficha_con_credito(self):
+        # La ficha 11 tiene crédito a favor (parada 1). Unirla con la 12 no la deja borrable: la que queda conserva el crédito
+        # y la que sobra queda unida (parada 5). Por eso la pantalla no ofrece «Unir con otra…» en «no se puede borrar».
+        fila = [f for f in self.m.doble.tablas[doble_nocodb.T_PERSONAS] if f["Id"] == 11][0]
+        fila["credito"] = 50
+        codigo, _, bruto = self.pedir("GET", UI + "/11/borrar/revisar")
+        self.assertEqual(codigo, 200)
+        self.assertIn(1, [p["numero"] for p in tp.json_de(bruto)["paradas"]])
+        codigo, _, bruto = self.pedir("GET", UI + "/11/unir/revisar?otra=12")
+        rev = tp.json_de(bruto)
+        self.assertTrue(rev["unible"], rev)
+        codigo, _, bruto = self.pedir("POST", UI + "/11/unir", cuerpo={"otra": 12, "queda": rev["queda"]["id"], "resoluciones": {}, "clave": CLAVE_UNION})
+        self.assertEqual((codigo, tp.json_de(bruto).get("estado")), (200, "unida"), bruto[:200])
+        for fid in (11, 12):
+            codigo, _, bruto = self.pedir("GET", UI + "/%d/borrar/revisar" % fid)
+            self.assertFalse(tp.json_de(bruto)["puede"], "la ficha %d quedó borrable tras unir" % fid)
+
+    def test_p2_unir_revisar_sin_casillas_cuando_hay_motivos(self):
+        # Con una columna sin clasificar, el servidor contesta 200 con `unible: false` y `motivos`, y SIN `casillas`. La pantalla
+        # tiene que mostrar esos motivos (no «no se entendió»): esta prueba fija la forma real que debe aceptar.
+        self.m.doble.meta[doble_nocodb.T_PERSONAS].append({"title": "columna_sin_regla", "uidt": "SingleLineText", "system": False})
+        self.m.doble.tablas[doble_nocodb.T_PERSONAS] = [dict(f, columna_sin_regla=None) for f in self.m.doble.tablas[doble_nocodb.T_PERSONAS]]
+        codigo, _, bruto = self.pedir("GET", UI + "/11/unir/revisar?otra=12")
+        cuerpo = tp.json_de(bruto)
+        self.assertEqual(codigo, 200, bruto[:200])
+        self.assertIs(cuerpo["unible"], False)
+        self.assertNotIn("casillas", cuerpo)
+        self.assertEqual(cuerpo["motivos"][0]["motivo"], "casilla_sin_clasificar")
+
+
 class Rutas(unittest.TestCase):
     """Table-driven (como `L2`): lo que la pantalla puede pedir es la pieza 2 y nada más, sacado de las tablas del portal."""
     @classmethod
@@ -286,6 +334,11 @@ class Js(unittest.TestCase):
         self.assertIn("borrar_fichas", self.js)
         self.assertIn("/borrar/revisar", self.js)
         self.assertIn("Sí, borrar", self.js)
+    def test_j2_lo_que_corrige_la_revision_de_la_pantalla(self):
+        self.assertNotIn("PARADAS_QUE_SE_ARREGLAN_UNIENDO", self.js)
+        self.assertNotIn('texto: "Unir con otra…", onclick: irUnir })]', self.js)     # ni «Unir con otra…» en «no se puede borrar»
+        self.assertNotIn("!Array.isArray(r.casillas)", self.js)                       # con motivos no llega `casillas`
+        self.assertIn("sin_confirmar", self.js)                                       # el 502 sin `error` se dice aparte
 
 
 if __name__ == "__main__":

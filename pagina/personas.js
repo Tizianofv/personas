@@ -74,6 +74,12 @@
     return "No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.";
   }
 
+  // Un fallo de escritura. El 502 `sin_confirmar` (el pedido ya salió y no se sabe si quedó) no trae `error`: se dice aparte.
+  function textoDeEscritura(err) {
+    if (err && err.data && err.data.sin_confirmar === true) return "No se pudo confirmar si quedó hecho. Abre la ficha y mira cómo quedó antes de repetirlo.";
+    return textoDeFallo(err);
+  }
+
   /* ───────────────────────────── LA LISTA ───────────────────────────── */
   function lista() {
     document.title = "Personas · CDS";
@@ -435,7 +441,6 @@
       de_un_proyecto: "Está en un proyecto. Hay que sacarla de ese proyecto antes.",
       no_se_pudo_medir: "No se pudo medir todo lo que tiene esta persona. Por seguridad no se borra: inténtalo otra vez."
     };
-    var PARADAS_QUE_SE_ARREGLAN_UNIENDO = [1, 2, 6];
     var PARADA_GENERAL = "No se pudo completar. No la des por hecha: abre la ficha y mira cómo quedó.";
 
     function bannerDeUnion(d) {
@@ -467,7 +472,7 @@
         if (!r || r.ok !== true) { st.enviando = false; st.mensaje = { tipo: "error", texto: "La respuesta del servidor no confirma que se hizo. Abre la ficha y mira cómo quedó." }; return pintar(); }
         location.replace("/personas/" + encodeURIComponent(destino) + "?hecho=" + hecho_);
       }, function (err) {
-        st.enviando = false; st.mensaje = { tipo: "error", texto: textoDeFallo(err) }; pintar();
+        st.enviando = false; st.mensaje = { tipo: "error", texto: textoDeEscritura(err) }; pintar();
       });
     }
 
@@ -536,7 +541,8 @@
       api(API + "/" + encodeURIComponent(st.dato.id) + "/unir/revisar?otra=" + encodeURIComponent(f.Id)).then(function (r) {
         if (modo !== "unir" || !U.otra || U.otra.Id !== f.Id) return;
         U.revisando = false;
-        if (!r || typeof r.unible !== "boolean" || !Array.isArray(r.casillas)) { U.errorRev = "La respuesta del servidor no se entendió."; return pintarUnir(); }
+        // Con motivos (no se puede unir) el servidor no manda `casillas`: basta con `unible`.
+        if (!r || typeof r.unible !== "boolean") { U.errorRev = "La respuesta del servidor no se entendió."; return pintarUnir(); }
         U.rev = r; pintarUnir();
       }, function (err) {
         if (modo !== "unir" || !U.otra || U.otra.Id !== f.Id) return;
@@ -615,7 +621,7 @@
         if (!res || res.estado !== "unida") { U.enviando = false; U.errorEnvio = "La respuesta del servidor no confirma que se unió. Abre la ficha y mira cómo quedó antes de repetirlo."; return pintarUnir(); }
         location.replace("/personas/" + encodeURIComponent(r.queda.id) + "?hecho=unir");
       }, function (err) {
-        U.enviando = false; U.errorEnvio = textoDeFallo(err); pintarUnir();
+        U.enviando = false; U.errorEnvio = textoDeEscritura(err); pintarUnir();
       });
     }
 
@@ -642,7 +648,7 @@
         B.enviando = false;
         var d = (err && err.data) || {};
         if (err && err.status === 409 && Array.isArray(d.paradas)) { B.rev = { puede: false, paradas: d.paradas, cuelga: B.rev && B.rev.cuelga }; modo = "noSeBorra"; return pintar(); }
-        B.error = textoDeFallo(err); pintar();
+        B.error = textoDeEscritura(err); pintar();
       });
     }
     function devolverBorrado() {
@@ -681,9 +687,8 @@
         nodos.push(h("p", { class: "mudo", texto: "Estas son las razones:" }));
         paradas.forEach(function (p) { nodos.push(h("div", { class: "aviso", texto: BORR_FRASES[p.motivo] || PARADA_GENERAL })); });
         if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
-        if (paradas.some(function (p) { return PARADAS_QUE_SE_ARREGLAN_UNIENDO.indexOf(p.numero) !== -1; })) {
-          nodos.push(h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", texto: "Unir con otra…", onclick: irUnir })]));
-        }
+        // Sin «Unir con otra…» aquí: unir no quita estas razones (las de crédito, reserva y proyecto se quedan con la ficha que queda,
+        // y la que sobra queda unida, que es la parada 5). Lo que sí sirve de unir es quitar una ficha repetida de la lista.
       } else if (modo === "borrada") {
         if (B.devuelta) {
           nodos.push(h("div", { class: "aviso-ok", role: "status", texto: "Devuelta «" + nombre + "». Vuelve a salir en la lista, con su mismo número de ficha." }));
