@@ -218,6 +218,7 @@
     raiz.className = "raiz ficha";
     var nueva = id === "nueva";      // «+ Nueva persona»: la misma ficha vacía, con su propia página (`/personas/nueva`)
     var st = { dato: null, ed: null, enviando: false, mensaje: null, creada: null };
+    var mer = { elige: null, confirma: null, dudoso: false, repetir: null, mensaje: null, enviando: false };   // el cuadro Mercadeo (pieza 4a)
     var cerrar = h("a", { class: "btn", href: "/personas", texto: "Cerrar" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("p", { class: "mudo", texto: "Cargando…" }));
 
@@ -233,7 +234,7 @@
     }
     function cambiados() { return st.ed ? Object.keys(st.ed.actual).filter(function (k) { return st.ed.actual[k] !== st.ed.orig[k]; }) : []; }
     function textoDeEstado() {
-      if (st.enviando) return { clase: "", texto: "Guardando…" };
+      if (st.enviando) return { clase: "", texto: mer.enviando ? "Anotando…" : "Guardando…" };
       if (st.mensaje) return { clase: st.mensaje.tipo === "guardado" ? " guardado" : st.mensaje.tipo === "error" ? " error" : "", texto: st.mensaje.texto };
       var n = cambiados().length;
       return { clase: n ? " cambios" : "", texto: n ? (n === 1 ? "1 cambio sin guardar" : n + " cambios sin guardar") : "" };
@@ -311,12 +312,85 @@
     function grupo(g) {
       return h("section", { class: "caja" }, [h("h2", { texto: g.titulo }), h("div", { class: "campos" }, g.campos.map(campo))]);
     }
+    /* ── Mercadeo (pieza 4a): «¿Se le puede escribir?» y anotar «dijo que sí» / «dijo que no». La anotación es `POST …/<id>/permiso`
+       (cookie y `X-Personas-Ui`); lo que se ve después sale de lo que el SERVIDOR contesta releído (`mercadeo`). «Anotado» solo con
+       `estado` anotado o ya_estaba y un `mercadeo` que ya trae el permiso pedido. Mientras se anota, `st.enviando` frena lo demás
+       (como la pantalla de hoy). Las listas de abajo son copias de las del servidor (`ANOTACIONES_PERMISOS`, `ANOTACIONES_CANALES`,
+       `ANOTACIONES_NOTA_MAX`); test_pantallas_p5 exige que sigan iguales. ── */
+    var MER_NOTA_MAX = 500;
+    var MER_PEDIR_ANOTAR = { si: "Anotar: dijo que sí", no: "Anotar: dijo que no" };
+    function merSabido(m) {
+      return !!m && typeof m === "object" && m.sabido === true && typeof MER_PERMISO_TEXTO[m.permiso] === "string"
+        && (m.renglon_visto === null || typeof m.renglon_visto === "number");
+    }
+    function merEnviar(cuerpo) {
+      if (st.enviando || !st.dato || !Number.isInteger(st.dato.id)) return;
+      mer.enviando = true; st.enviando = true; mer.mensaje = null; mer.repetir = null; mer.dudoso = false; mer.confirma = null;
+      pintar();
+      api(API + "/" + encodeURIComponent(st.dato.id) + "/permiso", { method: "POST", body: JSON.stringify(cuerpo) }).then(function (r) {
+        merFin(cuerpo, r, null);
+      }, function (err) { merFin(cuerpo, null, err); });
+    }
+    // Lo que dijo el servidor, y solo eso. `dudoso` = no se sabe si quedó anotado: solo «Mirar cómo quedó» o, si el servidor lo dice, repetir.
+    function merFin(cuerpo, r, fallo) {
+      mer.enviando = false; st.enviando = false;
+      var d = (fallo && fallo.data) || r || {};
+      var est = typeof d.estado === "string" ? d.estado : "";
+      var m = d.mercadeo;
+      function quieto(texto) { mer.repetir = null; mer.dudoso = false; mer.mensaje = { tipo: "error", texto: texto }; }
+      function dudoso(texto, repetible) { mer.dudoso = true; mer.elige = null; mer.confirma = null; mer.repetir = repetible ? cuerpo : null; mer.mensaje = { tipo: "error", texto: texto }; }
+      if (!fallo && r && r.ok === true && (est === "anotado" || est === "ya_estaba") && merSabido(m) && m.permiso === cuerpo.valor) {
+        st.dato.mercadeo = m; mer.elige = null; mer.confirma = null; mer.repetir = null; mer.dudoso = false;
+        mer.mensaje = est === "ya_estaba" ? { tipo: "aviso", texto: "Ya estaba así: no se anotó nada nuevo." }
+          : { tipo: "ok", texto: "Anotado: " + MER_PERMISO_TEXTO[m.permiso] + "." };
+        return pintar();
+      }
+      if (!fallo) { dudoso("La respuesta del servidor no confirma que quedó anotado. Mira cómo quedó antes de repetirlo.", false); return pintar(); }
+      var status = fallo.status;
+      var texto = typeof d.error === "string" && d.error.trim() ? d.error : textoDeError(fallo);
+      if (status === 409 && est === "pide_confirmar") {
+        mer.confirma = { cuerpo: cuerpo, texto: texto }; mer.repetir = null; mer.dudoso = false; mer.mensaje = null; return pintar();
+      }
+      if (status === 409 && est === "cambio") {
+        if (merSabido(m)) { st.dato.mercadeo = m; mer.elige = null; quieto(texto); } else dudoso(texto, false);
+        return pintar();
+      }
+      if (status === 0) { dudoso("No se pudo confirmar si quedó anotado (sin respuesta del servidor). Mira cómo quedó antes de repetirlo.", true); return pintar(); }
+      if (status >= 500) { dudoso(texto, est === "sin_confirmar"); return pintar(); }
+      quieto(texto);
+      pintar();
+    }
+    // «Mirar cómo quedó»: se lee la ficha del servidor y solo se cambia el cuadro Mercadeo (lo escrito en los campos se queda).
+    function merMirar() {
+      if (st.enviando || !st.dato) return;
+      st.enviando = true; mer.enviando = true; pintar();
+      api(API + "/" + encodeURIComponent(st.dato.id)).then(function (d) {
+        mer.enviando = false; st.enviando = false;
+        if (!d || !merSabido(d.mercadeo)) { mer.mensaje = { tipo: "error", texto: "No se pudo saber cómo está: no des por hecho nada." }; return pintar(); }
+        st.dato.mercadeo = d.mercadeo; mer.dudoso = false; mer.repetir = null;
+        mer.mensaje = { tipo: "aviso", texto: "Así está ahora: " + MER_PERMISO_TEXTO[d.mercadeo.permiso] + "." };
+        pintar();
+      }, function (err) {
+        mer.enviando = false; st.enviando = false;
+        mer.mensaje = { tipo: "error", texto: "No se pudo mirar cómo quedó (" + textoDeError(err) + ")." };
+        pintar();
+      });
+    }
+    function merAnotar() {
+      var e = mer.elige;
+      if (!e || st.enviando || !merSabido(st.dato.mercadeo)) return;
+      var cuerpo = { valor: e.valor, visto: st.dato.mercadeo.renglon_visto };
+      if (e.canal) cuerpo.canal = e.canal;
+      if (e.dicho_el) cuerpo.dicho_el = e.dicho_el;
+      if (e.nota.trim() !== "") cuerpo.nota = e.nota.trim();
+      merEnviar(cuerpo);
+    }
     function mercadeo(d) {
       var m = d.mercadeo;
       function fil(k, v, clase) { return h("div", { class: "mer-fila" }, [h("span", { class: "mer-k", texto: k }), h("span", { class: clase || "", texto: v })]); }
       var filas;
       if (m === undefined || m === null) filas = [fil("¿Se le puede escribir?", "Todavía no hay dónde guardar el permiso")];
-      else if (m.sabido !== true || !MER_PERMISO_TEXTO[m.permiso]) filas = [fil("¿Se le puede escribir?", "No se pudo saber cómo está")];
+      else if (!merSabido(m)) filas = [fil("¿Se le puede escribir?", "No se pudo saber cómo está")];
       else {
         var partes = [];
         if (typeof m.desde === "string" && m.desde.trim() !== "") partes.push("lo dijo el " + fecha(m.desde));
@@ -327,7 +401,46 @@
           fil("Desde cuándo y por dónde", m.renglon_visto === null ? "—" : (partes.length ? partes.join(" · ") : "sin fecha ni canal")),
           fil("Por dónde entró", o)];
       }
-      return h("section", { class: "caja" }, [h("h2", { texto: "Mercadeo" })].concat(filas));
+      var abajo = [];
+      if (mer.enviando) abajo.push(h("p", { class: "mudo", role: "status", texto: "Anotando…" }));
+      if (mer.mensaje) abajo.push(h("div", { class: mer.mensaje.tipo === "ok" ? "aviso-ok" : mer.mensaje.tipo === "error" ? "error" : "aviso",
+        role: mer.mensaje.tipo === "error" ? "alert" : "status", texto: mer.mensaje.texto }));
+      if (mer.dudoso) {
+        abajo.push(h("div", { class: "fila-cab" }, [
+          mer.repetir ? h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Intentar de nuevo", onclick: function () { merEnviar(mer.repetir); } }) : null,
+          h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "Mirar cómo quedó", onclick: merMirar })]));
+      } else if (mer.confirma) {
+        abajo.push(h("div", { class: "aviso", role: "alert" }, [h("p", { texto: mer.confirma.texto + " ¿Quieres cambiarla de todos modos?" }),
+          h("div", { class: "fila-cab" }, [
+            h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Sí, cambiarla", onclick: function () { merEnviar(Object.assign({}, mer.confirma.cuerpo, { confirmo: true })); } }),
+            h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "No, dejarla como está", onclick: function () { mer.confirma = null; mer.mensaje = { tipo: "aviso", texto: "No se anotó nada: sigue como está." }; pintar(); } })])]));
+      } else if (mer.elige) {
+        var e = mer.elige, dis = st.enviando;
+        var sel = h("select", { "aria-label": "¿Por dónde lo dijo?", disabled: dis }, [h("option", { value: "", texto: "—" })].concat(Object.keys(MER_CANALES).map(function (k) { return h("option", { value: k, texto: MER_CANALES[k] }); })));
+        sel.value = e.canal;
+        sel.addEventListener("change", function () { e.canal = sel.value; });
+        var dia = h("input", { type: "date", "aria-label": "¿Qué día lo dijo?", disabled: dis });
+        dia.value = e.dicho_el;
+        dia.addEventListener("input", function () { e.dicho_el = dia.value; });
+        var nota = h("textarea", { rows: 2, maxlength: MER_NOTA_MAX, "aria-label": "Nota", disabled: dis });
+        nota.value = e.nota;
+        nota.addEventListener("input", function () { e.nota = nota.value; });
+        abajo.push(h("div", { class: "mer-form" }, [
+          h("b", { texto: MER_PEDIR_ANOTAR[e.valor] }),
+          h("label", { class: "campo" }, [h("span", { texto: "¿Por dónde lo dijo? (opcional)" }), sel]),
+          h("label", { class: "campo" }, [h("span", { texto: "¿Qué día lo dijo? (opcional)" }), dia]),
+          h("label", { class: "campo ancho" }, [h("span", { texto: "Nota (opcional)" }), nota]),
+          h("div", { class: "fila-cab" }, [
+            h("button", { type: "button", class: "btn prim", disabled: dis, texto: "Anotar", onclick: merAnotar }),
+            h("button", { type: "button", class: "btn", disabled: dis, texto: "Cancelar", onclick: function () { mer.elige = null; mer.mensaje = null; pintar(); } })])]));
+      } else if (merSabido(m)) {
+        var botones = ["si", "no"].filter(function (v) { return m.permiso !== v; }).map(function (v) {
+          return h("button", { type: "button", class: "btn", disabled: st.enviando, texto: MER_PEDIR_ANOTAR[v],
+            onclick: function () { mer.elige = { valor: v, canal: "", dicho_el: "", nota: "" }; mer.mensaje = null; pintar(); } });
+        });
+        if (botones.length) abajo.push(h("div", { class: "fila-cab" }, botones));
+      }
+      return h("section", { class: "caja" }, [h("h2", { texto: "Mercadeo" })].concat(filas, abajo));
     }
     function pintar() {
       if (nueva) return pintarNueva();

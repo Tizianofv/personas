@@ -82,5 +82,100 @@ class CuentaJS(unittest.TestCase):
         self.assertNotRegex(js, r"innerHTML|eval\(|document\.write")
 
 
+class Anotar(tp.PruebaConMundo):
+    """Pieza 4a (Mercadeo): «dijo que sí» / «dijo que no» por la cookie. La persona 2 del doble tiene un permiso anotado (escenarios del portal)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.m = tp.Mundo(entorno_extra=dict(esc.ENTORNO_BORRAR))
+        cls.cookie = cls.m.entrar(tp.BOLETO_BUENO)
+
+    def setUp(self):
+        self.m.doble.pedidos.clear()
+        self.m.doble.errores.clear()
+
+    def _ficha(self):
+        return tp.json_de(self.m.pedir("GET", UI + "/2", cookie=self.cookie)[2])
+
+    def _escrituras(self):
+        return [p for p in self.m.doble.pedidos if p["metodo"] in ("POST", "PATCH", "PUT", "DELETE")]
+
+    def test_a1_la_pantalla_anota_y_el_servidor_lo_relee(self):
+        m = self._ficha()["mercadeo"]
+        self.assertTrue(m.get("sabido") is True, m)
+        valor = "no" if m["permiso"] == "si" else "si"
+        cod, _, bruto = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, cuerpo={"valor": valor, "visto": m["renglon_visto"]}, ui=True)
+        d = tp.json_de(bruto)
+        self.assertEqual((cod, d.get("estado")), (200, "anotado"), bruto[:300])
+        self.assertEqual(d["mercadeo"]["permiso"], valor)
+        self.assertEqual(self._ficha()["mercadeo"]["permiso"], valor)
+        self.assertTrue(self._escrituras(), "tiene que haber escrito el renglón de permiso")
+
+    def test_a2_el_mismo_valor_otra_vez_no_escribe_otra_vez(self):
+        m = self._ficha()["mercadeo"]
+        antes = len(self._escrituras())
+        cod, _, bruto = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, cuerpo={"valor": m["permiso"], "visto": m["renglon_visto"]}, ui=True)
+        d = tp.json_de(bruto)
+        self.assertEqual((cod, d.get("estado")), (200, "ya_estaba"), bruto[:300])
+        self.assertEqual(len(self._escrituras()), antes)
+
+    def test_a3_los_errores_no_escriben_o_lo_dicen(self):
+        m = self._ficha()["mercadeo"]
+        antes = len(self._escrituras())
+        cod, _, _ = self.m.pedir("POST", UI + "/2/permiso", cookie=None, cuerpo={"valor": "si", "visto": m["renglon_visto"]}, ui=True)
+        self.assertEqual(cod, 401)
+        cod, _, _ = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, cuerpo={"valor": "si", "visto": m["renglon_visto"]}, ui=False)
+        self.assertEqual(cod, 403)
+        cod, _, _ = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, cuerpo={"valor": "si", "visto": None, "quien": "otra"}, ui=True)
+        self.assertEqual(cod, 400)                               # `quien` lo pone la cookie, nunca el cuerpo
+        cod, _, _ = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, cuerpo={"valor": "tal vez", "visto": None}, ui=True)
+        self.assertEqual(cod, 400)
+        cod, _, bruto = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, cuerpo={"valor": "si", "visto": 999999}, ui=True)
+        d = tp.json_de(bruto)
+        self.assertEqual((cod, d.get("estado")), (409, "cambio"), bruto[:300])
+        self.assertTrue(d.get("mercadeo", {}).get("sabido") is True, "el 409 trae el cuadro releído")
+        cod, _, _ = self.m.pedir("POST", UI + "/2/permiso", cookie=self.cookie, crudo=b"{", ui=True)
+        self.assertEqual(cod, 400)
+        self.assertEqual(len(self._escrituras()), antes, "ningún error de estos escribe")
+
+    def test_a4_la_pagina_de_la_ficha_se_sirve_con_cookie(self):
+        self.assertEqual(self.m.pedir("GET", "/personas/2", cookie=self.cookie)[0], 200)
+        self.assertEqual(self.m.pedir("GET", "/personas/2", cookie=None)[0], 401)
+
+
+class AnotarJS(unittest.TestCase):
+    """Las listas que la pantalla copia del servidor y las claves que manda, por texto (esta máquina no tiene node)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import personas
+        cls.personas = personas
+        cls.js = JS.read_text(encoding="utf-8")
+        cls.servidor = (RAIZ / "servidor.py").read_text(encoding="utf-8")
+        cls.pagina = (RAIZ / "personas_pagina.py").read_text(encoding="utf-8")
+
+    def test_a5_el_pedido_solo_lleva_claves_que_el_servidor_acepta(self):
+        claves_del_pedido = set(re.findall(r"cuerpo\.(\w+) = ", self.js)) | {"valor", "visto"}
+        claves_del_pedido |= {"confirmo"} if "{ confirmo: true }" in self.js else set()
+        aceptadas = set(self.personas.ANOTACIONES_PEDIDO_CLAVES) - {"clave_envio"}
+        self.assertTrue(claves_del_pedido <= aceptadas, claves_del_pedido - aceptadas)
+        self.assertNotIn("quien", claves_del_pedido)
+
+    def test_a5b_las_listas_son_copias_de_las_del_servidor(self):
+        self.assertEqual(re.search(r"var MER_NOTA_MAX = (\d+);", self.js).group(1), str(self.personas.ANOTACIONES_NOTA_MAX))
+        canales = re.search(r"var MER_CANALES = \{([^}]*)\}", self.js).group(1)
+        self.assertEqual(set(re.findall(r"(\w+): \"", canales)), set(self.personas.ANOTACIONES_CANALES))
+        self.assertEqual(set(["si", "no"]) - set(self.personas.ANOTACIONES_PERMISOS), set())
+
+    def test_a5c_la_ruta_del_permiso_existe_en_el_portal_y_en_la_pantalla(self):
+        self.assertIn(r"/api/portal-personas/(\d{1,9})/permiso", self.servidor)
+        self.assertRegex(self.pagina, r'UI_ESCRITURAS = \([^)]*"permiso"')
+        self.assertIn('API + "/" + encodeURIComponent(st.dato.id) + "/permiso"', self.js)
+
+
+    def test_a5d_anotado_solo_con_el_permiso_pedido_y_lo_que_relee_el_servidor(self):
+        self.assertIn("m.permiso === cuerpo.valor", self.js)            # «Anotado» solo si el cuadro releído trae lo que se pidió
+        self.assertRegex(self.js, r"if \(!fallo && r && r\.ok === true && \(est === \"anotado\" \|\| est === \"ya_estaba\"\)")
+        self.assertIn("st.dato.mercadeo = m;", self.js)
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,7 +62,7 @@ ESTATICOS = {
 UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`
 UI_API = "/ui/api/"
 UI_LECTURAS = ("lista", "ficha", "nueva", "por_resolver", "unir_revisar", "borradas", "borrar_revisar", "cuadro")
-UI_ESCRITURAS = ("crear", "editar", "resolver", "reabrir", "unir", "continuar", "deshacer", "borrar", "devolver")
+UI_ESCRITURAS = ("crear", "editar", "permiso", "resolver", "reabrir", "unir", "continuar", "deshacer", "borrar", "devolver")
 # Lo que además pide la casilla `borrar_fichas` de la cookie (la App lo pide igual antes de reenviar): 403 si no la trae.
 UI_PIDEN_BORRAR = ("borrar", "devolver", "borrar_revisar")
 UI_YO = UI_PREFIJO + "/api/yo"     # quién y con qué permisos: solo lo que trae la cookie, sin NocoDB
