@@ -865,6 +865,9 @@
       if (!amarillo && a.unir === true && fs.length && Number.isInteger(fs[0].id)) {
         acciones.push(enlace("Unir", "/personas/" + fs[0].id + "?unir=" + (fs[1] && Number.isInteger(fs[1].id) ? fs[1].id : "") + "&aviso=" + encodeURIComponent(a.clave)));
       }
+      if (amarillo && Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union)) {
+        acciones.push(boton("Deshacer la unión", function () { deshacerAviso(a); }));
+      }
       acciones.push(boton(amarillo ? "Visto" : "Resuelto", function () { marcar(a.clave, false); }));
       return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : "Espera por ti") + " · " + texto(a.frase) })]
         .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, acciones)]));
@@ -892,6 +895,19 @@
         else { st.datos = r; st.error = ""; }
         pintar();
       }, function (err) { st.error = "No se pudo cargar «Por resolver» (" + textoDeError(err) + ")."; st.datos = null; pintar(); });
+    }
+    // «Deshacer la unión» de un aviso amarillo: `POST …/<la que quedó>/unir/deshacer` con la unión y la sobrante que dio la lista.
+    // Lo que se dice es lo que contesta el servidor: «deshecha» es terminado; otra respuesta OK queda a medias.
+    function deshacerAviso(a) {
+      if (st.enviando) return;
+      st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
+      api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra }) }).then(function (r) {
+        st.enviando = false;
+        if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola.";
+        else if (r && r.ok === true) st.error = "La unión quedó a medias. Abre la ficha y repite «Deshacer la unión» para terminarla.";
+        else st.error = "La respuesta del servidor no confirma que se deshizo: no des por hecho que quedó así.";
+        cargar();
+      }, function (err) { st.enviando = false; st.error = textoDeEscritura(err); cargar(); });
     }
     // Resolver o reabrir un renglón. Lo que se dice es lo que contesta el servidor: si no confirma, no se da por hecho.
     function marcar(clave, reabrir) {

@@ -3001,10 +3001,27 @@ def _por_resolver_renglon_aviso(fila, por_id):
             "deshacer": deshacer, "deshacer_sobra": sobro if deshacer is not None else None, "unir": rojo and bool(fichas)}
 
 
+def _por_resolver_union_del_aviso(renglon):
+    """La unión que «Deshacer la unión» de un aviso amarillo deshace: `{union, sobra}` (lo que pide `unir/deshacer`), o `None`.
+    Solo si la unión que hay hoy con la ficha que quedó tiene como sobrante la ficha del aviso: si no, o si no se puede leer el registro,
+    no hay botón (no se adivina una unión). Lee el registro de uniones, así que nunca levanta: un fallo es «sin botón»."""
+    if renglon["deshacer"] is None:
+        return None
+    try:
+        u = union_que_se_puede_deshacer(renglon["deshacer"])
+    except Exception:                                        # noqa: BLE001 — sin lectura del registro, no se ofrece deshacer
+        return None
+    if u is None or u["sobra"] != renglon["deshacer_sobra"]:
+        return None
+    return {"union": u["id"], "sobra": u["sobra"]}
+
+
 def _por_resolver_avisos_de_la_puerta(por_id):
     """Los renglones de los avisos de la puerta sin marcar, rojos primero, y la frase de aviso si no se pudieron leer."""
     estado, filas = _por_resolver_leer_avisos()
     renglones = [_por_resolver_renglon_aviso(f, por_id) for f in filas]
+    for r in renglones:
+        r["deshacer_union"] = _por_resolver_union_del_aviso(r)     # el botón «Deshacer la unión» de un amarillo: `{union, sobra}`, o None
     renglones.sort(key=lambda r: r["color"] != "rojo")
     return renglones, {"no_contesto": POR_RESOLVER_AVISOS_CAIDOS, "incompleto": POR_RESOLVER_AVISOS_TOPE_FRASE}.get(estado, "")
 
