@@ -51,7 +51,7 @@ CABECERA_UI = "X-Personas-Ui"
 CARPETA_PAGINA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pagina")
 
 # Las páginas: patrón de la ruta -> nada más que el armazón (`app.html`); el JS mira la ruta y pinta lista o ficha.
-RUTAS_DE_PAGINA = (r"/", RUTA_LISTA, r"/personas/(\d{1,9})", r"/personas/borradas", r"/personas/nueva")
+RUTAS_DE_PAGINA = (r"/", RUTA_LISTA, r"/personas/(\d{1,9})", r"/personas/borradas", r"/personas/nueva", r"/personas/por-resolver")
 # Archivos estáticos (sin datos de nadie): ruta -> (archivo, tipo).
 ESTATICOS = {
     "/ui/personas.css": ("personas.css", "text/css; charset=utf-8"),
@@ -60,8 +60,8 @@ ESTATICOS = {
 # Lo que las pantallas pueden pedir al programa. Son NOMBRES de `servidor.PORTAL_LECTURA` / `PORTAL_ESCRITURA`; una prueba exige que existan allí.
 UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`
 UI_API = "/ui/api/"
-UI_LECTURAS = ("lista", "ficha", "nueva", "unir_revisar", "borradas", "borrar_revisar")
-UI_ESCRITURAS = ("crear", "editar", "unir", "continuar", "deshacer", "borrar", "devolver")
+UI_LECTURAS = ("lista", "ficha", "nueva", "por_resolver", "unir_revisar", "borradas", "borrar_revisar")
+UI_ESCRITURAS = ("crear", "editar", "resolver", "reabrir", "unir", "continuar", "deshacer", "borrar", "devolver")
 # Lo que además pide la casilla `borrar_fichas` de la cookie (la App lo pide igual antes de reenviar): 403 si no la trae.
 UI_PIDEN_BORRAR = ("borrar", "devolver", "borrar_revisar")
 UI_YO = UI_PREFIJO + "/api/yo"     # quién y con qué permisos: solo lo que trae la cookie, sin NocoDB
