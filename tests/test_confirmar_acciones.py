@@ -117,6 +117,11 @@ class Construidos(unittest.TestCase):
         for txt in CONSTRUIDOS:
             self.assertIn(txt, t, "falta «%s» en pagina/personas.js" % txt)
 
+    def test_ac4c_el_progreso_sale_solo_mientras_se_envia(self):
+        t = _texto()
+        for txt in ["Borrando… No cierres ni toques nada hasta que termine.", "Deshaciendo el borrado… No toques nada hasta que termine."]:
+            self.assertRegex(t, r"if \(B\.enviando\) nodos\.push\(h\(\"p\"[^\n]*" + re.escape(txt), "el progreso «%s» no depende de B.enviando" % txt)
+
     def test_ac4b_baja_y_sin_preguntar_salen_de_la_lista_de_botones(self):
         t = _texto()
         self.assertIn('["sin_preguntar", "si", "no", "baja"]', t)
