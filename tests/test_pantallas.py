@@ -132,8 +132,8 @@ def json_de(bruto):
 
 class Mundo:
     """Un servidor de Personas, un doble de NocoDB que escribe y un Sesiones falso."""
-    def __init__(self, entorno_extra=None, con_sesiones=True):
-        self.doble = doble_escrituras.DobleEscrituras()
+    def __init__(self, entorno_extra=None, con_sesiones=True, doble_kwargs=None):
+        self.doble = doble_escrituras.DobleEscrituras(**(doble_kwargs or {}))     # `doble_kwargs`: p. ej. {"union": True} (pieza 3c)
         url_doble = self.doble.arrancar()
         self.sesiones = SesionesFalso()
         self.puerto = _libre()
@@ -329,8 +329,8 @@ class Lectura(PruebaConMundo):
 
     def test_l2_las_pantallas_piden_solo_lo_de_la_pieza(self):
         # El alcance de las piezas 1 y 2, dicho a mano (si cambia, se cambia aquí a propósito).
-        self.assertEqual(sorted(personas_pagina.UI_LECTURAS), ["borradas", "borrar_revisar", "ficha", "lista", "nueva", "por_resolver", "unir_revisar"])   # pieza 3: + nueva, por_resolver
-        self.assertEqual(sorted(personas_pagina.UI_ESCRITURAS), ["borrar", "continuar", "crear", "deshacer", "devolver", "editar", "reabrir", "resolver", "unir"])   # pieza 3: + crear, resolver, reabrir
+        self.assertEqual(sorted(personas_pagina.UI_LECTURAS), ["borradas", "borrar_revisar", "cuadro", "ficha", "lista", "nueva", "por_resolver", "unir_revisar"])   # pieza 3: + nueva, por_resolver; pieza 3c: + cuadro
+        self.assertEqual(sorted(personas_pagina.UI_ESCRITURAS), ["borrar", "continuar", "crear", "deshacer", "devolver", "editar", "permiso", "reabrir", "resolver", "unir"])   # pieza 3: + crear, resolver, reabrir; pieza 4a: + permiso (Mercadeo)
         nombres_l = {v[0] for v in servidor.PORTAL_LECTURA.values()}
         nombres_e = {v[0] for v in servidor.PORTAL_ESCRITURA.values()}
         self.assertTrue(set(personas_pagina.UI_LECTURAS) <= nombres_l)
