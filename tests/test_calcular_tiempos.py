@@ -179,7 +179,7 @@ class ClienteCierra(unittest.TestCase):
         servidor._registrar_calculo = registrar_y_avisar
         servidor.LLAVE_PERSONAS_CUENTA = LLAVE_CUENTA
         srv = ThreadingHTTPServer(("127.0.0.1", 0), servidor.Manejador)
-        hilo = threading.Thread(target=srv.serve_forever, daemon=True)
+        hilo = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         hilo.start()
         salida = io.StringIO()
         try:

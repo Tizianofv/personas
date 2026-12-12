@@ -91,7 +91,7 @@ class SesionesFalso:
 
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.url = "http://127.0.0.1:%d" % self.servidor.server_address[1]
-        threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
+        threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
 
     def parar(self):
         self.servidor.shutdown()

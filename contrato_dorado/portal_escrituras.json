@@ -10807,7 +10807,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/11"
             },
@@ -10815,7 +10815,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/99"
             }
@@ -10942,7 +10942,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/11"
             },
@@ -10950,7 +10950,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11023,7 +11023,7 @@
             },
             {
               "cuerpo": {
-                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
+                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"igsid\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
                 "clave": "union-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -11092,7 +11092,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/11"
             },
@@ -11100,7 +11100,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11173,7 +11173,7 @@
             },
             {
               "cuerpo": {
-                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
+                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"igsid\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
                 "clave": "union-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -11266,7 +11266,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11302,7 +11302,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11490,7 +11490,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/11"
             },
@@ -11498,7 +11498,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             }
@@ -11547,7 +11547,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/11"
             },
@@ -11555,7 +11555,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11628,7 +11628,7 @@
             },
             {
               "cuerpo": {
-                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
+                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"igsid\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
                 "clave": "union-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -11721,7 +11721,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11757,7 +11757,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -11931,7 +11931,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/11"
             },
@@ -11939,7 +11939,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
+                "fields": "Id,telefono,telefono_2,email,email_2,bsuid,igsid,nombre,nombre_whatsapp,instagram,Cumpleanos,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Maestro Clientes,inscripciones,Riesgo_noshow,Agendo,Ultima_visita,Maestro_id,Posible_proveedor,Precio_referencia,Visitas,notas,Tono,Clave,Resumen,Comportamiento_reserva,Preferencias_operativas,Sensibilidad_precio,Consumo,instrumento,genero,caras,credito,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -12012,7 +12012,7 @@
             },
             {
               "cuerpo": {
-                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
+                "antes": "{\"lee_de_sobra\":{},\"queda\":{\"telefono_2\":{\"antes\":\"\",\"despues\":\"18090001102\"}},\"sobra\":{\"bsuid\":{\"antes\":null,\"despues\":null},\"caras\":{\"antes\":null,\"despues\":null},\"email\":{\"antes\":\"\",\"despues\":null},\"email_2\":{\"antes\":\"\",\"despues\":null},\"igsid\":{\"antes\":\"\",\"despues\":null},\"nombre\":{\"antes\":\"Union Uno\",\"despues\":null},\"nombre_whatsapp\":{\"antes\":\"\",\"despues\":null},\"telefono\":{\"antes\":\"18090001102\",\"despues\":null},\"telefono_2\":{\"antes\":\"\",\"despues\":null},\"unida_a\":{\"antes\":null,\"despues\":11}}}",
                 "clave": "union-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -12105,7 +12105,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -12216,7 +12216,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -12252,7 +12252,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -12457,7 +12457,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -12506,7 +12506,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/12"
             },
@@ -12971,13 +12971,13 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
             {
               "cuerpo": {
-                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
+                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"igsid\":null,\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
                 "clave": "borrado-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -13003,7 +13003,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -13143,6 +13143,7 @@
                 "caras": null,
                 "email": null,
                 "email_2": null,
+                "igsid": null,
                 "nombre": null,
                 "nombre_whatsapp": null,
                 "quitada_el": "<ahora>",
@@ -13157,7 +13158,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -13214,7 +13215,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -13254,7 +13255,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -13290,6 +13291,7 @@
                 "caras": null,
                 "email": "p1@ejemplo.test",
                 "email_2": "",
+                "igsid": null,
                 "nombre": "Persona de prueba 1",
                 "nombre_whatsapp": "",
                 "quitada_el": null,
@@ -13304,7 +13306,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -13355,7 +13357,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             }
@@ -14217,13 +14219,13 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
             {
               "cuerpo": {
-                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
+                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"igsid\":null,\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
                 "clave": "borrado-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -14417,13 +14419,13 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
             {
               "cuerpo": {
-                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
+                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"igsid\":null,\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
                 "clave": "borrado-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -14449,7 +14451,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -14589,6 +14591,7 @@
                 "caras": null,
                 "email": null,
                 "email_2": null,
+                "igsid": null,
                 "nombre": null,
                 "nombre_whatsapp": null,
                 "quitada_el": "<ahora>",
@@ -14781,13 +14784,13 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
             {
               "cuerpo": {
-                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
+                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"igsid\":null,\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
                 "clave": "borrado-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -14813,7 +14816,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -14953,6 +14956,7 @@
                 "caras": null,
                 "email": null,
                 "email_2": null,
+                "igsid": null,
                 "nombre": null,
                 "nombre_whatsapp": null,
                 "quitada_el": "<ahora>",
@@ -14997,7 +15001,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -15137,6 +15141,7 @@
                 "caras": null,
                 "email": null,
                 "email_2": null,
+                "igsid": null,
                 "nombre": null,
                 "nombre_whatsapp": null,
                 "quitada_el": "<ahora>",
@@ -15151,7 +15156,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -15354,13 +15359,13 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
             {
               "cuerpo": {
-                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
+                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"igsid\":null,\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
                 "clave": "borrado-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -15386,7 +15391,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -15526,6 +15531,7 @@
                 "caras": null,
                 "email": null,
                 "email_2": null,
+                "igsid": null,
                 "nombre": null,
                 "nombre_whatsapp": null,
                 "quitada_el": "<ahora>",
@@ -15540,7 +15546,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -15771,13 +15777,13 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
             {
               "cuerpo": {
-                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
+                "antes": "{\"bsuid\":\"DO.0000000000000001\",\"caras\":null,\"email\":\"p1@ejemplo.test\",\"email_2\":\"\",\"igsid\":null,\"nombre\":\"Persona de prueba 1\",\"nombre_whatsapp\":\"\",\"quitada_el\":null,\"telefono\":\"18097770001\",\"telefono_2\":\"\"}",
                 "clave": "borrado-prueba-0001",
                 "creada_en": "<ahora>",
                 "creada_por": "Ana Pérez",
@@ -15803,7 +15809,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/1"
             },
@@ -15943,6 +15949,7 @@
                 "caras": null,
                 "email": null,
                 "email_2": null,
+                "igsid": null,
                 "nombre": null,
                 "nombre_whatsapp": null,
                 "quitada_el": "<ahora>",
@@ -16052,7 +16059,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/4"
             }
@@ -16146,7 +16153,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/3"
             },
@@ -16182,6 +16189,7 @@
                 "caras": null,
                 "email": "",
                 "email_2": "",
+                "igsid": null,
                 "nombre": "Persona de prueba 3",
                 "nombre_whatsapp": "",
                 "quitada_el": null,
@@ -16196,7 +16204,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/3"
             },
@@ -16247,7 +16255,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/3"
             }
@@ -16323,7 +16331,7 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,caras,unida_a,quitada_el"
+                "fields": "Id,nombre,nombre_whatsapp,telefono,telefono_2,email,email_2,bsuid,igsid,caras,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/3"
             },
@@ -19444,7 +19452,7 @@
     "portal-persona-crear": "r[0] == 201 and r[1].get('estado') == 'creada'",
     "portal-persona-editar": "r[0] == 200 and r[1].get('estado') == 'guardado'"
   },
-  "fuente": "App de registro, commit 4e2ad20: server.Handler.portal_personas_post (las rutas POST del portal, leídas con AST: rutas_de_la_app), con su `portal_personas` (sin la puerta de sesión) y las funciones de personas.py de la App. Datos del doble tests/doble_nocodb.py y tests/doble_escrituras.py.",
+  "fuente": "Programa Personas, regenerada con tools/regenerar_fotos_personas.py (lo que el programa contesta hoy). Antes salía de la App de registro (commit 4e2ad20 o feb87a5): esa App ya no tiene las escrituras del portal ni la ruta de contactos de Google.",
   "rutas_checkin_de_la_app": [
     {
       "exacta": false,

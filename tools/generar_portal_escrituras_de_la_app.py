@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Saca la foto de las ESCRITURAS del portal que el programa contesta (`contrato_dorado/portal_escrituras.json` y su
+"""YA NO APLICA (13-dic-2026): la App de registro ya no sirve estas fotos (ver tools/regenerar_fotos_personas.py). Lo de abajo es historia.
+
+Saca la foto de las ESCRITURAS del portal que el programa contesta (`contrato_dorado/portal_escrituras.json` y su
 `contrato_dorado/SHA256_portal_escrituras`), desde la App de registro.
 
 Uso:  python3 -B tools/generar_portal_escrituras_de_la_app.py <carpeta de una copia `git archive` de la App de registro>
@@ -64,7 +66,7 @@ DRIVER = (
     "    def end_headers(self):\n"
     "        pass\n"
     "    def veredicto(self):\n"
-    "        return types.SimpleNamespace(entra=True, es_admin=True)\n"
+    "        return server.credencial.Veredicto(server.credencial.INDIVIDUAL, 1, 'Administracion de prueba', '', rol='admin')\n"
     # Parte 7: las guardas de `do_POST` y `do_PATCH` (sesión, freno, alcance, conteo, cuerpo) no son parte de la respuesta de las rutas de
     # sesión: se dan por buenas aquí, como la puerta de sesión de `portal_personas`.
     "    def parse(self):\n"

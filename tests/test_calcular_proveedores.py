@@ -229,6 +229,8 @@ _PARCHE_EN_EL_DRIVER = [
 def _driver_de_la_app():
     texto = gen.DRIVER
     for antes, despues in _PARCHE_EN_EL_DRIVER:
+        if texto.count(despues) == 1 and texto.count(antes) == 0:
+            continue   # el driver ya trae el cambio (tools/generar_portal_escrituras_de_la_app.py lo aplica igual)
         assert texto.count(antes) == 1, antes
         texto = texto.replace(antes, despues)
     return texto

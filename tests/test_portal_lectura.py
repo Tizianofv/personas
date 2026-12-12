@@ -418,7 +418,7 @@ class ElFlagDeIdentidadManda(unittest.TestCase):
         url = doble.arrancar()
         tabla = {"/api/portal-personas/nueva": ("nueva", servidor.PORTAL_TIPO_A, False)}
         servidor_http = ThreadingHTTPServer(("127.0.0.1", 0), servidor.Manejador)
-        threading.Thread(target=servidor_http.serve_forever, daemon=True).start()
+        threading.Thread(target=servidor_http.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         try:
             with mock.patch.object(servidor, "PORTAL_LECTURA", tabla), \
                     mock.patch.object(servidor, "LLAVE_PERSONAS_PORTAL", LLAVE_PORTAL), \

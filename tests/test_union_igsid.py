@@ -116,3 +116,26 @@ class UnionIgsid(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegistroDeBorradoDelDoble(unittest.TestCase):
+    """U6: el `antes` del registro de borrado que trae el doble tiene TODAS las casillas que el programa exige (`_quitar_antes_de`).
+    Si el programa agrega una casilla y el doble no, el registro sale ilegible (502 «registro_ilegible») y esta prueba lo dice antes."""
+
+    def test_U6_el_antes_del_doble_trae_lo_que_el_programa_exige(self):
+        exigidas = set(personas.UNION_COLUMNAS_QUE_SE_VACIAN) | {personas.QUITAR_MARCA}
+        faltan = sorted(exigidas - set(doble_nocodb._ANTES_DE_PRUEBA))
+        self.assertEqual(faltan, [], "el doble no trae estas casillas en antes: %s" % faltan)
+        self.assertIsNotNone(personas._quitar_antes_de({"antes": json.dumps(doble_nocodb._ANTES_DE_PRUEBA)}))
+
+    def test_U7_una_ficha_ya_unida_frena_la_revision_con_su_texto(self):
+        """La rama «ficha_unida» de `_union_revisar_completo`: con la ficha 11 ya unida a la 12, la revisión lo dice con su texto, el
+        motivo sale con su id y no deja unir. (Antes ninguna prueba leía ese texto ni esa condición: mutarlas daba verde.)"""
+        with corrida(ID_Q, ID_S) as c:
+            for fila in c.doble.tablas[doble_nocodb.T_PERSONAS]:
+                if fila["Id"] == 11:
+                    fila["unida_a"] = 12
+            codigo, datos = personas.revisar_union(11, 12)
+        self.assertEqual(codigo, 200, datos)
+        self.assertFalse(datos["unible"], datos)
+        self.assertIn({"motivo": "ficha_unida", "ids": [11], "texto": "Una de las dos fichas ya se unió a otra."}, datos["motivos"], datos)
