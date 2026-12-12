@@ -300,7 +300,7 @@ class DeshacerAvisoJS(unittest.TestCase):
 
     def test_d1_pregunta_antes_y_manda_el_aviso(self):
         js = JS.read_text(encoding="utf-8")
-        self.assertIn('texto: "Sí, deshacer la unión"', js)
+        self.assertIn('boton("Sí, deshacer la unión"', js)
         self.assertIn("st.pregunta = a.clave; pintar();", js)
         self.assertIn("aviso: a.clave }", js)
         self.assertNotIn("window.confirm(\"¿Deshacer", js)
