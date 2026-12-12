@@ -62,4 +62,8 @@ h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
 .mer-fila{display:flex;gap:12px;font-size:14px;flex-wrap:wrap}
 .mer-k{width:200px;color:#5f6a65}
 .mer-baja{color:#b3261e;font-weight:700}
+.btn.peligro{color:#b3261e;border-color:#e0b4b0}
+.btn.rojo{background:#b3261e;border-color:#b3261e;color:#fff}
+.fila-op{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #eceee9;border-radius:10px;background:#fff;color:#16201c;font-size:14px;text-align:left}
+.fila-op:hover{background:#f7f8f5}
 @media (max-width:760px){.cols2,.campos{grid-template-columns:1fr}}
