@@ -46,7 +46,7 @@ ASISTENCIAS = [
 # «devuelta» (no sale: la prueba mira que el filtro por estado funcione). Datos ficticios.
 T_QUITADAS = "tabla-quitadas-prueba"
 _ANTES_DE_PRUEBA = {"nombre": "Persona de prueba 3", "nombre_whatsapp": "", "telefono": "18097770003", "telefono_2": "",
-                    "email": "", "email_2": "", "bsuid": None, "caras": None, "quitada_el": "2026-10-05T00:00:00Z"}
+                    "email": "", "email_2": "", "bsuid": None, "igsid": None, "caras": None, "quitada_el": "2026-10-05T00:00:00Z"}
 QUITADAS = [
     {"Id": 1, "ficha_id": 3, "estado": "quitada", "antes": json.dumps(_ANTES_DE_PRUEBA, ensure_ascii=False),
      "creada_por": "Persona de prueba quien", "creada_en": "2026-10-05T12:00:00Z"},
@@ -251,7 +251,7 @@ class Doble:
                 self.wfile.write(datos)
 
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
-        threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
+        threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         return "http://127.0.0.1:%d" % self.servidor.server_address[1]
 
     def parar(self):

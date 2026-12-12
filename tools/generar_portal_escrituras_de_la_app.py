@@ -64,7 +64,7 @@ DRIVER = (
     "    def end_headers(self):\n"
     "        pass\n"
     "    def veredicto(self):\n"
-    "        return types.SimpleNamespace(entra=True, es_admin=True)\n"
+    "        return server.credencial.Veredicto(server.credencial.INDIVIDUAL, 1, 'Administracion de prueba', '', rol='admin')\n"
     # Parte 7: las guardas de `do_POST` y `do_PATCH` (sesión, freno, alcance, conteo, cuerpo) no son parte de la respuesta de las rutas de
     # sesión: se dan por buenas aquí, como la puerta de sesión de `portal_personas`.
     "    def parse(self):\n"

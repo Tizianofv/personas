@@ -116,3 +116,14 @@ class UnionIgsid(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegistroDeBorradoDelDoble(unittest.TestCase):
+    """U6: el `antes` del registro de borrado que trae el doble tiene TODAS las casillas que el programa exige (`_quitar_antes_de`).
+    Si el programa agrega una casilla y el doble no, el registro sale ilegible (502 «registro_ilegible») y esta prueba lo dice antes."""
+
+    def test_U6_el_antes_del_doble_trae_lo_que_el_programa_exige(self):
+        exigidas = set(personas.UNION_COLUMNAS_QUE_SE_VACIAN) | {personas.QUITAR_MARCA}
+        faltan = sorted(exigidas - set(doble_nocodb._ANTES_DE_PRUEBA))
+        self.assertEqual(faltan, [], "el doble no trae estas casillas en antes: %s" % faltan)
+        self.assertIsNotNone(personas._quitar_antes_de({"antes": json.dumps(doble_nocodb._ANTES_DE_PRUEBA)}))
