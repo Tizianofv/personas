@@ -318,7 +318,7 @@
        (como la pantalla de hoy). Las listas de abajo son copias de las del servidor (`ANOTACIONES_PERMISOS`, `ANOTACIONES_CANALES`,
        `ANOTACIONES_NOTA_MAX`); test_pantallas_p5 exige que sigan iguales. ── */
     var MER_NOTA_MAX = 500;
-    var MER_PEDIR_ANOTAR = { si: "Anotar: dijo que sí", no: "Anotar: dijo que no" };
+    var MER_PEDIR_ANOTAR = { sin_preguntar: "Vuelve a sin preguntar", si: "Anotar: dijo que sí", no: "Anotar: dijo que no", baja: "Anotar baja" };
     function merSabido(m) {
       return !!m && typeof m === "object" && m.sabido === true && typeof MER_PERMISO_TEXTO[m.permiso] === "string"
         && (m.renglon_visto === null || typeof m.renglon_visto === "number");
@@ -402,6 +402,7 @@
           fil("Por dónde entró", o)];
       }
       var abajo = [];
+      if (m !== undefined && m !== null && !merSabido(m)) abajo.push(h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "Mirar de nuevo", onclick: merMirar })]));
       if (mer.enviando) abajo.push(h("p", { class: "mudo", role: "status", texto: "Anotando…" }));
       if (mer.mensaje) abajo.push(h("div", { class: mer.mensaje.tipo === "ok" ? "aviso-ok" : mer.mensaje.tipo === "error" ? "error" : "aviso",
         role: mer.mensaje.tipo === "error" ? "alert" : "status", texto: mer.mensaje.texto }));
@@ -434,8 +435,8 @@
             h("button", { type: "button", class: "btn prim", disabled: dis, texto: "Anotar", onclick: merAnotar }),
             h("button", { type: "button", class: "btn", disabled: dis, texto: "Cancelar", onclick: function () { mer.elige = null; mer.mensaje = null; pintar(); } })])]));
       } else if (merSabido(m)) {
-        var botones = ["si", "no"].filter(function (v) { return m.permiso !== v; }).map(function (v) {
-          return h("button", { type: "button", class: "btn", disabled: st.enviando, texto: MER_PEDIR_ANOTAR[v],
+        var botones = ["sin_preguntar", "si", "no", "baja"].filter(function (v) { return m.permiso !== v; }).map(function (v) {
+          return h("button", { type: "button", class: v === "baja" ? "btn per-mer-baja" : "btn", disabled: st.enviando, texto: MER_PEDIR_ANOTAR[v],
             onclick: function () { mer.elige = { valor: v, canal: "", dicho_el: "", nota: "" }; mer.mensaje = null; pintar(); } });
         });
         if (botones.length) abajo.push(h("div", { class: "fila-cab" }, botones));
@@ -594,6 +595,7 @@
     var puedeBorrar = false;
     var etiquetas = {};            // columna -> etiqueta, de los grupos de la ficha
     var U = null, B = null;        // el paso de unir y el de borrar
+    var preguntaDeshacer = false;  // «¿Deshacer la unión?»: como la pantalla de hoy, se pregunta antes de escribir
     var HECHOS = { unir: "Unidas: quedó una sola ficha.", continuar: "Unión terminada: quedó una sola ficha.",
                    deshacer: "Unión deshecha: cada ficha volvió a estar sola.", devolver: "Devuelta. Vuelve a salir en la lista, con su mismo número de ficha." };
     var hecho = new URLSearchParams(location.search).get("hecho");
@@ -638,7 +640,16 @@
       var yo = d.id, otra = u.queda === yo ? u.sobra : u.queda;
       var ruta = API + "/" + encodeURIComponent(yo);
       var sucia = cambiados().length > 0 || st.enviando;
-      function deshacer() { accion(ruta + "/unir/deshacer", { union: u.id, sobra: u.sobra }, "deshacer", yo); }
+      function deshacer() { preguntaDeshacer = true; pintar(); }
+      if (preguntaDeshacer) {
+        var frasePreg = u.estado === "en_curso"
+          ? "¿Deshacer la unión que quedó a medias? Las dos fichas vuelven a como estaban antes de empezar a unirlas. Lo que se haya escrito en esta ficha después se queda como está."
+          : "¿Deshacer la unión? La otra ficha vuelve a existir, con el mismo número de ficha, sus teléfonos, correos, sesiones, asistencias y proyectos de antes. Lo que se haya escrito en esta ficha después de unir se queda como está.";
+        return [h("div", { class: "aviso", role: "alert" }, [h("p", { texto: frasePreg }),
+          h("div", { class: "fila-cab" }, [
+            h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Sí, deshacer la unión", onclick: function () { preguntaDeshacer = false; accion(ruta + "/unir/deshacer", { union: u.id, sobra: u.sobra }, "deshacer", yo); } }),
+            h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "Cancelar", onclick: function () { preguntaDeshacer = false; pintar(); } })])])];
+      }
       if (u.estado === "en_curso") {
         return [h("div", { class: "aviso", role: "status", texto: "La unión con la ficha " + otra + " quedó a medias. Termínala o deshazla." }),
           h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn prim", disabled: sucia, texto: "Terminar la unión",
@@ -871,6 +882,7 @@
             h("p", { class: "mudo", texto: "Va a desaparecer de la lista y de todos lados. No se pierde nada: queda guardada y la puedes devolver. Sus sesiones y pagos viejos siguen como están." }),
             h("p", { class: "mudo", texto: "Tiene: " + [cuentaDe(cu.visitas, "visita", "visitas"), cuentaDe(cu.reservas, "reserva", "reservas"), cuentaDe(cu.pagos, "pago", "pagos"), cuentaDe(cu.mensajes, "mensaje", "mensajes")].join(", ") + "." })]));
         }
+        if (B.enviando) nodos.push(h("p", { class: "mudo", role: "status", texto: "Borrando… No cierres ni toques nada hasta que termine." }));
         if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
         // Revisar falló: «Volver a intentar» repite la revisión. Borrar falló y el servidor (o la red) dice que se puede repetir: se repite con la misma clave.
         if (B.error && !B.rev && !B.cargando) nodos.push(h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn prim", texto: "Volver a intentar", onclick: irBorrar })]));
@@ -893,6 +905,7 @@
             h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
         } else {
           nodos.push(h("div", { class: "aviso-ok", role: "status", texto: "Borrada «" + nombre + "». Ya no sale en la lista." }));
+          if (B.enviando) nodos.push(h("p", { class: "mudo", role: "status", texto: "Deshaciendo el borrado… No toques nada hasta que termine." }));
           if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
           nodos.push(h("div", { class: "fila-cab" }, [
             h("button", { type: "button", class: "btn", disabled: B.enviando, texto: "Deshacer", onclick: devolverBorrado }),
@@ -908,6 +921,7 @@
     document.querySelectorAll("a[href]").forEach(function (a) { if (a !== cerrar) a.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); }); });
 
     function cargarFicha() {
+      preguntaDeshacer = false;
       api(API + "/" + (nueva ? "nueva" : encodeURIComponent(id))).then(function (d) {
         if (!d || !Array.isArray(d.grupos)) throw Object.assign(new Error("ilegible"), { status: 200, data: { error: "la respuesta del servidor no se entendió" } });
         st.dato = d; st.ed = edDesde(d); pintar();
