@@ -338,7 +338,7 @@ class Js(unittest.TestCase):
         self.assertNotIn("PARADAS_QUE_SE_ARREGLAN_UNIENDO", self.js)
         self.assertNotIn('texto: "Unir con otra…", onclick: irUnir })]', self.js)     # ni «Unir con otra…» en «no se puede borrar»
         self.assertNotIn("!Array.isArray(r.casillas)", self.js)                       # con motivos no llega `casillas`
-        self.assertIn("sin_confirmar", self.js)                                       # el 502 sin `error` se dice aparte
+        self.assertIn("err.data.sin_confirmar === true", self.js)                     # el 502 sin `error` se dice aparte
 
 
 if __name__ == "__main__":
