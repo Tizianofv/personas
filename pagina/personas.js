@@ -86,6 +86,7 @@
     raiz.className = "raiz";
     var st = { q: "", col: "nombre", orden: "asc", filas: [], total: null, coincidencias: null, hayMas: false, cargando: false, ticket: 0, error: "", errorPagina: "", aviso: "" };
     var cuenta = h("span", { class: "cuenta", role: "status" });
+    var prLink = h("a", { class: "btn", href: "/personas/por-resolver", texto: "Por resolver" });
     var ordenBtn = h("button", { type: "button", class: "btn", onclick: function () { st.orden = st.orden === "asc" ? "desc" : "asc"; cargar(true); } });
     var entrada = h("input", { type: "search", placeholder: "Buscar por nombre, teléfono, correo o Instagram", "aria-label": "Buscar personas" });
     var cuerpo = h("div", { class: "tabla-in" });
@@ -98,10 +99,17 @@
       espera = setTimeout(function () { st.q = entrada.value; cargar(true); }, 300);
     });
     raiz.replaceChildren(
-      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), h("a", { class: "btn", href: "/personas/por-resolver", texto: "Por resolver" }), h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
+      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), prLink, h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
       h("div", { class: "fila-cab" }, [h("label", { class: "buscador" }, [entrada]), ordenBtn, cuenta]),
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
+
+    // El número de «Por resolver» (lo que falta decidir), como la pantalla de hoy: sin número si la bandeja no contestó.
+    api(API + "/por-resolver").then(function (r) {
+      if (!r || r.bandeja !== "ok" || !Array.isArray(r.abiertos) || !Array.isArray(r.avisos_puerta)) return;
+      var n = r.abiertos.length + r.avisos_puerta.length;
+      if (n > 0) prLink.textContent = "Por resolver (" + n + ")";
+    }, function () { /* sin número: la lista sigue */ });
 
     function colActual() { return COLUMNAS.filter(function (c) { return c[0] === st.col; })[0]; }
     function pintarCab() {
