@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Saca la foto de las ESCRITURAS del portal que el programa contesta (`contrato_dorado/portal_escrituras.json` y su
+"""YA NO APLICA (13-dic-2026): la App de registro ya no sirve estas fotos (ver tools/regenerar_fotos_personas.py). Lo de abajo es historia.
+
+Saca la foto de las ESCRITURAS del portal que el programa contesta (`contrato_dorado/portal_escrituras.json` y su
 `contrato_dorado/SHA256_portal_escrituras`), desde la App de registro.
 
 Uso:  python3 -B tools/generar_portal_escrituras_de_la_app.py <carpeta de una copia `git archive` de la App de registro>
