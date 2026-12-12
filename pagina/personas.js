@@ -352,6 +352,13 @@
 
     /* ── Nueva persona: la ficha vacía (`GET /ui/api/portal-personas/nueva`) y «Crear» (`POST /ui/api/portal-personas`, con `cambios` y
        `clave_envio`). Sin Mercadeo ni Actividad. Lo que dice el servidor (avisos de la puerta, ya creada) sale tal cual. ── */
+    // El texto de un fallo al crear. Un 502 `sin_confirmar` no dice «abre la ficha» (la ficha no existe todavía): dice que busquen a la persona.
+    function textoDeCrear(err) {
+      var d = (err && err.data) || {};
+      var propio = typeof d.error === "string" && d.error.trim() ? d.error.trim() + " " : "";
+      if (d.sin_confirmar === true) return propio + "No se pudo confirmar si quedó creada. Busca a la persona por su nombre antes de repetirlo.";
+      return propio || textoDeFallo(err);
+    }
     function avisosDe(r) {
       return (Array.isArray(r && r.avisos) ? r.avisos : []).map(function (a) { return a && a.texto; }).filter(function (x) { return typeof x === "string" && x; }).join(" ");
     }
@@ -392,7 +399,7 @@
         if (r.ficha && Array.isArray(r.ficha.grupos)) st.dato = r.ficha;
         return pintar();
       }
-      st.mensaje = { tipo: "error", texto: fallo ? textoDeEscritura(fallo) : "La respuesta del servidor no confirma que se creó. Busca a la persona por su nombre antes de repetirlo." };
+      st.mensaje = { tipo: "error", texto: fallo ? textoDeCrear(fallo) : "La respuesta del servidor no confirma que se creó. Busca a la persona por su nombre antes de repetirlo." };
       pintar();
     }
 
@@ -592,7 +599,11 @@
         U.revisando = false;
         // Con motivos (no se puede unir) el servidor no manda `casillas`: basta con `unible`.
         if (!r || typeof r.unible !== "boolean") { U.errorRev = "La respuesta del servidor no se entendió."; return pintarUnir(); }
-        U.rev = r; pintarUnir();
+        U.rev = r;
+        // El nombre de la otra ficha sale de la revisión (desde «Por resolver» se llega con solo su número).
+        var otraR = [r.queda, r.sobra].filter(function (x) { return x && x.id !== st.dato.id; })[0];
+        if (otraR) U.otra.nombre = texto(otraR.nombre).trim();
+        pintarUnir();
       }, function (err) {
         if (modo !== "unir" || !U.otra || U.otra.Id !== f.Id) return;
         U.revisando = false; U.errorRev = textoDeFallo(err); pintarUnir();

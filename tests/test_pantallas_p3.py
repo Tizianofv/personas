@@ -196,6 +196,20 @@ class Js(unittest.TestCase):
         cuerpo = self.texto[self.texto.index("function pintarNueva()"):self.texto.index("async function crear()")]
         self.assertIn("refrescarBarra()", cuerpo)
 
+    def test_j3d_hidden_gana_a_la_clase_btn(self):
+        # `.btn` pone display:inline-flex y anula el atributo hidden: la regla global lo arregla para todas las pantallas.
+        css = (RAIZ / "pagina" / "personas.css").read_text(encoding="utf-8")
+        self.assertIn("[hidden]{display:none!important}", css)
+
+    def test_j3e_crear_no_dice_abre_la_ficha_si_no_se_confirmo(self):
+        i = self.texto.index("function textoDeCrear(err)"); cuerpo = self.texto[i:self.texto.index("function avisosDe(r)")]
+        self.assertIn("Busca a la persona por su nombre", cuerpo)
+        self.assertNotIn("Abre la ficha", cuerpo)
+        self.assertIn("textoDeCrear(fallo)", self.texto)
+
+    def test_j3f_la_union_desde_por_resolver_toma_el_nombre_de_la_revision(self):
+        self.assertIn("U.otra.nombre = texto(otraR.nombre)", self.texto)
+
     def test_j3b_la_pieza_tres_llama_solo_a_sus_rutas(self):
         self.assertIn('API + "/" + (nueva ? "nueva"', self.texto)   # la ficha vacía: GET .../nueva
         self.assertIn("api(API, { method: \"POST\"", self.texto)
