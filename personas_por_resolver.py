@@ -344,7 +344,15 @@ def _plan_filas(d, por, accion):
     (`aplicado`), con su `resultado.cierre`. Nada vuelve a `pendiente`. Devuelve la lista de cuerpos PATCH."""
     cuando = personas._ahora_utc()
     quien = "Lucy (por %s)" % por
-    plan = [{"Id": a["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": cuando} for a in d["_avisos"]]
+    plan = []
+    for a in d["_avisos"]:
+        c = {"Id": a["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": cuando}
+        if accion == "completar":
+            res = _leer_resultado(a.get("resultado")) or {}
+            cierre = {"por": quien, "cuando": cuando, "accion": accion, "regla": REGLA[accion],
+                      "nombre_antes": d["_antes"], "nombre_ahora": d["_ahora"]}
+            c["resultado"] = json.dumps(dict(res, cierre=cierre), sort_keys=True, ensure_ascii=True)
+        plan.append(c)
     for f in d["_filas"]:
         res = _leer_resultado(f.get("resultado")) or {}
         valores = dict(res.get("valores") or {})
@@ -406,7 +414,8 @@ def _cerrar_filas(d, por, accion, contar, planeados_ficha=()):
 def _cerrar_completar(d, por, contar):
     """`completar`: escribe el nombre del dato en la ficha por la puerta de edición del portal (UNA escritura con el nombre y la línea en
     `Notas`), y luego cierra las filas y avisos. Con `contar`, la misma puerta dice qué escribiría y no escribe nada."""
-    nombres = {personas.clave_nombre(f.get("nombre")) for f in d["_filas"]}
+    origen = d["_filas"] or d["_avisos"]          # sin fila de dato (los avisos de Google), el nombre que dio el cliente es el del aviso
+    nombres = {personas.clave_nombre(f.get("nombre")) for f in origen}
     if len(nombres) != 1 or None in nombres:
         return 409, {"ok": False, "estado": "clase_no_permite", "error": "Las filas de esa decisión traen nombres distintos: no se completa nada."}
     ficha_id = d["_ficha"]
@@ -417,7 +426,7 @@ def _cerrar_completar(d, por, contar):
     antes = str(ficha.get("nombre") or "")
     notas = str(ficha.get("notas") or "")
     d["_antes"] = personas._celda_texto(antes)
-    d["_ahora"] = personas._celda_texto(d["_filas"][0].get("nombre"))
+    d["_ahora"] = personas._celda_texto(origen[0].get("nombre"))
     cuerpo_puerta = {"id": ficha_id, "cambios": {"nombre": d["_ahora"], "notas": _notas_con(notas, _linea_de_notas(d["_antes"], por))},
                      "base": {"nombre": antes, "notas": notas}}
     codigo, datos = personas._guardar_edicion_de_persona(cuerpo_puerta, "Lucy (por %s)" % por, COMPLETAR_EDITABLES,
