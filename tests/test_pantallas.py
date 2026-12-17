@@ -286,6 +286,15 @@ class Entrada(unittest.TestCase):
                 m.cerrar()
 
 
+    def test_la_variable_vieja_de_Sesiones_no_da_entrada(self):
+        m = Mundo({"CREDENCIALES_CANJE_URL": "", "SESIONES_CANJE_URL": "http://127.0.0.1:9"}, True)
+        try:
+            self.assertEqual(pedir(m.puerto, "GET", personas_pagina.RUTA_ENTRADA + "?c=" + BOLETO_BUENO)[0], 503)
+            self.assertEqual(m.sesiones.canjes, 0)
+        finally:
+            m.cerrar()
+
+
 class Puertas(PruebaConMundo):
     def test_e3_sin_cookie_o_con_cookie_mala_no_pasa_nada(self):
         buena = self.cookie.split("=", 1)[1]
