@@ -97,8 +97,8 @@ JSON: 400 `pedido ilegible`. La ruta NUNCA escribe en NocoDB. Cada pedido a esta
 LAS PANTALLAS (pieza 1 de `disenos/personas-interfaz/NOTAS.md`, `personas_pagina.py` y `pagina/`): `GET /entrar-personas?c=<boleto>` (canjea el
 boleto de Sesiones y pone la cookie `personas_sesion`), `GET /`, `/personas` y `/personas/<id>` (el armazón, con cookie), `/ui/personas.js`
 y `/ui/personas.css` (sin cookie, sin datos) y `/ui/api/portal-personas…` (la lista y la ficha por GET y `…/<id>/editar` por POST: la
-misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las demás rutas del portal dan 404 ahí). Variables: SESIONES_CANJE_URL
-y PERSONAS_LLAVE_SESION. Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
+misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las demás rutas del portal dan 404 ahí). Variables: CREDENCIALES_CANJE_URL,
+CREDENCIALES_LLAVE_SERVICIO y PERSONAS_LLAVE_SESION. Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
 
 Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), NOCODB_BASE, NOCODB_TOKEN, PERSONAS_CUENTA_LLAVE,
 PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, NOCODB_T_*, y para la ruta de

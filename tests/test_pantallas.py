@@ -53,6 +53,7 @@ import personas_pagina  # noqa: E402
 import servidor  # noqa: E402
 
 LLAVE_SESION = "llave-de-sesion-de-prueba-personas"
+LLAVE_CANJE = "llave-de-canje-de-prueba-personas"
 BOLETO_BUENO = "boleto-bueno-0001"
 BOLETO_SIN_NOMBRE = "boleto-sin-nombre-0002"
 BOLETO_OTRO_MODULO = "boleto-otro-modulo-0003"
@@ -81,6 +82,14 @@ class SesionesFalso:
                     codigo = json.loads(self.rfile.read(largo)).get("codigo")
                 except ValueError:
                     codigo = None
+                if self.headers.get("X-Credenciales-Llave") != LLAVE_CANJE:      # el canje exige la llave de servicio, antes de leer el boleto
+                    datos = json.dumps({"error": "no_autorizado"}).encode()
+                    self.send_response(401)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(datos)))
+                    self.end_headers()
+                    self.wfile.write(datos)
+                    return
                 b = dueno.boletos.pop(codigo, None) if isinstance(codigo, str) else None
                 datos = json.dumps(b if b is not None else {"error": "no"}).encode()
                 self.send_response(200 if b is not None else 404)
@@ -140,8 +149,8 @@ class Mundo:
         entorno = dict(esc.ENTORNO_MINIMO)
         entorno.update(esc.ENTORNO_BASE)
         entorno.update({"HOST": "127.0.0.1", "PORT": str(self.puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
-                        "APP_PIN": "pin-de-prueba", "PYTHONUNBUFFERED": "1", "SESIONES_CANJE_URL": self.sesiones.url if con_sesiones else "",
-                        "PERSONAS_LLAVE_SESION": LLAVE_SESION})
+                        "APP_PIN": "pin-de-prueba", "PYTHONUNBUFFERED": "1", "CREDENCIALES_CANJE_URL": self.sesiones.url if con_sesiones else "",
+                        "CREDENCIALES_LLAVE_SERVICIO": LLAVE_CANJE, "PERSONAS_LLAVE_SESION": LLAVE_SESION})
         entorno.update(entorno_extra or {})
         self.registro = tempfile.TemporaryFile()           # lo que el servidor imprime (`[PORTAL-PERSONA-EDITADA] … quien=…`)
         self.proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
@@ -263,11 +272,11 @@ class Entrada(unittest.TestCase):
             m.registro.close()
 
     def test_e4_sin_configurar_da_503(self):
-        for extra, con_sesiones in (({"PERSONAS_LLAVE_SESION": ""}, True), ({}, False)):
+        for extra, con_sesiones in (({"PERSONAS_LLAVE_SESION": ""}, True), ({}, False), ({"CREDENCIALES_LLAVE_SERVICIO": ""}, True)):
             m = Mundo(extra, con_sesiones)
             try:
                 self.assertEqual(pedir(m.puerto, "GET", personas_pagina.RUTA_ENTRADA + "?c=" + BOLETO_BUENO)[0], 503)
-                if not extra:
+                if "PERSONAS_LLAVE_SESION" not in extra:
                     continue
                 self.assertEqual(pedir(m.puerto, "GET", "/personas")[0], 503)
                 self.assertEqual(pedir(m.puerto, "GET", "/ui/api/portal-personas")[0], 503)
