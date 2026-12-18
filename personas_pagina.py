@@ -2,8 +2,8 @@
 """Las PANTALLAS de Personas (pieza 1 de `disenos/personas-interfaz/NOTAS.md`): la entrada por pase, la lista y la ficha (ver y cambiar).
 
 Cómo entra una persona: Sesiones emite un boleto de un solo uso (`registro/credencial.py`, clase Boletos) y manda al navegador a
-`GET /entrar-personas?c=<boleto>`. Este programa lo canjea de servidor a servidor (`POST <SESIONES_CANJE_URL>/api/pase/canjear`, el
-mismo contrato de Mercadeo y Finanzas: 200 con JSON, o 404 por cualquier motivo). Si la respuesta no trae el permiso `personas` en
+`GET /entrar-personas?c=<boleto>`. Este programa lo canjea de servidor a servidor con Credenciales (`POST <CREDENCIALES_CANJE_URL>/api/pase/canjear`,
+con la cabecera `X-Credenciales-Llave` = `CREDENCIALES_LLAVE_SERVICIO`: 200 con JSON, o 404 por cualquier motivo). Es la única puerta de canje. Si la respuesta no trae el permiso `personas` en
 `permisos`, 403; si el boleto no sirve, 401. Con boleto bueno, Personas pone su propia cookie `personas_sesion` firmada (HMAC con
 `PERSONAS_LLAVE_SESION`, 8 h) y manda a `/personas`.
 
@@ -21,8 +21,9 @@ cabecera `X-Personas-Ui: 1` (un formulario de otro sitio no puede ponerla sin pe
 nunca con el `quien` del cuerpo. `GET /ui/api/yo` dice qué permisos trae la cookie (sin NocoDB), para que la pantalla no ofrezca lo
 que el servidor va a negar.
 
-Variables (solo nombres): SESIONES_CANJE_URL, PERSONAS_LLAVE_SESION. Sin una de las dos: 503. Nada de lo que llega (boleto, cookie,
-cuerpo) va a registros.
+Variables (solo nombres): CREDENCIALES_CANJE_URL, CREDENCIALES_LLAVE_SERVICIO (la llave del canje), PERSONAS_LLAVE_SESION (la que firma
+la cookie). Si falta una de las tres: 503 y un aviso en los registros con el nombre de la variable que falta; no se llama a nadie.
+Nada de lo que llega (boleto, cookie, cuerpo) va a registros.
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ import hashlib
 import hmac
 import html
 import json
+import logging
 import os
 import re
 import time
@@ -38,13 +40,17 @@ import urllib.error
 import urllib.request
 from typing import NamedTuple
 
+registro = logging.getLogger(__name__)
+
 PERMISO = "personas"
 PERMISOS_CONOCIDOS = ("personas", "borrar_fichas")      # lo único que pasa del canje a la cookie; lo demás se descarta
 NOMBRE_COOKIE = "personas_sesion"
 VIDA_COOKIE_S = 8 * 3600
 TOPE_CANJE_S = 5
-VARIABLE_CANJE = "SESIONES_CANJE_URL"
+VARIABLE_CANJE = "CREDENCIALES_CANJE_URL"
+VARIABLE_LLAVE_CANJE = "CREDENCIALES_LLAVE_SERVICIO"
 VARIABLE_LLAVE = "PERSONAS_LLAVE_SESION"
+CABECERA_LLAVE_CANJE = "X-Credenciales-Llave"
 RUTA_ENTRADA = "/entrar-personas"
 RUTA_LISTA = "/personas"
 CABECERA_UI = "X-Personas-Ui"
@@ -120,14 +126,14 @@ def leer_cookie(valor: str | None, llave: str, ahora: float | None = None) -> di
     return datos
 
 
-def canjear(codigo: str, base: str) -> dict | None:
-    """El boleto canjeado en Sesiones, o None si no sirve por cualquier motivo (sin razón)."""
+def canjear(codigo: str, base: str, llave: str) -> dict | None:
+    """El boleto canjeado en Credenciales, o None si no sirve por cualquier motivo (sin razón)."""
     if not codigo or not base.startswith(("http://", "https://")):
         return None
     pedido = urllib.request.Request(
         base.rstrip("/") + "/api/pase/canjear",
         data=json.dumps({"codigo": codigo}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", CABECERA_LLAVE_CANJE: llave},
         method="POST")
     try:
         with urllib.request.urlopen(pedido, timeout=TOPE_CANJE_S) as r:
@@ -151,10 +157,13 @@ def _firma_limpia(nombre) -> str:
 def entrar(codigo: str, ahora: float | None = None) -> Respuesta:
     """Respuesta de `GET /entrar-personas?c=…`: 302 con cookie si el boleto da el permiso `personas`; si no, 401 o 403."""
     base = os.environ.get(VARIABLE_CANJE, "")
+    llave_canje = os.environ.get(VARIABLE_LLAVE_CANJE, "")
     llave = os.environ.get(VARIABLE_LLAVE, "")
-    if not base or not llave:
+    faltan = [v for v, valor in ((VARIABLE_CANJE, base), (VARIABLE_LLAVE_CANJE, llave_canje), (VARIABLE_LLAVE, llave)) if not valor]
+    if faltan:
+        registro.error("entrada de Personas sin configurar: falta %s; no se deja entrar", ", ".join(faltan))
         return _solo_texto(503, "la entrada de Personas no está configurada")
-    datos = canjear(codigo, base)
+    datos = canjear(codigo, base, llave_canje)
     if datos is None:
         return _solo_texto(401, "el boleto no sirve")
     permisos = datos.get("permisos")
