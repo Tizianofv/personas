@@ -9,7 +9,11 @@ de `tests/doble_nocodb.py` (127.0.0.1); el servidor es un proceso aparte.
       cabecera de Lucy: 401, y no se lee NocoDB.
   L3  `lucy/buscar` con la llave de Lucy: 200 y, para cada texto, los mismos ids y el mismo orden que `/buscar` (con la de Registro),
       con tope de 20: `limite` 20 se acepta, 21 es 400 (y `/buscar` sigue con 12).
-  L4  la ficha ENTERA en la búsqueda: `Id`, `telefono`, `email`, `notas`... salen (PRINCIPIOS 2); las fichas unidas y quitadas no salen.
+  L4  la ficha ENTERA en la búsqueda: sale EXACTAMENTE el conjunto de columnas que devuelve la lectura de la tabla (las reales del
+      doble, con columnas extra inyectadas en la prueba: Visitas, Ultima_visita, Forma_pago). Compara contra esas columnas, no contra
+      una lista escrita. Las fichas unidas y quitadas no salen.
+  L4b la misma exigencia para la ficha por id: cada entrada viva trae todas las columnas reales (con `Id` pasado a `id`, y `estado`).
+  L9  Registro y Proyectos NO cambian: `/buscar` no trae las columnas extra (sigue con PERSONA_FIELDS).
   L5  `lucy/fichas-por-id`: viva con su ficha entera; quitada con `estado` «quitada»; unida con la ficha que quedó y `unida_desde`;
       un id que no existe, `estado` «no_existe» (200); lectura caída, 502 (no es «no existe»).
   L6  cuerpo malo (tipos, claves de más o de menos, texto, cero, más de 50 ids) → 400 y no se lee NocoDB.
@@ -52,6 +56,20 @@ CABECERA_PROYECTOS = "X-Personas-Proyectos-Llave"
 CABECERA_PORTAL = "X-Personas-Portal-Llave"
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
 TOPE_LUCY = 20
+# Columnas que la tabla tiene y que NO están en PERSONA_FIELDS. Se inyectan en las filas del doble SOLO en el proceso de prueba (el doble
+# corre en el mismo proceso) y se quitan al terminar. Así la prueba compara lo que devuelve la lectura, no una lista escrita.
+COLUMNAS_EXTRA = {"Visitas": 3, "Ultima_visita": "2026-11-02", "Forma_pago": "efectivo"}
+
+
+def _tabla_personas():
+    """La lista que el doble SIRVE para `personas`. Otras pruebas (p. ej. `test_buscar_proyectos`) la reemplazan en `TABLAS`: se mira la que
+    está en `TABLAS` al momento de la prueba, no `doble_mod.PERSONAS`."""
+    return doble_mod.TABLAS[doble_mod.T_PERSONAS]
+
+
+def _columnas_reales():
+    """Las columnas que la lectura de la tabla devuelve (las claves de las filas que sirve el doble, con las extra inyectadas)."""
+    return set().union(*(set(f) for f in _tabla_personas()))
 VARIAS_CABECERAS_AJENAS = (
     {}, {CABECERA_LUCY: ""}, {CABECERA_LUCY: "mala"}, {CABECERA_LUCY: LLAVE_LUCY + "x"},
     {CABECERA_REGISTRO: LLAVE_REGISTRO}, {CABECERA_LECTURA: doble_mod.LLAVE_LECTURA},
@@ -130,6 +148,8 @@ class Puerta(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        for f in _tabla_personas():
+            f.update(COLUMNAS_EXTRA)
         cls.salida = tempfile.TemporaryFile()
         cls.proceso, cls.puerto, cls.doble = _arrancar(cls.llave, cls.salida, cls.caidas)
 
@@ -137,6 +157,9 @@ class Puerta(unittest.TestCase):
     def tearDownClass(cls):
         _parar(cls.proceso, cls.doble)
         cls.salida.close()
+        for f in _tabla_personas():
+            for k in COLUMNAS_EXTRA:
+                f.pop(k, None)
 
 
 class SinVariable(unittest.TestCase):
@@ -189,16 +212,34 @@ class ConLlave(Puerta):
         codigo, _ = _json(self.puerto, RUTA_BUSCAR, {"q": "Persona", "limite": 13}, {CABECERA_REGISTRO: LLAVE_REGISTRO})
         self.assertEqual(codigo, 400, "/buscar debe seguir con tope 12")
 
-    def test_L4_ficha_entera_y_sin_unidas_ni_quitadas(self):
+    def test_L4_ficha_entera_todas_las_columnas_reales(self):
+        reales = _columnas_reales()
+        self.assertTrue({"Visitas", "Ultima_visita", "Forma_pago"} <= reales, "la prueba no inyectó las columnas extra")
         codigo, cuerpo = _json(self.puerto, RUTA_LUCY_BUSCAR, {"q": "Persona", "limite": 20}, {CABECERA_LUCY: LLAVE_LUCY})
         self.assertEqual(codigo, 200)
         ids = [f["Id"] for f in cuerpo["personas"]]
         self.assertEqual(ids, [1, 2], "la quitada (3) y la unida (4) no salen")
-        f1 = cuerpo["personas"][0]
-        for campo in ("telefono", "email", "instagram", "Cumpleanos"):
-            self.assertIn(campo, f1, "la búsqueda de Lucy debe traer %s (ficha entera)" % campo)
-        self.assertEqual(f1["email"], "p1@ejemplo.test")
-        self.assertEqual(f1["telefono"], "18097770001")
+        for f in cuerpo["personas"]:
+            self.assertEqual(set(f), reales, "la búsqueda de Lucy no trae las columnas reales de la tabla")
+        self.assertEqual(cuerpo["personas"][0]["email"], "p1@ejemplo.test")
+        self.assertEqual(cuerpo["personas"][0]["Visitas"], 3)
+
+    def test_L4b_ficha_por_id_todas_las_columnas_reales(self):
+        reales = _columnas_reales()
+        codigo, cuerpo = _json(self.puerto, RUTA_LUCY_FICHAS, {"ids": [1, 2]}, {CABECERA_LUCY: LLAVE_LUCY})
+        self.assertEqual(codigo, 200)
+        for entrada in cuerpo["personas"]:
+            self.assertEqual(set(entrada), (reales - {"Id"}) | {"id", "estado"},
+                             "la ficha por id no trae todas las columnas reales (%s)" % entrada.get("id"))
+
+    def test_L9_registro_no_cambia(self):
+        codigo, cuerpo = _json(self.puerto, RUTA_BUSCAR, {"q": "Persona", "limite": 5}, {CABECERA_REGISTRO: LLAVE_REGISTRO})
+        self.assertEqual(codigo, 200)
+        # Lo que `/buscar` devuelve a Registro: la lista de PERSONA_FIELDS (personas.py) y nada más. Es el contrato de Registro, escrito a propósito.
+        contrato_registro = {"Id", "nombre", "nombre_whatsapp", "telefono", "telefono_2", "instagram", "email", "email_2", "instrumento",
+                             "genero", "Cumpleanos", "notas", "Posible_proveedor"}
+        for f in cuerpo["personas"]:
+            self.assertTrue(set(f) <= contrato_registro, "/buscar (Registro) cambió: trae %s" % sorted(set(f) - contrato_registro))
 
     def test_L5_ficha_por_id_viva_quitada_unida_no_existe_y_no_pude(self):
         codigo, cuerpo = _json(self.puerto, RUTA_LUCY_FICHAS, {"ids": [1, 3, 4, 999]}, {CABECERA_LUCY: LLAVE_LUCY})

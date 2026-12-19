@@ -93,14 +93,16 @@ def _cuerpo_buscar_valido(cuerpo, maximo=BUSCAR_LIMITE_MAX):
             and _entero_en(cuerpo["limite"], 1, maximo))
 
 
-def _fichas_que_busca(s, cuerpo):
+def _fichas_que_busca(s, cuerpo, campos=PERSONA_CAMPOS_BUSCAR, quitar=("unida_a", "quitada_el")):
     """La regla del buscador, la misma para `buscar` y para `buscar_para_proyectos`: las fichas que casan, en el orden de
-    `personas.buscar_en_fichas`. Con `q` de menos de 2 caracteres, `[]` sin leer. Lanza si Personas no se puede leer."""
+    `personas.buscar_en_fichas`. Con `q` de menos de 2 caracteres, `[]` sin leer. Lanza si Personas no se puede leer.
+    `campos` es lo que se pide a NocoDB (la lista fija de `buscar` y de Proyectos; `None` = todas las columnas de la tabla) y
+    `quitar` las claves que no salen en la respuesta. Lo usan con sus valores de siempre `buscar` y Proyectos; Lucy pide `None` y `()`."""
     q = cuerpo["q"].strip()
     if len(q) < BUSCAR_TEXTO_MINIMO:
         return []
-    filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, PERSONA_CAMPOS_BUSCAR)
-    fichas = [{k: v for k, v in f.items() if k not in ("unida_a", "quitada_el")}
+    filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, campos)
+    fichas = [{k: v for k, v in f.items() if k not in quitar}
               for f in filas if not personas.ficha_fuera(f)]
     return personas.buscar_en_fichas(fichas, q, cuerpo["limite"])
 
@@ -119,12 +121,13 @@ LUCY_BUSCAR_LIMITE_MAX = 20     # el tope que tiene hoy el filtro de Lucy (`TOPE
 
 def buscar_para_lucy(s, cuerpo):
     """La búsqueda para Lucy (`POST /api/servicio/personas/lucy/buscar`, llave `PERSONAS_LUCY_LLAVE`). La MISMA regla que `buscar`
-    (`_fichas_que_busca`), con tope de 20 en vez de 12. La respuesta es la ficha entera, con `Id`, igual que `buscar`: ningún campo
-    se recorta (PRINCIPIOS 2). Lo que cambia frente al filtro de hoy de Lucy está en diferencias.txt."""
+    (`_fichas_que_busca`), con tope de 20 en vez de 12. La respuesta es la ficha ENTERA: todas las columnas que devuelve la tabla
+    (`campos=None`, la misma lectura que `nombres_por_id`), con `Id`, sin lista de campos escrita aquí y sin recortar (PRINCIPIOS 2).
+    Lo que cambia frente al filtro de hoy de Lucy está en diferencias.txt."""
     if not _cuerpo_buscar_valido(cuerpo, LUCY_BUSCAR_LIMITE_MAX):
         return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 20}."}
     try:
-        return 200, {"personas": _fichas_que_busca(s, cuerpo)}
+        return 200, {"personas": _fichas_que_busca(s, cuerpo, campos=None, quitar=())}
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
         return 502, dict(ERROR_FIJO_LECTURA)
 
