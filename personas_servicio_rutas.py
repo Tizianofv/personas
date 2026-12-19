@@ -88,19 +88,21 @@ def credito(s, cuerpo):
         return 502, dict(ERROR_FIJO_LECTURA)
 
 
-def _cuerpo_buscar_valido(cuerpo):
+def _cuerpo_buscar_valido(cuerpo, maximo=BUSCAR_LIMITE_MAX):
     return (isinstance(cuerpo, dict) and set(cuerpo) == {"q", "limite"} and isinstance(cuerpo["q"], str)
-            and _entero_en(cuerpo["limite"], 1, BUSCAR_LIMITE_MAX))
+            and _entero_en(cuerpo["limite"], 1, maximo))
 
 
-def _fichas_que_busca(s, cuerpo):
+def _fichas_que_busca(s, cuerpo, campos=PERSONA_CAMPOS_BUSCAR, quitar=("unida_a", "quitada_el")):
     """La regla del buscador, la misma para `buscar` y para `buscar_para_proyectos`: las fichas que casan, en el orden de
-    `personas.buscar_en_fichas`. Con `q` de menos de 2 caracteres, `[]` sin leer. Lanza si Personas no se puede leer."""
+    `personas.buscar_en_fichas`. Con `q` de menos de 2 caracteres, `[]` sin leer. Lanza si Personas no se puede leer.
+    `campos` es lo que se pide a NocoDB (la lista fija de `buscar` y de Proyectos; `None` = todas las columnas de la tabla) y
+    `quitar` las claves que no salen en la respuesta. Lo usan con sus valores de siempre `buscar` y Proyectos; Lucy pide `None` y `()`."""
     q = cuerpo["q"].strip()
     if len(q) < BUSCAR_TEXTO_MINIMO:
         return []
-    filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, PERSONA_CAMPOS_BUSCAR)
-    fichas = [{k: v for k, v in f.items() if k not in ("unida_a", "quitada_el")}
+    filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, campos)
+    fichas = [{k: v for k, v in f.items() if k not in quitar}
               for f in filas if not personas.ficha_fuera(f)]
     return personas.buscar_en_fichas(fichas, q, cuerpo["limite"])
 
@@ -110,6 +112,22 @@ def buscar(s, cuerpo):
         return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 12}."}
     try:
         return 200, {"personas": _fichas_que_busca(s, cuerpo)}
+    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
+        return 502, dict(ERROR_FIJO_LECTURA)
+
+
+LUCY_BUSCAR_LIMITE_MAX = 20     # el tope que tiene hoy el filtro de Lucy (`TOPE_BUSQUEDA`, 20); Proyectos sigue con 12
+
+
+def buscar_para_lucy(s, cuerpo):
+    """La búsqueda para Lucy (`POST /api/servicio/personas/lucy/buscar`, llave `PERSONAS_LUCY_LLAVE`). La MISMA regla que `buscar`
+    (`_fichas_que_busca`), con tope de 20 en vez de 12. La respuesta es la ficha ENTERA: todas las columnas que devuelve la tabla
+    (`campos=None`), con `Id`, sin lista de campos escrita aquí, sin recortar (PRINCIPIOS 2) y sin las de la marca de equipo (`personas.sin_columnas_del_equipo`).
+    Lo que cambia frente al filtro de hoy de Lucy está en diferencias.txt."""
+    if not _cuerpo_buscar_valido(cuerpo, LUCY_BUSCAR_LIMITE_MAX):
+        return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 20}."}
+    try:
+        return 200, {"personas": [personas.sin_columnas_del_equipo(f) for f in _fichas_que_busca(s, cuerpo, campos=None, quitar=())]}
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
         return 502, dict(ERROR_FIJO_LECTURA)
 
@@ -193,6 +211,16 @@ def nombres_por_id(s, cuerpo):
         if i is not None:
             por_id[i] = f
     return 200, {"personas": [_dato_para_pedido(i, por_id) for i in pedidos]}
+
+
+def nombres_para_lucy(s, cuerpo):
+    """La ficha por id para Lucy (`POST /api/servicio/personas/lucy/fichas-por-id`): lo mismo que `nombres_por_id` (viva, quitada, unida,
+    no_existe; 502 si no se pudo leer), pero SIN las columnas de la marca de equipo (`personas.sin_columnas_del_equipo`). Ese dato sale
+    por `personas_equipo.py`. `nombres_por_id` no cambia: Proyectos lo usa como estaba."""
+    codigo, cuerpo_salida = nombres_por_id(s, cuerpo)
+    if codigo == 200:
+        cuerpo_salida = {"personas": [personas.sin_columnas_del_equipo(e) for e in cuerpo_salida["personas"]]}
+    return codigo, cuerpo_salida
 
 
 TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
