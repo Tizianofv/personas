@@ -93,6 +93,15 @@ def _con_falla(doble, metodo, patron, cuantas):
                 return 500, {"msg": "doble: la base no contesta (a propósito)"}
         return original(metodo_, ruta, query, cuerpo)
     doble.responder = responder
+    original_decidir = doble.decidir_escritura
+
+    def decidir(datos):
+        if datos.get("metodo") == metodo and re.search(patron, str(datos.get("ruta") or "")):
+            cuenta[0] += 1
+            if cuenta[0] == cuantas:
+                return {"accion": "falla"}
+        return original_decidir(datos)
+    doble.decidir_escritura = decidir
 
 
 def a_medias(falla, despues=None, enlaces=None, tablas=None):

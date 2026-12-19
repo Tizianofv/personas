@@ -21,6 +21,18 @@ def _avisar(url, datos):
         pass
 
 
+def _decision(url, datos):
+    """Lo que el doble decide para esta escritura de una tabla propia: "normal", "falla" (no se escribe, el doble contesta 500) o
+    "miente" (no se escribe y se contesta como si sí). Si el doble no contesta, es "normal"."""
+    pedido = urllib.request.Request(url + "/__decision_escritura", data=json.dumps(datos).encode("utf-8"), method="POST",
+                                    headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=10) as r:
+            return json.loads(r.read().decode("utf-8") or "{}").get("accion", "normal")
+    except (OSError, ValueError):
+        return "normal"
+
+
 def _instalar():
     url = os.environ.get("PERSONAS_ESPIA_URL", "").strip()
     if not url:
@@ -45,6 +57,34 @@ def _instalar():
             _avisar(url, datos)
 
     base.leer_personas_pg = espia
+
+    # Las tablas propias de Personas (P3): cada lectura y escritura (`base.tabla_propia_pg`) avisa como el pedido que NocoDB recibía.
+    original_propia = base.tabla_propia_pg
+    ids = {tabla: tid for tid, tabla in base._tablas_propias_ids().items()}
+
+    def espia_propia(method, tabla, resto, body=None, query=None):
+        verbo = str(method or "").strip().upper()
+        datos = {"metodo": verbo, "ruta": "/api/v2/tables/%s%s" % (ids.get(tabla, tabla), resto),
+                 "query": {k: str(v) for k, v in sorted((query or {}).items())},
+                 "cuerpo": None if verbo == "GET" else body, "fallo": False}
+        accion = _decision(url, datos)
+        try:
+            if accion == "falla" and verbo == "GET":
+                datos["fallo"] = True
+                raise base.ErrorDeLecturaPg("falla a propósito (la base no contesta)")
+            if accion == "falla":
+                base._mi_pedido.escrituras = base.escrituras_mandadas_en_este_pedido() + 1     # salió y no contestó: cuenta como mandada
+                raise base.ErrorDeNocodb(500, "doble: corte a medias")
+            if accion == "miente":
+                return {"Id": (body or {}).get("Id")}
+            return original_propia(method, tabla, resto, body, query)
+        except base.ErrorDeLecturaPg:
+            datos["fallo"] = True
+            raise
+        finally:
+            _avisar(url, datos)
+
+    base.tabla_propia_pg = espia_propia
 
 
 _instalar()

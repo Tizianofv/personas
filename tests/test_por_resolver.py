@@ -384,14 +384,21 @@ class _DobleQueSeCorta(doble_escrituras.DobleEscrituras):
         super().__init__(**kw)
         self.corta_en, self.parches = corta_en, 0
 
+    def _toca_el_corte(self):
+        self.parches += 1                  # cuenta los PATCH de todas las tablas, como antes: la ficha, el aviso, la fila de dato...
+        return self.parches == self.corta_en
+
     def responder(self, metodo, ruta, query, cuerpo):
-        if metodo == "PATCH":
-            self.parches += 1
-            if self.parches == self.corta_en:
-                with self._cerrojo:
-                    self.pedidos.append({"metodo": metodo, "ruta": ruta, "query": {}, "cuerpo": cuerpo})
-                return 500, {"msg": "doble: corte a medias"}
+        if metodo == "PATCH" and self._toca_el_corte():
+            with self._cerrojo:
+                self.pedidos.append({"metodo": metodo, "ruta": ruta, "query": {}, "cuerpo": cuerpo})
+            return 500, {"msg": "doble: corte a medias"}
         return super().responder(metodo, ruta, query, cuerpo)
+
+    def decidir_escritura(self, datos):    # las filas de las tablas propias (P3) van a Postgres: su PATCH también cuenta
+        if datos.get("metodo") == "PATCH" and self._toca_el_corte():
+            return {"accion": "falla"}
+        return {"accion": "normal"}
 
 
 class _DobleQueIgnora(doble_escrituras.DobleEscrituras):
@@ -403,6 +410,9 @@ class _DobleQueIgnora(doble_escrituras.DobleEscrituras):
                 self.pedidos.append({"metodo": metodo, "ruta": ruta, "query": {}, "cuerpo": cuerpo})
             return 200, cuerpo
         return super().responder(metodo, ruta, query, cuerpo)
+
+    def decidir_escritura(self, datos):
+        return {"accion": "miente" if datos.get("metodo") == "PATCH" else "normal"}
 
 
 if __name__ == "__main__":

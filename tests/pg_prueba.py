@@ -188,7 +188,9 @@ def con_url(entorno):
 
 def _conexion(u):
     import psycopg
-    return psycopg.connect(u, autocommit=True, connect_timeout=10)
+    # Sin planes preparados: el doble agrega columnas (ALTER TABLE) mientras corre, y un plan guardado de una consulta fija falla con
+    # «cached plan must not change result type».
+    return psycopg.connect(u, autocommit=True, connect_timeout=10, prepare_threshold=None)
 
 
 def _valor(v):
@@ -242,7 +244,10 @@ class FilaPG(dict):
 class FichasPG:
     """La tabla `personas` de prueba, con la forma de una lista de dicts (la que usan los dobles y sus pruebas)."""
 
-    def __init__(self):
+    def __init__(self, nombre=TABLA, ddl=None):
+        self._nombre = nombre                   # la tabla física: `personas`, o una tabla propia de Personas (ver TablaPropiaPG)
+        self._ddl = ddl or DDL_COLUMNAS
+        self._tipos_nuevos = {}                 # tipo de Postgres de las columnas que la tabla trae de NocoDB (las demás, de `_TIPOS`)
         self._candado = threading.RLock()
         self._conn = None
         self._conn_url = None
@@ -264,12 +269,13 @@ class FichasPG:
 
     def _tabla(self):
         from psycopg import sql
-        return sql.SQL("{}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(TABLA))
+        return sql.SQL("{}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(self._nombre))
 
     def _invalidar_base(self):
         import base
         if hasattr(base, "_pg_meta"):          # código sin puerta de Postgres (la copia de la versión anterior): nada que borrar
             base._pg_meta["columnas"] = None
+            base._pg_meta["tablas"] = {}
             base._pg_hilo.conn = None
 
     def reiniciar(self, filas):
@@ -278,11 +284,17 @@ class FichasPG:
         with self._candado:
             c = self._con()
             with c.cursor() as cur:
-                cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(ESQUEMA)))
-                cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(ESQUEMA)))
-                cur.execute(sql.SQL("CREATE TABLE {} (" + _BASE + "," + DDL_COLUMNAS + ")").format(self._tabla()))
+                if self._nombre == TABLA:
+                    cur.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(ESQUEMA)))
+                    cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(ESQUEMA)))
+                    for propia in PROPIAS:              # el esquema se borró: sus tablas propias vuelven, vacías (como un esquema limpio)
+                        propia.reiniciar([])
+                else:
+                    cur.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(ESQUEMA)))
+                    cur.execute(sql.SQL("DROP TABLE IF EXISTS {}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(self._nombre)))
+                cur.execute(sql.SQL("CREATE TABLE {} (" + _BASE + "," + self._ddl + ")").format(self._tabla()))
                 cur.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = %s AND table_name = %s",
-                            (ESQUEMA, TABLA))
+                            (ESQUEMA, self._nombre))
                 filas_meta = cur.fetchall()
                 self._columnas = {r[0] for r in filas_meta}
                 self._tipos = {r[0]: r[1] for r in filas_meta}
@@ -300,15 +312,18 @@ class FichasPG:
             self.reiniciar(self._inicial() if callable(self._inicial) else (self._inicial or []))
 
     def olvidar(self):
-        """Para la prueba que borra el esquema por su cuenta: la próxima vez se vuelve a crear."""
+        """Para la prueba que borra el esquema por su cuenta: la próxima vez se vuelve a crear (y con él, las tablas propias)."""
         self._listo = False
+        for propia in PROPIAS:                  # el esquema se borró: las tablas propias también
+            propia._listo = False
         self._invalidar_base()
 
-    def _asegurar_columna(self, col, cur):
+    def _asegurar_columna(self, col, cur, valor=None):
         from psycopg import sql
         if col in self._columnas:
             return
-        tipo = _TIPOS.get(col, "text")
+        # Una columna que el doble no declara: un Checkbox (valor `true`/`false`) es booleano; lo demás, texto.
+        tipo = self._tipos_nuevos.get(col, _TIPOS.get(col, "boolean" if isinstance(valor, bool) else "text"))
         cur.execute(sql.SQL("ALTER TABLE {} ADD COLUMN {} " + tipo).format(self._tabla(), sql.Identifier(col)))
         self._columnas.add(col)
         self._tipos[col] = "bigint" if tipo == "bigint" else tipo
@@ -340,7 +355,7 @@ class FichasPG:
                     col = self._columna(k)
                     if col in _SISTEMA:
                         raise ValueError("columna de sistema no se siembra: " + k)
-                    self._asegurar_columna(col, cur)
+                    self._asegurar_columna(col, cur, v)
                     pares.append((col, self._valor_de(col, v)))
                 if pares:
                     cur.execute(sql.SQL("INSERT INTO {} ({}) VALUES ({}) RETURNING id").format(
@@ -351,7 +366,7 @@ class FichasPG:
                 nuevo = cur.fetchone()[0]
                 if "Id" in datos and datos["Id"] is not None:
                     cur.execute(sql.SQL("SELECT setval(pg_get_serial_sequence({}, 'id'), GREATEST((SELECT max(id) FROM {}), 1))").format(
-                        sql.Literal("%s.%s" % (ESQUEMA, TABLA)), self._tabla()))
+                        sql.Literal("%s.%s" % (ESQUEMA, self._nombre)), self._tabla()))
             return FilaPG(self, self._leer_fila(nuevo))
 
     def _escribir_campo(self, id_fila, titulo, valor):
@@ -482,6 +497,102 @@ def espiar_lecturas(doble):
 T_PERSONAS = "mhh7qqeru2ez8q1"      # = doble_nocodb.T_PERSONAS (la constante de server.py)
 
 
+# ---- Tablas propias de Personas (P3, `escrituras-directas`): cada una en su tabla de Postgres de prueba ----
+# Con la forma de la lista de dicts, como `STORE`. Sus filas viven en la base que la prueba levanta; el código de producción las lee
+# y escribe por `base.tabla_propia_pg`, no el doble.
+PROPIAS = []                        # las tablas propias de esta prueba (al borrarse el esquema de `personas`, se olvidan)
+PROPIAS_POR_ID = {}                 # id de NocoDB (el de la variable `NOCODB_T_...`) -> su tabla de Postgres de prueba
+PROPIAS_POR_NOMBRE = {}             # nombre de la tabla de Postgres -> su tabla (la misma aunque el id de NocoDB cambie por escenario)
+PROPIAS_ID_PRINCIPAL = {}           # nombre de la tabla de Postgres -> el primer id de NocoDB que se registró (el del doble)
+PROPIAS_SEMILLA = {}                # nombre de la tabla de Postgres -> sus filas de partida (las que declara `doble_nocodb`), sin cambios
+
+
+def semilla_propia(id_nocodb, filas):
+    """Guarda las filas de partida de una tabla propia (por su id de NocoDB). Son lo que cada corrida vuelve a sembrar."""
+    PROPIAS_SEMILLA[PROPIAS_POR_ID[id_nocodb]._nombre] = copy.deepcopy(list(filas))
+
+
+def semilla_de(id_nocodb, valor):
+    """Una copia de las filas de partida de la tabla `id_nocodb` para sembrar un doble. Si es propia, son sus filas de partida (no las
+    vivas de Postgres, que pueden traer las de otra corrida); si no, una copia de `valor`."""
+    if id_nocodb in PROPIAS_POR_ID and PROPIAS_POR_ID[id_nocodb]._nombre in PROPIAS_SEMILLA:
+        return copy.deepcopy(PROPIAS_SEMILLA[PROPIAS_POR_ID[id_nocodb]._nombre])
+    return copy.deepcopy(valor)
+_TIPO_NOCODB_A_PG = {"Number": "bigint", "SingleLineText": "text", "LongText": "text", "DateTime": "timestamp"}
+
+
+class TablaPropiaPG(FichasPG):
+    """Una tabla propia de Personas en Postgres de prueba (`bandeja_personas`, `personas_quitadas`, ...)."""
+
+    def __init__(self, nombre, ddl, tipos):
+        FichasPG.__init__(self, nombre, ddl)
+        self._tipos_nuevos = dict(tipos)
+
+    def reemplazar(self, filas):
+        """Como NocoDB al sembrar: la tabla vuelve a sus filas de partida y su numeración (la secuencia de `Id`) empieza de nuevo."""
+        with self._candado:
+            self.reiniciar(list(filas))
+    def __repr__(self):
+        return "TablaPropiaPG(%s, %d filas)" % (self._nombre, len(self._filas()))
+
+
+def registrar_tabla_propia(id_nocodb, nombre, columnas_nocodb):
+    """Una tabla propia con el id de NocoDB del doble. `columnas_nocodb` es el dict de tipos de NocoDB que declara el programa
+    (`personas.BANDEJA_COLUMNAS` y compañía): de ahí salen el DDL y los tipos de Postgres, sin teclearlos aquí."""
+    tipos = {c: _TIPO_NOCODB_A_PG[t] for c, t in columnas_nocodb.items()}
+    ddl = ", ".join('"%s" %s' % (c, t) for c, t in tipos.items())
+    store = TablaPropiaPG(nombre, ddl, tipos)
+    PROPIAS.append(store)
+    PROPIAS_POR_ID[id_nocodb] = store
+    PROPIAS_POR_NOMBRE[nombre] = store
+    PROPIAS_ID_PRINCIPAL.setdefault(nombre, id_nocodb)
+    return store
+
+
+def alias_tabla_propia(id_nocodb, nombre):
+    """Otro id de NocoDB para la misma tabla propia (un escenario que pone su propio id en la variable). En Postgres es una sola tabla:
+    lo que el escenario siembra con su id es lo que lee y escribe el programa con ese mismo id."""
+    PROPIAS_POR_ID[id_nocodb] = PROPIAS_POR_NOMBRE[nombre]
+
+
+def espiar_tablas_propias(doble):
+    """Anota en el doble cada pedido a las tablas propias (`base.tabla_propia_pg`) como lo recibiría NocoDB: misma ruta, método, query y
+    cuerpo. Antes de ejecutar, pregunta al doble qué hacer (`decidir_escritura`: normal, falla o miente), igual que el espía de los
+    procesos (espia_proceso/). Los datos siguen en Postgres; la traza (`pedidos`) y los contadores quedan en el doble. Se deshace al apagar."""
+    import base
+    original = base.tabla_propia_pg
+    ids = dict(PROPIAS_ID_PRINCIPAL)                # tabla de Postgres -> el id de NocoDB del doble
+
+    def espia(method, tabla, resto, body=None, query=None):
+        verbo = str(method or "").strip().upper()
+        ruta = "/api/v2/tables/%s%s" % (ids.get(tabla, tabla), resto)
+        q = {k: str(v) for k, v in sorted((query or {}).items())}
+        datos = {"metodo": verbo, "ruta": ruta, "query": q, "cuerpo": None if verbo == "GET" else body}
+        if hasattr(doble, "pedidos"):
+            doble.pedidos.append(dict(datos))
+        accion = doble.decidir_escritura(datos).get("accion", "normal") if hasattr(doble, "decidir_escritura") else "normal"
+        if accion == "falla":
+            if verbo == "GET":
+                if hasattr(doble, "caidas_servidas"):
+                    doble.caidas_servidas += 1
+                raise base.ErrorDeLecturaPg("falla a propósito (la base no contesta)")
+            base._mi_pedido.escrituras = base.escrituras_mandadas_en_este_pedido() + 1     # la escritura salió y no contestó: cuenta
+            raise base.ErrorDeNocodb(500, "doble: la base no contesta (a propósito)")
+        if accion == "miente":
+            return {"Id": (body or {}).get("Id")}
+        try:
+            salida = original(method, tabla, resto, body, query)
+        except base.ErrorDeLecturaPg:
+            if verbo == "GET" and hasattr(doble, "caidas_servidas"):
+                doble.caidas_servidas += 1
+            raise
+        if verbo == "GET" and hasattr(doble, "lecturas"):
+            doble.lecturas += 1
+        return salida
+    base.tabla_propia_pg = espia
+    doble._al_parar.append(lambda: setattr(base, "tabla_propia_pg", original))
+
+
 class Tablas(dict):
     """Las tablas de un doble. La de `personas` es `STORE` (Postgres); las demás, listas de dicts. Asignar la de `personas` reemplaza
     sus filas en Postgres; copiar el dict da listas planas."""
@@ -490,6 +601,9 @@ class Tablas(dict):
         if clave == T_PERSONAS:
             STORE.reemplazar(valor)
             dict.__setitem__(self, clave, STORE)
+        elif clave in PROPIAS_POR_ID:
+            PROPIAS_POR_ID[clave].reemplazar(valor)
+            dict.__setitem__(self, clave, PROPIAS_POR_ID[clave])
         else:
             dict.__setitem__(self, clave, valor)
 

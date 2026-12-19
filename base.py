@@ -290,6 +290,9 @@ def nc(method, path, body=None, query=None):
     `leer_personas_pg`, con la misma forma. Ningún respaldo: si Postgres falla, levanta."""
     if str(method or "").strip().upper() == "GET" and _RUTA_PERSONAS.match(str(path or "")):
         return leer_personas_pg(path, query or {})
+    propia = _tabla_propia_de_ruta(path)
+    if propia is not None:
+        return tabla_propia_pg(method, propia[0], propia[1], body, query)
     return _nc_directo(method, path, body, query)
 
 
@@ -298,12 +301,14 @@ def nc(method, path, body=None, query=None):
 # `CreatedAt`, `UpdatedAt`), vacíos y nulos, fechas en texto de NocoDB, `where` simple con `~and`/`~or`, `limit`/`offset`,
 # `pageInfo`. NO trae todavía (es P5, enlaces): las claves de enlace que NocoDB añade a una lectura sin `fields`
 # (`sesiones`, `pagos`, `proyectos`, `inscripciones`, `inscripciones1`, `asistencias_link`, `Maestro Clientes`, `_nc_m2m_*`).
-# Escrituras y lecturas de otras tablas: siguen como estaban.
+# Las cuatro tablas propias (`bandeja_personas`, `personas_quitadas`, `uniones_personas`, `personas_anotaciones`) van por
+# `tabla_propia_pg`, más abajo. Las demás tablas siguen en NocoDB, como estaban.
 PG_ESQUEMA = "pzp7kuwj8pmpxn5"          # esquema donde NocoDB guarda la base CDS CRM (medido en producción el 19-dic-2026)
 PG_TABLA_PERSONAS = "personas"
 _RUTA_PERSONAS = re.compile(r"/api/v2/tables/" + re.escape(T_PERSONAS) + r"/records(?:/(\d+))?\Z")
 _PG_PARAMETROS_LISTA = frozenset({"fields", "where", "limit", "offset"})
 _PG_PARAMETROS_UNA = frozenset({"fields"})
+_PG_PARAMETROS_LISTA_PROPIAS = _PG_PARAMETROS_LISTA | {"sort"}   # las tablas propias: `sort` solo por `Id` (ver _leer_tabla_pg)
 _PG_TITULO_A_COLUMNA = {"Id": "id", "CreatedAt": "created_at", "UpdatedAt": "updated_at"}
 _PG_COLUMNA_A_TITULO = {"id": "Id", "created_at": "CreatedAt", "updated_at": "UpdatedAt"}
 _PG_SISTEMA = frozenset({"__nc_deleted", "nc_order", "nc_row_meta", "created_by", "updated_by"})
@@ -312,7 +317,7 @@ _PG_CLAUSULA = re.compile(r"\(([A-Za-z_][A-Za-z0-9_]{0,63}),(eq|neq|gt|gte|lt|lt
 _PG_OPERADOR_SQL = {"eq": "=", "neq": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 _PG_LIMITE_POR_DEFECTO = 25             # lo que NocoDB pide cuando no hay `limit`
 _pg_hilo = threading.local()
-_pg_meta = {"columnas": None}
+_pg_meta = {"columnas": None, "tablas": {}}
 _pg_candado = threading.Lock()
 
 
@@ -345,18 +350,28 @@ def _pg_cortar_conexion():
             pass
 
 
-def _pg_columnas():
-    """Nombre físico -> tipo de cada columna de `personas` en Postgres. Se lee una vez por proceso."""
+def _pg_columnas_de(tabla=PG_TABLA_PERSONAS):
+    """Nombre físico -> tipo de cada columna de `tabla` en Postgres. Se lee una vez por proceso (`_pg_meta`)."""
     with _pg_candado:
-        if _pg_meta["columnas"] is None:
+        guardado = _pg_meta["columnas"] if tabla == PG_TABLA_PERSONAS else _pg_meta["tablas"].get(tabla)
+        if guardado is None:
             with _pg_conexion().cursor() as cur:
                 cur.execute("SELECT column_name, data_type FROM information_schema.columns "
-                            "WHERE table_schema = %s AND table_name = %s", (PG_ESQUEMA, PG_TABLA_PERSONAS))
+                            "WHERE table_schema = %s AND table_name = %s", (PG_ESQUEMA, tabla))
                 cols = {r[0]: r[1] for r in cur.fetchall()}
             if not cols:
-                raise ErrorDeLecturaPg("Postgres no tiene la tabla de Personas (esquema y tabla de base.py)")
-            _pg_meta["columnas"] = cols
-        return _pg_meta["columnas"]
+                raise ErrorDeLecturaPg("Postgres no tiene la tabla " + (
+                    "de Personas (esquema y tabla de base.py)" if tabla == PG_TABLA_PERSONAS else tabla))
+            if tabla == PG_TABLA_PERSONAS:
+                _pg_meta["columnas"] = cols
+            else:
+                _pg_meta["tablas"][tabla] = cols
+            guardado = cols
+        return guardado
+
+
+def _pg_columnas():
+    return _pg_columnas_de(PG_TABLA_PERSONAS)
 
 
 def _pg_sale_fuera(col):
@@ -427,17 +442,26 @@ def leer_personas_pg(ruta, query):
     """La puerta de lectura de `personas`. `ruta` es `/api/v2/tables/<T_PERSONAS>/records` (lista, con `pageInfo`) o
     `.../records/<Id>` (una fila; `ErrorDeNocodb(404)` si no existe). Un fallo de Postgres sale como `ErrorDeLecturaPg`:
     «no existe» y «no pude leer» no se confunden."""
-    from psycopg import sql
     m = _RUTA_PERSONAS.match(str(ruta or ""))
     if not m:
         raise ErrorDeLecturaPg("ruta que la puerta de Personas no lee")
+    return _leer_tabla_pg(PG_TABLA_PERSONAS, m.group(1), query)
+
+
+def _leer_tabla_pg(nombre, id_una, query):
+    """La lectura por Postgres de una tabla (`personas` o una de las cuatro propias). `id_una` es el `Id` de una fila o `None` (lista)."""
+    from psycopg import sql
     query = dict(query or {})
-    una = m.group(1) is not None
-    extra = set(query) - (_PG_PARAMETROS_UNA if una else _PG_PARAMETROS_LISTA)
+    una = id_una is not None
+    if una:
+        permitidos = _PG_PARAMETROS_UNA
+    else:
+        permitidos = _PG_PARAMETROS_LISTA if nombre == PG_TABLA_PERSONAS else _PG_PARAMETROS_LISTA_PROPIAS
+    extra = set(query) - permitidos
     if extra:
         raise ErrorDeLecturaPg("parámetro que la puerta de Personas no lleva: " + ",".join(sorted(extra)))
     try:
-        cols = _pg_columnas()
+        cols = _pg_columnas_de(nombre)
         visibles = None
         if str(query.get("fields") or "").strip():
             # Una clave de enlace de NocoDB no está en Postgres: se pide y no sale (lo mismo que antes, cuando NocoDB no la traía
@@ -453,27 +477,32 @@ def leer_personas_pg(ruta, query):
         titulos = [_PG_COLUMNA_A_TITULO.get(c, c) for c in columnas]
         salida_de = (lambda d: d) if visibles is None else (lambda d: {k: v for k, v in d.items() if k in visibles})
         seleccion = sql.SQL(", ").join(sql.Identifier(c) for c in columnas)
-        tabla = sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(PG_TABLA_PERSONAS))
+        tabla = sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(nombre))
         vivas = sql.SQL("{} IS NOT TRUE").format(sql.Identifier("__nc_deleted"))
         conexion = _pg_conexion()
         if una:
             with conexion.cursor() as cur:
                 cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} AND {} = %s").format(
-                    seleccion, tabla, vivas, sql.Identifier("id")), (int(m.group(1)),))
+                    seleccion, tabla, vivas, sql.Identifier("id")), (int(id_una),))
                 fila = cur.fetchone()
             if fila is None:
                 raise ErrorDeNocodb(404, "Personas: la fila no existe (lectura por Postgres)")
             return salida_de({t: _pg_valor(v) for t, v in zip(titulos, fila)})
+        if query.get("sort") not in (None, "", "Id", "-Id"):
+            raise ErrorDeLecturaPg("sort que la puerta no lleva: solo Id o -Id")
+        if query.get("sort") not in (None, "") and nombre == PG_TABLA_PERSONAS:
+            raise ErrorDeLecturaPg("sort que la puerta de Personas no lleva")
         limite = _pg_entero(query, "limit", 1, _PG_LIMITE_POR_DEFECTO)
         desde = _pg_entero(query, "offset", 0, 0)
         if query.get("where") in (None, ""):
             condicion, valores = vivas, ()
         else:
             condicion, valores = _pg_condicion(query["where"], cols, vivas)
+        sentido = " DESC" if query.get("sort") == "-Id" else ""      # `sort` solo llega como `Id` o `-Id` (la bandeja pide `Id`)
         with conexion.cursor() as cur:
             cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(tabla, condicion), valores)
             total = cur.fetchone()[0]
-            cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {} LIMIT %s OFFSET %s").format(
+            cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {}" + sentido + " LIMIT %s OFFSET %s").format(
                 seleccion, tabla, condicion, sql.Identifier("id")), tuple(valores) + (limite, desde))
             filas = cur.fetchall()
         lista = [salida_de({t: _pg_valor(v) for t, v in zip(titulos, f)}) for f in filas]
@@ -486,6 +515,155 @@ def leer_personas_pg(ruta, query):
         _pg_cortar_conexion()
         raise ErrorDeLecturaPg("no se pudo leer Personas en Postgres (" + type(e).__name__ + ")") from e
 
+
+# ---------- Tablas propias de Personas directo en Postgres (P3 de `escrituras-directas`, 19-dic-2026) ----------
+# `bandeja_personas`, `personas_quitadas`, `uniones_personas` y `personas_anotaciones` se leen y se escriben en la base por esta
+# puerta, con la forma que daba NocoDB. Se reconocen por el id de NocoDB de su variable (`NOCODB_T_...`), el mismo que llega en la ruta.
+# Sin enlaces: una ruta `/links/` o un `DELETE` se rechaza con 400, no se ignora (ningún llamador de estas cuatro lo usa).
+# Las columnas salen de la base (information_schema): un nombre que la base no tiene es 400 y no se guarda nada.
+ESCRITOR_PG = "personas"            # created_by / updated_by: quién escribe (NocoDB ponía el usuario del token)
+_RUTA_TABLA = re.compile(r"/api/v2/tables/([^/?]+)(/.*)?\Z")
+_RUTA_REGISTRO_PROPIO = re.compile(r"/records(?:/(\d+))?\Z")
+_PG_NO_SE_ESCRIBE = frozenset({"id", "created_at", "updated_at", "created_by", "updated_by"}) | _PG_SISTEMA
+_PG_TEXTO = ("text", "character varying")
+
+
+def _tablas_propias_ids():
+    """{id de NocoDB: tabla de Postgres} de las cuatro tablas propias, con los ids que tenga cada variable ahora. Las vacías, fuera."""
+    pares = ((T_BANDEJA_PERSONAS, "bandeja_personas"), (T_PERSONAS_QUITADAS, "personas_quitadas"),
+             (T_UNIONES_PERSONAS, "uniones_personas"), (T_PERSONAS_ANOTACIONES, "personas_anotaciones"))
+    return {tid: tabla for tid, tabla in pares if tid}
+
+
+def _tabla_propia_de_ruta(path):
+    """`(tabla de Postgres, resto de la ruta)` si la ruta es de una de las cuatro; `None` si es de otra tabla."""
+    m = _RUTA_TABLA.match(str(path or ""))
+    if not m:
+        return None
+    tabla = _tablas_propias_ids().get(m.group(1))
+    return None if tabla is None else (tabla, m.group(2) or "")
+
+
+def _tabla_sql(tabla):
+    from psycopg import sql
+    return sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(tabla))
+
+
+def _sin_vacias_de_propia(salida):
+    """Una lectura de una tabla propia sin las columnas vacías (NULL) de cada fila. La App, leyendo las mismas tablas por el doble de
+    NocoDB, recibe las filas sin esas columnas (la foto del contrato); la puerta hace lo mismo para que la respuesta sea igual."""
+    if isinstance(salida, dict) and isinstance(salida.get("list"), list):
+        salida["list"] = [{k: v for k, v in f.items() if v is not None} for f in salida["list"]]
+        return salida
+    if isinstance(salida, dict):
+        return {k: v for k, v in salida.items() if v is not None}
+    return salida
+
+
+def tabla_propia_pg(method, tabla, resto, body=None, query=None):
+    """La puerta de las cuatro tablas propias. `resto` es la ruta sin `/api/v2/tables/<id>` (p. ej. `/records` o `/records/12`).
+    Lectura: la misma de `personas` (`_leer_tabla_pg`). Escritura: POST o PATCH, cada una en su transacción (`_escribir_tabla_pg`)."""
+    verbo = str(method or "").strip().upper()
+    m = _RUTA_REGISTRO_PROPIO.match(str(resto or ""))
+    if not m:
+        raise ErrorDeNocodb(400, "Personas: la ruta de %s no la hace la puerta de Postgres (%s %s)" % (tabla, verbo, resto))
+    if verbo in _VERBOS_QUE_LEEN:
+        return _sin_vacias_de_propia(_leer_tabla_pg(tabla, m.group(1), query or {}))
+    if verbo not in ("POST", "PATCH") or query:
+        raise ErrorDeNocodb(400, "Personas: %s sobre %s no se hace por la puerta de Postgres" % (verbo, tabla))
+    return _escribir_tabla_pg(verbo, tabla, m.group(1), body)
+
+
+def _columnas_de_escritura(cuerpo, cols, tabla):
+    """El cuerpo de NocoDB como columnas de Postgres. Un nombre que la base no tiene, o que la puerta no escribe, es 400."""
+    salida = {}
+    for titulo, valor in cuerpo.items():
+        if titulo == "Id":
+            continue
+        columna = _PG_TITULO_A_COLUMNA.get(titulo, titulo) if isinstance(titulo, str) else titulo
+        if not isinstance(titulo, str) or not _PG_CAMPO.match(titulo) or columna not in cols \
+                or columna in _PG_NO_SE_ESCRIBE or _pg_sale_fuera(columna):
+            raise ErrorDeNocodb(400, "Personas: columna que la puerta de Postgres no escribe en %s: %s" % (tabla, titulo))
+        if isinstance(valor, (dict, list)):
+            valor = json.dumps(valor, ensure_ascii=False)
+        if valor == "" and cols[columna] not in _PG_TEXTO:
+            valor = None                        # en una columna que no es texto, «» es vacío (como en NocoDB)
+        salida[columna] = valor
+    return salida
+
+
+def _fila_visible(cur, tabla, cols, rid):
+    """La fila `rid` con las columnas que NocoDB muestra, con los nombres de NocoDB (misma forma que una lectura)."""
+    from psycopg import sql
+    visibles = sorted(c for c in cols if c not in _PG_SISTEMA and not _pg_sale_fuera(c))
+    cur.execute(sql.SQL("SELECT {} FROM {} WHERE id = %s").format(
+        sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _tabla_sql(tabla)), (rid,))
+    fila = cur.fetchone()
+    return {_PG_COLUMNA_A_TITULO.get(c, c): _pg_valor(v) for c, v in zip(visibles, fila)}
+
+
+def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo):
+    """POST (fila nueva) o PATCH (columnas del cuerpo a la fila `Id`), en una transacción; devuelve la fila como la daba NocoDB.
+    Cuenta la escritura en `_mi_pedido` igual que `_nc_directo`: si no se abrió la conexión, no salió y se descuenta."""
+    import psycopg
+    from psycopg import sql
+    if not isinstance(cuerpo, dict):
+        raise ErrorDeNocodb(400, "Personas: el cuerpo de la escritura a %s no es un objeto" % tabla)
+    try:
+        cols = _pg_columnas_de(tabla)
+    except ErrorDeLecturaPg as e:
+        raise ErrorDeNocodb(503, str(e)) from e
+    if verbo == "POST":
+        if "Id" in cuerpo or id_ruta is not None:
+            raise ErrorDeNocodb(400, "Personas: al crear una fila no se manda Id (%s)" % tabla)
+        rid = None
+    else:
+        if "Id" not in cuerpo and id_ruta is None:
+            raise ErrorDeNocodb(400, "Personas: el PATCH a %s no trae Id" % tabla)
+        rid = cuerpo["Id"] if "Id" in cuerpo else int(id_ruta)
+        if isinstance(rid, bool) or not isinstance(rid, int) or (id_ruta is not None and int(id_ruta) != rid):
+            raise ErrorDeNocodb(400, "Personas: el Id del PATCH a %s no es uno solo" % tabla)
+    datos = _columnas_de_escritura(cuerpo, cols, tabla)
+    url = os.environ.get("DATABASE_URL", "").strip()
+    _mi_pedido.escrituras = escrituras_mandadas_en_este_pedido() + 1
+
+    def _no_salio():
+        _mi_pedido.escrituras = max(0, escrituras_mandadas_en_este_pedido() - 1)
+
+    if not url:
+        _no_salio()
+        raise ErrorDeNocodb(503, "Personas: falta DATABASE_URL; %s no se guardó" % tabla)
+    try:
+        con = psycopg.connect(url, connect_timeout=10)
+    except Exception as e:  # noqa: BLE001
+        _no_salio()
+        raise ErrorDeNocodb(503, "Personas: no se pudo conectar a Postgres para escribir %s (%s)" % (tabla, type(e).__name__)) from e
+    try:
+        with con:                               # COMMIT al salir bien; ROLLBACK si algo levanta
+            with con.cursor() as cur:
+                ahora = datetime.now(timezone.utc).replace(tzinfo=None)
+                if verbo == "POST":
+                    datos.update(created_at=ahora, updated_at=ahora, created_by=ESCRITOR_PG, updated_by=ESCRITOR_PG)
+                    cur.execute(sql.SQL("INSERT INTO {} ({}) VALUES ({}) RETURNING id").format(
+                        _tabla_sql(tabla), sql.SQL(", ").join(sql.Identifier(c) for c in datos),
+                        sql.SQL(", ").join(sql.Placeholder() for _ in datos)), tuple(datos.values()))
+                    rid = cur.fetchone()[0]
+                else:
+                    datos.update(updated_at=ahora, updated_by=ESCRITOR_PG)
+                    cur.execute(sql.SQL("UPDATE {} SET {} WHERE id = %s AND __nc_deleted IS NOT TRUE RETURNING id").format(
+                        _tabla_sql(tabla), sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(c)) for c in datos)),
+                        tuple(datos.values()) + (rid,))
+                    if cur.fetchone() is None:
+                        raise ErrorDeNocodb(404, "Personas: la fila %s no existe en %s" % (rid, tabla))
+                return _fila_visible(cur, tabla, cols, rid)
+    except ErrorDeNocodb:
+        raise
+    except (psycopg.DataError, psycopg.IntegrityError, psycopg.ProgrammingError) as e:
+        raise ErrorDeNocodb(400, "Personas: Postgres rechazó la escritura en %s (%s)" % (tabla, type(e).__name__)) from e
+    except Exception as e:  # noqa: BLE001 — se mandó y no se sabe si quedó: cuenta como mandada
+        raise ErrorDeNocodb(503, "Personas: no se pudo guardar en %s (%s)" % (tabla, type(e).__name__)) from e
+    finally:
+        con.close()
 
 # Copiado de mercadeo.py:1321 (en la App, server.py lo re-exporta).
 MERCADEO_ENVIO_ESTADOS = {"pendiente": "Sin decidir", "aprobado": "Aprobado", "quitado": "Quitado", "en_camino": "En camino", "aceptado": "Aceptado por WhatsApp", "no_salio": "No salió"}      # cómo se dice cada estado de un mensaje en la pantalla de Aprobaciones
