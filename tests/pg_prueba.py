@@ -576,6 +576,8 @@ def espiar_tablas_propias(doble):
     cuerpo. Antes de ejecutar, pregunta al doble qué hacer (`decidir_escritura`: normal, falla o miente), igual que el espía de los
     procesos (espia_proceso/). Los datos siguen en Postgres; la traza (`pedidos`) y los contadores quedan en el doble. Se deshace al apagar."""
     import base
+    if not hasattr(base, "tabla_propia_pg"):      # código sin la puerta de Postgres (la copia del código de antes): sus propias van por NocoDB
+        return
     original = base.tabla_propia_pg
     ids = dict(PROPIAS_ID_PRINCIPAL)                # tabla de Postgres -> el id de NocoDB del doble
 

@@ -108,6 +108,18 @@ COLUMNA_INSTRUMENTO = {"title": "instrumento", "uidt": "MultiSelect", "system": 
 # Solo para sacar la foto con el código VIEJO (c0840e4, que lee `personas` por NocoDB): PERSONAS_GOLDEN_CODIGO_VIEJO=1. El código de
 # hoy no lo activa: si llega una lectura de Personas por el doble, es un atajo y la prueba sale roja.
 SIRVE_PERSONAS = os.environ.get("PERSONAS_GOLDEN_CODIGO_VIEJO") == "1"
+# Las columnas que NocoDB da en cada fila de tres tablas propias, medidas en producción el 19-dic-2026 (solo nombres de columnas):
+# siempre las mismas, con null en las vacías. El doble las declara así (no por las claves de sus filas, que omiten lo vacío).
+# `personas_quitadas` no tiene filas en producción: no se midió; sus columnas salen de la declaración del programa (ver abajo).
+COLUMNAS_PROPIAS_PRODUCCION = {
+    TABLA_ANOTACIONES: ["CreatedAt", "Id", "UpdatedAt", "canal", "clase", "cuando", "dicho_el", "ficha_id", "nota", "quien", "valor"],
+    T_BANDEJA: ["CreatedAt", "Id", "UpdatedAt", "acepta", "clave", "confirmada_cuando", "correo", "estado", "ficha_id", "id_whatsapp",
+                "nombre", "nombre_perfil", "origen", "otra_ficha_id", "resuelto_en", "resuelto_por", "resultado", "telefono_dicho",
+                "telefono_meta", "tipo_aviso"],
+    T_UNIONES: ["CreatedAt", "Id", "UpdatedAt", "antes", "clave", "creada_en", "creada_por", "deshecha_en", "deshecha_por", "estado",
+                "plan", "queda_id", "sobra_id", "terminada_en"],
+    T_QUITADAS: ["CreatedAt", "Id", "UpdatedAt"] + sorted(_personas_tipos.QUITAR_REGISTRO_COLUMNAS),
+}
 _CONDICION = re.compile(r"\((\w+),(eq|neq|gt|gte|lt|lte|like),([^)]*)\)")
 _QUERY_PERMITIDA = {"fields", "where", "limit", "offset", "sort"}
 
@@ -116,6 +128,8 @@ def _columnas_de(tabla):
     """Las columnas de una tabla del doble: las de meta si la tabla tiene meta (Personas); si no, la unión de las claves de sus filas."""
     if tabla in COLUMNAS_META:
         return [c["title"] for c in COLUMNAS_META[tabla]]
+    if tabla in COLUMNAS_PROPIAS_PRODUCCION:
+        return list(COLUMNAS_PROPIAS_PRODUCCION[tabla])
     cols = []
     for fila in TABLAS[tabla]:
         for k in fila:
@@ -203,7 +217,9 @@ class Doble:
         return [f for f in filas if cumple(f)]
 
     def responder(self, metodo, ruta, query):
-        if pg_prueba.es_ruta_de_tabla_propia(ruta):          # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí
+        # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí. Con `PERSONAS_GOLDEN_CODIGO_VIEJO=1` (la copia
+        # del código de antes de las propias por Postgres) sí llega aquí: se contesta desde sus filas, como NocoDB.
+        if pg_prueba.es_ruta_de_tabla_propia(ruta) and not SIRVE_PERSONAS:
             self.errores.append("%s: %s" % (pg_prueba.ERROR_PROPIA_POR_HTTP, ruta))
             return 500, {"msg": "doble: la tabla propia va por Postgres"}
         if metodo != "GET":
