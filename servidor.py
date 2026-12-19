@@ -11,7 +11,7 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/lucy/buscar  {"q", "limite": 1 a 20}  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): la misma búsqueda
        que `/buscar` (`buscar_para_lucy`), tope 20; cada ficha trae todas las columnas de la tabla MENOS las de la marca de equipo, con `Id`.
   POST /api/servicio/personas/lucy/fichas-por-id  {"ids": [...]}  misma llave: la ficha con todas las columnas de la tabla MENOS las de equipo, y `estado` (`nombres_para_lucy`); «no_existe»
-       si el id no existe; 502 si no se pudo leer. Con esa llave no se abre ninguna otra ruta.
+       si el id no existe; 502 si no se pudo leer. Con esa llave se abren solo estas cuatro rutas de Lucy: estas dos y `por-resolver/decisiones` y `por-resolver/cerrar`.
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
@@ -200,7 +200,7 @@ TEXTOS_RUTA = "/api/servicio/personas/textos"
 CABECERA_TEXTOS_LLAVE = "X-Personas-Portal-Llave"
 ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar en Personas"}
 # Las filas `por_resolver` para Lucy (pieza 1 de `disenos/fichas-por-resolver-lucy`, 10-dic-2026): llave PROPIA (`PERSONAS_LUCY_LLAVE`, cabecera
-# `X-Personas-Lucy-Llave`) que abre SOLO las dos rutas de `personas_por_resolver.py`; ninguna otra llave las abre ni ella abre otras. Variable
+# `X-Personas-Lucy-Llave`) que abre SOLO estas cuatro rutas: `por-resolver/decisiones`, `por-resolver/cerrar` (`personas_por_resolver.py`) y `lucy/buscar` y `lucy/fichas-por-id`; ninguna otra llave las abre ni ella abre otras. Variable
 # vacía: 503, y no se lee NocoDB. Llave mala o ausente: 401, y el cuerpo no se lee.
 LLAVE_PERSONAS_LUCY = os.environ.get("PERSONAS_LUCY_LLAVE", "").strip()
 POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR)
