@@ -125,15 +125,20 @@ class TestLista(unittest.TestCase):
 
 class TestSinGoogleId(unittest.TestCase):
     def test_U2_la_tabla_no_tiene_google_id_y_el_borrado_y_la_devolucion_corren(self):
-        with corrida():
-            import psycopg
-            with psycopg.connect(pg_prueba.url(), autocommit=True) as c:      # otra prueba de la corrida pudo dejarla: se quita
-                c.execute('ALTER TABLE "%s"."personas" DROP COLUMN IF EXISTS google_id' % base.PG_ESQUEMA)
-            self.assertNotIn("google_id", columnas_tabla(), "la tabla de prueba tiene que ser como la de producción")
-            antes = fila(FICHA)
-            self.assertEqual(borrar()[0], 200)
-            self.assertEqual(devolver()[0], 200)
-            self.assertEqual(sin_fecha(fila(FICHA)), sin_fecha(antes))
+        import psycopg
+        try:
+            with corrida():
+                with psycopg.connect(pg_prueba.url(), autocommit=True) as c:      # otra prueba de la corrida pudo dejarla: se quita
+                    c.execute('ALTER TABLE "%s"."personas" DROP COLUMN IF EXISTS google_id' % base.PG_ESQUEMA)
+                self.assertNotIn("google_id", columnas_tabla(), "la tabla de prueba tiene que ser como la de producción")
+                antes = fila(FICHA)
+                self.assertEqual(borrar()[0], 200)
+                self.assertEqual(devolver()[0], 200)
+                self.assertEqual(sin_fecha(fila(FICHA)), sin_fecha(antes))
+        finally:
+            # Las pruebas siguientes resiembran con `google_id`: la columna vuelve (como la dejaba `pg_prueba` antes).
+            with psycopg.connect(pg_prueba.url(), autocommit=True) as c:
+                c.execute('ALTER TABLE "%s"."personas" ADD COLUMN IF NOT EXISTS google_id text' % base.PG_ESQUEMA)
 
 
 # Las nueve casillas del borrado, escritas aquí a mano (no sacadas de `UNION_COLUMNAS_QUE_SE_VACIAN`): si una sale de esa lista, la prueba la ve.
