@@ -151,7 +151,7 @@ def _dato_para_pedido(pedido, por_id):
     `{id, estado «unida», unida_a}` sin datos de la ficha."""
     f = por_id.get(pedido)
     if f is None:
-        return None
+        return {"id": pedido, "estado": "no_existe"}
     if personas.ficha_quitada(f):
         return _dato_de_proyectos(pedido, f, "quitada")
     if not personas.ficha_unida(f):
@@ -171,10 +171,12 @@ def _dato_para_pedido(pedido, por_id):
 
 def nombres_por_id(s, cuerpo):
     """La lectura de fichas para la página de Proyectos (`POST /api/servicio/personas/proyectos/nombres`, llave propia de Proyectos).
-    Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [...]}`, en el orden
-    de los ids pedidos, sin repetidos; cada una es la ficha completa con `estado` (`_dato_para_pedido`). Un id que no existe no sale.
-    Una ficha unida sale como la que quedó, con `unida_desde`; una quitada, con `estado` «quitada». Lista vacía: `[]` sin leer. Ante
-    fallo de lectura: 502 con el mismo texto fijo."""
+    Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [...]}`, UNA
+    entrada por cada id pedido distinto, en el orden en que se pidieron (un id repetido en el pedido da una sola entrada). Cada entrada
+    es la ficha completa con `estado` (`_dato_para_pedido`), o `{id, estado «no_existe»}` si el id no existe. Para saber a qué id pedido
+    corresponde una entrada: si la ficha es viva, quitada o no existe, `id` es el pedido; si la ficha estaba unida, `id` es la ficha que
+    quedó y `unida_desde` es el id pedido (por eso la misma `id` puede salir dos veces, una por cada id pedido). Lista vacía: `[]` sin
+    leer. Ante fallo de lectura: 502 con el mismo texto fijo."""
     if not (isinstance(cuerpo, dict) and set(cuerpo) == {"ids"} and isinstance(cuerpo["ids"], list)
             and len(cuerpo["ids"]) <= NOMBRES_IDS_MAX and all(_entero_en(i, 1, None) for i in cuerpo["ids"])):
         return 400, {"ok": False, "error": "El pedido de nombres es {\"ids\": [1 a 50 enteros]}."}
@@ -190,8 +192,7 @@ def nombres_por_id(s, cuerpo):
         i = personas._anotaciones_entero(f.get("Id"))
         if i is not None:
             por_id[i] = f
-    salida = [d for d in (_dato_para_pedido(i, por_id) for i in pedidos) if d is not None]
-    return 200, {"personas": salida}
+    return 200, {"personas": [_dato_para_pedido(i, por_id) for i in pedidos]}
 
 
 TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
