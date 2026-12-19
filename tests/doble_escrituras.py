@@ -71,10 +71,11 @@ class DobleEscrituras:
         self.parejas = dict(parejas or {})
         # Las tablas: `personas` va a Postgres de prueba (esquema limpio por doble: vuelve a las filas de partida de `doble_nocodb`).
         self.tablas = pg_prueba.Tablas()
+        # `personas` primero: su primer reinicio borra el esquema y con él las tablas propias (P3); las semillas de esas van después.
+        self.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
         for t, filas in doble_nocodb.TABLAS.items():
             if t != doble_nocodb.T_PERSONAS:
                 self.tablas[t] = pg_prueba.semilla_de(t, filas)
-        self.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
         # Con una caída de GET, la base de Personas no contesta (la lectura de Personas es de Postgres, no de este doble).
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in set(caidas) else (pg_prueba.url() or "")
         self.meta = dict(doble_nocodb.COLUMNAS_META)
