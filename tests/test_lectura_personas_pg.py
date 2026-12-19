@@ -189,6 +189,12 @@ class TestListas(_Base):
         self.assertEqual(primera["pageInfo"]["totalRows"], 7)
         self.assertFalse(primera["pageInfo"]["isLastPage"])
 
+    def test_L4_sin_limit_pide_25_como_nocodb(self):
+        r = base.leer_personas_pg(RUTA, {"fields": "Id"})
+        self.assertEqual(r["pageInfo"]["pageSize"], 25)
+        self.assertEqual(r["pageInfo"]["page"], 1)
+        self.assertEqual(len(r["list"]), 7)
+
     def test_L4_cuenta_con_where(self):
         r = base.leer_personas_pg(RUTA, {"where": "(credito,gt,0)", "limit": 1, "fields": "Id"})
         self.assertEqual(r["pageInfo"]["totalRows"], 3)
