@@ -121,22 +121,24 @@ class ContratoConLaApp(unittest.TestCase):
         """Pasa por `panel_reenvio.calcular_personas` (el cliente real de la App, en su propio proceso) contra el servidor real del
         programa (HTTP, con el doble de NocoDB). Cada nombre del grupo tiene que dar `coincide` por la comparación de la App."""
         cubiertos, casos, meta = set(), [], []
-        with tc.Servidor() as s:
-            entorno = {"PERSONAS_BASE": "http://127.0.0.1:%d" % s.puerto, tc.VARIABLE_LLAVE: tc.LLAVE_CUENTA}
-            for nombre, cuerpo, etiqueta in g.ESCENARIOS:
-                with g.Corrida() as w:
-                    codigo_w, _ = g.escribir(nombre, dict(cuerpo))
-                    escrituras_w = w.escrituras()
-                if codigo_w not in (200, 201) or not escrituras_w:
-                    continue
+        for nombre, cuerpo, etiqueta in g.ESCENARIOS:
+            with g.Corrida() as w:
+                codigo_w, _ = g.escribir(nombre, dict(cuerpo))
+                escrituras_w = w.escrituras()
+            if codigo_w not in (200, 201) or not escrituras_w:
+                continue
+            # Un servidor por escenario: la escritura de arriba deja sus filas en Postgres (la base es una sola), y el cálculo tiene
+            # que ver la base de partida, como la App, que calcula sobre lo que había antes de escribir.
+            with tc.Servidor() as s:
+                entorno = {"PERSONAS_BASE": "http://127.0.0.1:%d" % s.puerto, tc.VARIABLE_LLAVE: tc.LLAVE_CUENTA}
                 s.doble.pedidos.clear()
                 resp = llamar_cliente(self.rama, entorno, nombre, g.cuerpo_del_calculo(nombre, dict(cuerpo)))
                 escrituras_c = [x for x in s.doble.pedidos if x["metodo"] in g.METODOS_ESCRITURA]
                 self.assertEqual(escrituras_c, [], "el cálculo mandó una escritura (%s)" % etiqueta)
-                self.assertTrue(resp.get("calculado"), "el cliente de la App no dio cálculo (%s): %r" % (etiqueta, resp))
-                cubiertos.add(nombre)
-                casos.append({"op": "comparar", "nombre": nombre, "capturadas": _capturadas_de(escrituras_w), "cuenta": resp["cuenta"]})
-                meta.append(etiqueta)
+            self.assertTrue(resp.get("calculado"), "el cliente de la App no dio cálculo (%s): %r" % (etiqueta, resp))
+            cubiertos.add(nombre)
+            casos.append({"op": "comparar", "nombre": nombre, "capturadas": _capturadas_de(escrituras_w), "cuenta": resp["cuenta"]})
+            meta.append(etiqueta)
         self.assertEqual(cubiertos, set(g.GRUPO_A), "algún nombre del grupo no tiene un escenario de éxito")
         for etiqueta, r in zip(meta, preguntar_a_la_app(self.rama, casos)):
             with self.subTest(escenario=etiqueta):

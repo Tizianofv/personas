@@ -168,14 +168,13 @@ class ConVariable(unittest.TestCase):
         cls.salida = tempfile.TemporaryFile()
         cls.guardado_tablas = copy.deepcopy(doble_mod.TABLAS)
         cls.guardado_meta = copy.deepcopy(doble_mod.COLUMNAS_META)
+        cls.proceso, cls.puerto, cls.doble = _arrancar(LLAVE_PROYECTOS, cls.salida)
+        # Después de `_arrancar` (el doble nuevo reinicia la tabla de Postgres a sus filas de partida).
         filas = [dict(f) for f in doble_mod.PERSONAS]
         filas[0].update({"notas": SECRETOS[0], "telefono_2": "18091112233", "instagram": "@p1prueba",
                          "nombre_whatsapp": WHATSAPP_CLIENTE})
         filas[1].update({COL_EQUIPO: True})          # la ficha 2 es del equipo: sin teléfono ni WhatsApp hacia Proyectos
         doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
-        doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] = doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] + [
-            {"title": "notas", "uidt": "LongText", "system": False}]
-        cls.proceso, cls.puerto, cls.doble = _arrancar(LLAVE_PROYECTOS, cls.salida)
 
     @classmethod
     def tearDownClass(cls):
@@ -210,7 +209,7 @@ class ConVariable(unittest.TestCase):
             self.assertNotIn("Id", fila)
             self.assertIn("telefono", fila)
             self.assertIn("nombre_whatsapp", fila)
-        self.assertEqual(set(cliente) - {"id"}, (set(doble_mod.PERSONAS[0]) - {"Id"}) | {"notas", "estado"})
+        self.assertEqual(set(cliente) - {"id"}, (set(doble_mod._columnas_de(doble_mod.T_PERSONAS)) - {"Id"}) | {"estado"})
         self.assertEqual(cliente["estado"], "viva")
         self.assertEqual([f["nombre"] for f in cuerpo["personas"]], ["Persona de prueba 1", "Persona de prueba 2"])
 

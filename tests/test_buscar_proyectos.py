@@ -151,8 +151,6 @@ class ConVariable(unittest.TestCase):
         filas = [dict(f) for f in doble_mod.PERSONAS]
         filas[0].update({"notas": SECRETOS[0], "telefono_2": "18091112233", "instagram": "@p1prueba"})
         doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
-        doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] = doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] + [
-            {"title": "notas", "uidt": "LongText", "system": False}]
 
     @classmethod
     def tearDownClass(cls):

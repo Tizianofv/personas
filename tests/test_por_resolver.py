@@ -40,6 +40,7 @@ import personas_entrada  # noqa: E402
 import personas_equipo  # noqa: E402
 import personas_por_resolver as por_resolver  # noqa: E402
 import doble_nocodb  # noqa: E402
+import pg_prueba  # noqa: E402
 
 GUION = RAIZ / "tools" / "contar_por_resolver.py"
 TIPOS_QUE_LA_REGLA_CONOCE = ("otro_valor", "misma_persona", "llave_repetida")
@@ -360,6 +361,7 @@ class TestGuion(unittest.TestCase):
         with E.Servidor() as s:
             entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "NOCODB_BASE": s.url,
                        "NOCODB_TOKEN": "token-de-prueba", "NOCODB_T_BANDEJA_PERSONAS": E.T_BANDEJA}
+            entorno = pg_prueba.con_url(entorno)      # las fichas se leen de Postgres (DATABASE_URL)
             antes = copy.deepcopy(s.doble.tablas)
             s.doble.pedidos.clear()
             p = subprocess.run([sys.executable, "-B", str(GUION)], env=entorno, capture_output=True, text=True, timeout=120, cwd=str(RAIZ))

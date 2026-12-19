@@ -31,6 +31,8 @@ import urllib.parse
 
 import doble_nocodb
 import pg_prueba
+
+SIRVE_PERSONAS = doble_nocodb.SIRVE_PERSONAS
 import os
 
 T_UNIONES = doble_nocodb.T_UNIONES
@@ -74,7 +76,7 @@ class DobleEscrituras:
                 self.tablas[t] = copy.deepcopy(filas)
         self.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
         # Con una caída de GET, la base de Personas no contesta (la lectura de Personas es de Postgres, no de este doble).
-        os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in set(caidas) else pg_prueba.url()
+        os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in set(caidas) else (pg_prueba.url() or "")
         self.meta = dict(doble_nocodb.COLUMNAS_META)
         self.union = union
         if union:
@@ -169,7 +171,8 @@ class DobleEscrituras:
                 self.caidas_una_vez.discard(metodo)
                 return 500, {"msg": "doble: la base no contesta (una vez)"}
             # La tabla de Personas no se lee por aquí: va por `base.leer_personas_pg` (Postgres). Si llega una lectura, es un atajo del código.
-            if metodo == "GET" and re.fullmatch(r"/api/v2/tables/%s/records(?:/\d+)?" % doble_nocodb.T_PERSONAS, ruta):
+            # Solo la foto de código VIEJO (PERSONAS_GOLDEN_CODIGO_VIEJO=1) puede leer Personas por aquí: ese código lee NocoDB.
+            if metodo == "GET" and not SIRVE_PERSONAS and re.fullmatch(r"/api/v2/tables/%s/records(?:/\d+)?" % doble_nocodb.T_PERSONAS, ruta):
                 self.errores.append("lectura de personas por el doble (debe ir por Postgres): %s" % ruta)
                 return 500, {"msg": "doble: la lectura de personas va por Postgres"}
             if metodo == "GET":
@@ -307,7 +310,7 @@ class DobleEscrituras:
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
         threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         url_doble = "http://127.0.0.1:%d" % self.servidor.server_address[1]
-        pg_prueba.fijar_espia(url_doble)
+        pg_prueba.fijar_espia(url_doble, caida_fila="GET" in self.caidas_fila)
         return url_doble
 
     def parar(self):
