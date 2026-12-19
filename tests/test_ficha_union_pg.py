@@ -133,6 +133,10 @@ class TestSinGoogleId(unittest.TestCase):
             self.assertEqual(sin_fecha(fila(FICHA)), sin_fecha(antes))
 
 
+# Las nueve casillas del borrado, escritas aquí a mano (no sacadas de `UNION_COLUMNAS_QUE_SE_VACIAN`): si una sale de esa lista, la prueba la ve.
+NUEVE_QUE_SE_VACIAN = ("nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "igsid", "caras")
+
+
 class TestBorrarYDevolver(unittest.TestCase):
     def test_U3_quitar_vacia_las_casillas_y_devolver_deja_la_tabla_como_estaba(self):
         with corrida():
@@ -141,12 +145,12 @@ class TestBorrarYDevolver(unittest.TestCase):
                                              "telefono": "18090001101", "telefono_2": "18090001199", "email": "uno@correo.com",
                                              "email_2": "uno.dos@gmail.com", "bsuid": "US.BSUIDUNO1", "igsid": "IG-1", "caras": "AAAABBBB"})
             tabla_antes = tabla_entera()
-            for c in personas.UNION_COLUMNAS_QUE_SE_VACIAN:
+            for c in NUEVE_QUE_SE_VACIAN:
                 self.assertNotIn(fila(FICHA).get(c), (None, ""), "la prueba tiene que partir con %s con valor" % c)
             codigo, datos = borrar()
             self.assertEqual((codigo, datos.get("estado")), (200, "quitada"))
             quitada = fila(FICHA)
-            for c in personas.UNION_COLUMNAS_QUE_SE_VACIAN:
+            for c in NUEVE_QUE_SE_VACIAN:
                 self.assertIn(quitada.get(c), (None, ""), "quitar tiene que vaciar %s" % c)
             self.assertIsNotNone(quitada.get("quitada_el"))
             codigo, datos = devolver()
