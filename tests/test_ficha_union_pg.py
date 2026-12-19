@@ -136,7 +136,13 @@ class TestSinGoogleId(unittest.TestCase):
 class TestBorrarYDevolver(unittest.TestCase):
     def test_U3_quitar_vacia_las_casillas_y_devolver_deja_la_tabla_como_estaba(self):
         with corrida():
+            # Las nueve casillas que el borrado vacía, con valor (en la fila de prueba, varias están vacías y no dirían nada).
+            base.escribir_columnas_de_ficha({"Id": FICHA, "nombre": "Union Uno", "nombre_whatsapp": "WA Uno",
+                                             "telefono": "18090001101", "telefono_2": "18090001199", "email": "uno@correo.com",
+                                             "email_2": "uno.dos@gmail.com", "bsuid": "US.BSUIDUNO1", "igsid": "IG-1", "caras": "AAAABBBB"})
             tabla_antes = tabla_entera()
+            for c in personas.UNION_COLUMNAS_QUE_SE_VACIAN:
+                self.assertNotIn(fila(FICHA).get(c), (None, ""), "la prueba tiene que partir con %s con valor" % c)
             codigo, datos = borrar()
             self.assertEqual((codigo, datos.get("estado")), (200, "quitada"))
             quitada = fila(FICHA)
