@@ -146,7 +146,7 @@ def _dato_de_proyectos(id_, ficha, estado, unida_desde=None):
 
 
 def _dato_para_pedido(pedido, por_id):
-    """Lo que sale por un id pedido, o `None` si la ficha no existe. Viva: su ficha. Quitada: su ficha con `estado` «quitada».
+    """Lo que sale por un id pedido (siempre una entrada). Si no existe: `{id, estado «no_existe»}`. Viva: su ficha. Quitada: su ficha con `estado` «quitada».
     Unida: la ficha que quedó (siguiendo `unida_a`), con `unida_desde` = el id pedido. Si la cadena no se resuelve, sale
     `{id, estado «unida», unida_a}` sin datos de la ficha."""
     f = por_id.get(pedido)
