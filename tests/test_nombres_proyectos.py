@@ -52,7 +52,7 @@ ERROR_LLAVE = {"error": "llave de servicio inválida"}
 SECRETOS = ("nota de prueba secreta", "18091112233", "p1@ejemplo.test", "@p1prueba")   # lo que NUNCA sale a Proyectos
 TELEFONO_CLIENTE = "18097770001"          # el principal de la ficha 1 (cliente): sí sale desde el 18-dic-2026
 WHATSAPP_CLIENTE = "MJ prueba"
-TELEFONO_EQUIPO = "18097770002"           # la ficha 2 es del EQUIPO en esta prueba: su teléfono NO sale
+TELEFONO_EQUIPO = "18097770002"           # la ficha 2 es del EQUIPO en esta prueba: su teléfono SÍ sale (ficha completa)
 COL_EQUIPO = "equipo_miembro"             # base.EQUIPO_COLUMNAS["marca"]
 TOPE = 50
 
@@ -195,7 +195,7 @@ class ConVariable(unittest.TestCase):
             self.assertEqual(cuerpo, ERROR_LLAVE)
             self.assertEqual(self.doble.lecturas, antes, "leyó NocoDB sin la llave de Proyectos: %r" % cabecera)
 
-    def test_N3_con_la_llave_200_y_solo_id_y_nombre_en_toda_la_respuesta(self):
+    def test_N3_con_la_llave_200_y_ficha_completa_en_cada_persona(self):
         codigo, cuerpo = _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
         self.assertEqual(codigo, 200)
         self.assertEqual(sorted(cuerpo), ["personas"])
@@ -295,7 +295,7 @@ class ConVariable(unittest.TestCase):
         self.assertIn("codigo=401", lineas[-2])
         self.assertIn("codigo=400", lineas[-1])
 
-    def test_N9_el_equipo_no_saca_telefono_ni_whatsapp_y_el_cliente_si(self):
+    def test_N9_la_ficha_del_equipo_sale_completa_con_su_telefono(self):
         codigo, cuerpo = _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
         self.assertEqual(codigo, 200)
         cliente, equipo = cuerpo["personas"]
