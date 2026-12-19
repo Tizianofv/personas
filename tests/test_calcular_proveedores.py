@@ -18,6 +18,7 @@ Lo que NO ve (declarado): la llave de envío y la firma del servidor (`clave_env
 ruta, antes de llegar a la validación; el cálculo no los repite). Las lecturas de NocoDB no se comparan, solo las escrituras.
 """
 import base64
+import contextlib
 import ast
 import json
 import os
@@ -73,6 +74,19 @@ CUERPOS = {
     "id_bool": {"id": True, "base": {"Precio_referencia": ""}, "cambios": {"Precio_referencia": "1500"}, "clave_envio": "envio-p-15"},
 }
 VALIDOS = ("precio_nuevo", "precio_mismo_numero", "precio_quitar", "precio_negativo", "cambio_entre_medio", "precio_texto", "sin_base")
+
+
+@contextlib.contextmanager
+def _sin_columna_de_precio():
+    """El escenario «sin columna de precio»: la tabla de Personas del doble NO declara `Precio_referencia`. En producción la columna
+    existe (DDL medido el 19-dic-2026); aquí se quita del meta solo para este escenario."""
+    original = doble_nocodb.COLUMNAS_META
+    doble_nocodb.COLUMNAS_META = {k: ([c for c in v if c["title"] != "Precio_referencia"] if k == doble_nocodb.T_PERSONAS else v)
+                                  for k, v in original.items()}
+    try:
+        yield
+    finally:
+        doble_nocodb.COLUMNAS_META = original
 
 
 def _cuerpo_del_calculo(ruta, cuerpo):
@@ -188,7 +202,7 @@ class ParejaConLaEscritura(unittest.TestCase):
 
     def test_G3_la_columna_que_no_es_numero_da_502_fijado_a_mano(self):
         for ruta in RUTAS:
-            with self.subTest(ruta=ruta), Corrida(columnas_personas=()) as c:
+            with self.subTest(ruta=ruta), _sin_columna_de_precio(), Corrida(columnas_personas=()) as c:
                 codigo, datos = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS["precio_nuevo"]), QUIEN)
                 self.assertEqual((codigo, datos), (502, {"error": FIJO_SIN_COLUMNA, "estado": "no_guardado"}))
                 self.assertEqual(c.escrituras(), [])
@@ -320,13 +334,14 @@ class ContratoConLaApp(unittest.TestCase):
 
     def test_la_app_sin_columna_de_precio_da_lo_mismo_que_el_calculo(self):
         for ruta in RUTAS:
-            doble_app = doble_escrituras.DobleEscrituras(columnas_personas=())
+            with _sin_columna_de_precio():
+                doble_app = doble_escrituras.DobleEscrituras(columnas_personas=())
             doble_app.url = doble_app.arrancar()
             try:
                 codigo_app, datos_app, escrituras_app = _app(doble_app, ruta, dict(CUERPOS["precio_nuevo"]))
             finally:
                 doble_app.parar()
-            with Corrida(columnas_personas=()) as c:
+            with _sin_columna_de_precio(), Corrida(columnas_personas=()) as c:
                 codigo_c, datos_c = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS["precio_nuevo"]), QUIEN)
             self.assertEqual(escrituras_app, [], "la App sin columna escribió (%s)" % ruta)
             self.assertEqual((codigo_c, datos_c), (codigo_app, datos_app), "sin columna (%s)" % ruta)

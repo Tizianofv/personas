@@ -215,7 +215,9 @@ class TestModoQueCuenta(unittest.TestCase):
         fd, salida = tempfile.mkstemp(suffix=".txt")
         os.close(fd)
         self.addCleanup(os.unlink, salida)
-        with mock.patch.object(base, "_nc_directo", side_effect=lambda m, p, body=None, query=None: solo_get(m, p, body, query)), \
+        # Las lecturas de `personas` van por la puerta de Postgres (`leer_personas_pg`): se llevan al doble de esta prueba.
+        with mock.patch.object(base, "leer_personas_pg", side_effect=lambda ruta, query=None: solo_get("GET", ruta, None, query)), \
+                mock.patch.object(base, "_nc_directo", side_effect=lambda m, p, body=None, query=None: solo_get(m, p, body, query)), \
                 mock.patch.object(equipo_columnas, "_pedir", side_effect=solo_get), \
                 mock.patch.object(ec, "escribir", side_effect=AssertionError("escribir sin --de-verdad")):
             with redirect_stdout(io.StringIO()):
@@ -275,7 +277,8 @@ class TestEscribir(unittest.TestCase):
         sal = os.path.join(tmp, "cuentas.txt")
 
         def correr():
-            with mock.patch.object(base, "_nc_directo", side_effect=doble.pedir), \
+            with mock.patch.object(base, "leer_personas_pg", side_effect=lambda ruta, query=None: doble.pedir("GET", ruta, None, query)), \
+                    mock.patch.object(base, "_nc_directo", side_effect=doble.pedir), \
                     mock.patch.object(equipo_columnas, "_pedir", side_effect=doble.pedir):
                 with redirect_stdout(io.StringIO()):
                     return ec.main(["--de-verdad", "--salida", sal, "--equivalencias", eq, "--perfiles", perfiles_path])

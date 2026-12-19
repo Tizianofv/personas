@@ -6,7 +6,8 @@ Dos garantías. Todo sale del disco, salvo el texto del Procfile (que se parsea)
 1. El Procfile tiene una sola línea `web:` y su comando es `python3 <archivo>`. Ese archivo tiene que ser el ÚNICO .py de la
    raíz del repo con la guarda `if __name__ == "__main__":` a nivel de módulo (se busca por AST en cada .py de la raíz).
 2. Los import de los módulos del programa (los .py de la raíz; no `tests/` ni `tools/`) son de la biblioteca estándar o
-   módulos propios de la raíz, y `requirements.txt` no lista ninguna dependencia (solo comentarios o líneas vacías).
+   módulos propios de la raíz, o `psycopg` (la única dependencia externa, la del Postgres que lee la tabla `personas`, P1 y P2 de
+   la mudanza de NocoDB, 19-dic-2026). `requirements.txt` lista exactamente esa dependencia, y solo esa.
 
 FRONTERA (declarada, no vigilada): solo se miran import escritos en código fijo (`import x`, `from x import y`). No se ve un
 import con nombre calculado (`importlib.import_module(variable)`), ni código que se baje o se cargue por ruta, ni lo que
@@ -15,6 +16,7 @@ intérprete lo trae (3.10 o más); si no (el `/usr/bin/python3` de esta máquina
 compilado en el intérprete o su archivo esté dentro de la carpeta `stdlib` de `sysconfig` y fuera de `site-packages`.
 """
 import ast
+import re
 import importlib.util
 import os
 import shlex
@@ -23,6 +25,7 @@ import sysconfig
 import unittest
 from pathlib import Path
 
+DEPENDENCIA_DECLARADA = "psycopg"   # la única dependencia externa del programa (Postgres de la tabla personas)
 RAIZ = Path(__file__).resolve().parent.parent
 RUTA_STD = os.path.realpath(sysconfig.get_paths()["stdlib"])
 
@@ -105,16 +108,22 @@ class ArranqueRailway(unittest.TestCase):
         self.assertGreater(len(archivos), 0, "no hay .py en la raíz del repo")
         propios = _propios()
         externos = []
+        usados = set()
         for archivo in archivos:
             for nombre, linea in _imports_de_nivel_superior(archivo):
                 if nombre in propios or _es_estandar(nombre):
                     continue
+                if nombre == DEPENDENCIA_DECLARADA:
+                    usados.add(nombre)
+                    continue
                 externos.append("%s:%d import %s" % (archivo.name, linea, nombre))
-        self.assertEqual(externos, [], "imports que no son biblioteca estándar ni del repo")
+        self.assertEqual(externos, [], "imports que no son biblioteca estándar ni del repo ni la dependencia declarada")
+        self.assertEqual(usados, {DEPENDENCIA_DECLARADA}, "la dependencia declarada no se importa (o no está)")
 
         requisitos = (RAIZ / "requirements.txt").read_text(encoding="utf-8").splitlines()
-        dependencias = [l for l in requisitos if l.strip() and not l.strip().startswith("#")]
-        self.assertEqual(dependencias, [], "requirements.txt lista dependencias: %r" % dependencias)
+        dependencias = [l.strip() for l in requisitos if l.strip() and not l.strip().startswith("#")]
+        nombres = {re.split(r"[\[<>=!~ ]", d, maxsplit=1)[0] for d in dependencias}
+        self.assertEqual(nombres, {DEPENDENCIA_DECLARADA}, "requirements.txt lista otra cosa que la dependencia declarada: %r" % dependencias)
 
 
 if __name__ == "__main__":

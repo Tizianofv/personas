@@ -15,6 +15,7 @@ import atexit
 import copy
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -50,6 +51,38 @@ _TIPOS = {"credito": "numeric", "unida_a": "bigint", "Visitas": "bigint", "Ultim
 _SISTEMA = frozenset({"__nc_deleted", "nc_order", "nc_row_meta", "created_by", "updated_by"})
 _TITULO_A_COLUMNA = {"Id": "id", "CreatedAt": "created_at", "UpdatedAt": "updated_at"}
 _COLUMNA_A_TITULO = {"id": "Id", "created_at": "CreatedAt", "updated_at": "UpdatedAt"}
+
+def uidt_produccion():
+    """El tipo de NocoDB (`uidt`) de cada columna visible de `personas`, a partir del tipo del DDL: numeric → Decimal, bigint → Number,
+    date → Date, boolean → Checkbox, texto → SingleLineText; Id → Number; las fechas de sistema → DateTime. Así `formas_de_ficha` ve el
+    mismo tipo que vería en producción (el precio es numérico, no texto)."""
+    tipos = {}
+    for c in " ".join(DDL_COLUMNAS.split()).split(","):
+        if not c.strip():
+            continue
+        partes = c.split()
+        tipos[partes[0].strip('"')] = partes[1].lower()
+    mapa = {"numeric": "Decimal", "bigint": "Number", "date": "Date", "boolean": "Checkbox"}
+    salida = {"Id": "Number", "CreatedAt": "DateTime", "UpdatedAt": "DateTime"}
+    for nombre in columnas_produccion():
+        if nombre in salida:
+            continue
+        col = nombre
+        for n, t in tipos.items():
+            if _COLUMNA_A_TITULO.get(n, n) == nombre:
+                col = n
+        salida[nombre] = mapa.get(tipos.get(col, "text"), "SingleLineText")
+    return salida
+
+
+def columnas_produccion():
+    """Los títulos de las columnas de `personas` que NocoDB MUESTRA: el DDL de arriba menos las de respaldo (`_backup_`) y las de
+    marcador (`_nc_`), más Id y las fechas. Medido el 19-dic-2026 con un GET de solo lectura: una fila sin `fields` trae 42 de estas
+    columnas más 7 enlaces (`sesiones`, `pagos`...) y 4 `_nc_m2m_*`; `base._pg_sale_fuera` tiene la misma regla."""
+    nombres = [c.split()[0].strip('"') for c in " ".join(DDL_COLUMNAS.split()).split(",") if c.strip()]
+    visibles = [n for n in nombres if "_backup_" not in n and not n.startswith("_nc_")]
+    return ["Id", "CreatedAt", "UpdatedAt"] + [_COLUMNA_A_TITULO.get(n, n) for n in visibles]
+
 
 _estado = {"url": None, "motivo": None, "dir": None, "proceso_pg": None, "bindir": None}
 _candado = threading.RLock()
@@ -113,12 +146,11 @@ def _arrancar():
 
 
 def url():
-    """La URL del Postgres de prueba de esta corrida, o None si no hay (ver `motivo()`). Pone DATABASE_URL en el proceso."""
+    """La URL del Postgres de prueba de esta corrida, o None si no hay (ver `motivo()`). NO toca DATABASE_URL: quien arma el
+    entorno de un proceso (un doble, `con_url`) decide si la base es esta o una caída; si no, cada llamada pisaba la caída."""
     with _candado:
         if _estado["url"] is None and _estado["motivo"] is None:
             _arrancar()
-        if _estado["url"] is not None:
-            os.environ["DATABASE_URL"] = _estado["url"]
         return _estado["url"]
 
 
@@ -130,9 +162,11 @@ ESPIA_DIR = os.path.join(RAIZ_TESTS, "espia_proceso")
 _espia = {"url": None}
 
 
-def fijar_espia(url_doble):
-    """El doble que atiende esta prueba: los procesos que lanza reciben el espía de lecturas de Personas (ver espia_proceso/)."""
+def fijar_espia(url_doble, caida_fila=False):
+    """El doble que atiende esta prueba: los procesos que lanza reciben el espía de lecturas de Personas (ver espia_proceso/).
+    `caida_fila`: la lectura de UNA fila por Id no contesta (la caída de `caidas_fila`), también en los procesos que lanza."""
     _espia["url"] = url_doble
+    _espia["caida_fila"] = bool(caida_fila)
 
 
 def quitar_espia():
@@ -147,6 +181,8 @@ def con_url(entorno):
     if _espia["url"]:
         salida["PERSONAS_ESPIA_URL"] = _espia["url"]
         salida["PYTHONPATH"] = ESPIA_DIR
+        if _espia.get("caida_fila"):
+            salida["PERSONAS_ESPIA_CAIDA_FILA"] = "1"
     return salida
 
 
@@ -212,7 +248,6 @@ class FichasPG:
         self._conn_url = None
         self._columnas = set()
         self._tipos = {}
-        self._claves = {}          # Id -> claves que trajo la fila (las del doble: no se ven las columnas que nadie puso)
         self._listo = False
         self._inicial = None
 
@@ -233,8 +268,9 @@ class FichasPG:
 
     def _invalidar_base(self):
         import base
-        base._pg_meta["columnas"] = None
-        base._pg_hilo.conn = None
+        if hasattr(base, "_pg_meta"):          # código sin puerta de Postgres (la copia de la versión anterior): nada que borrar
+            base._pg_meta["columnas"] = None
+            base._pg_hilo.conn = None
 
     def reiniciar(self, filas):
         """Esquema limpio: borra la tabla de prueba, la crea con las columnas de partida y pone `filas`."""
@@ -250,7 +286,6 @@ class FichasPG:
                 filas_meta = cur.fetchall()
                 self._columnas = {r[0] for r in filas_meta}
                 self._tipos = {r[0]: r[1] for r in filas_meta}
-            self._claves = {}
             self._listo = True
             self._invalidar_base()
             for f in filas:
@@ -317,9 +352,7 @@ class FichasPG:
                 if "Id" in datos and datos["Id"] is not None:
                     cur.execute(sql.SQL("SELECT setval(pg_get_serial_sequence({}, 'id'), GREATEST((SELECT max(id) FROM {}), 1))").format(
                         sql.Literal("%s.%s" % (ESQUEMA, TABLA)), self._tabla()))
-            self._claves[nuevo] = set(datos) | {"Id"}
-            todas = self._leer_fila(nuevo)
-            return FilaPG(self, {k: v for k, v in todas.items() if k in self._claves[nuevo]})
+            return FilaPG(self, self._leer_fila(nuevo))
 
     def _escribir_campo(self, id_fila, titulo, valor):
         from psycopg import sql
@@ -330,7 +363,6 @@ class FichasPG:
                 self._asegurar_columna(col, cur)
                 cur.execute(sql.SQL("UPDATE {} SET {} = %s WHERE id = %s").format(self._tabla(), sql.Identifier(col)),
                             (self._valor_de(col, valor), id_fila))
-            self._claves.setdefault(id_fila, {"Id"}).add(titulo)
 
     def reemplazar(self, filas):
         from psycopg import sql
@@ -340,7 +372,6 @@ class FichasPG:
             else:
                 with self._con().cursor() as cur:
                     cur.execute(sql.SQL("DELETE FROM {}").format(self._tabla()))
-                self._claves = {}
         for f in list(filas):
             self.append(f)
 
@@ -369,8 +400,7 @@ class FichasPG:
         for fila in filas:
             id_fila = fila[0]
             todas = {_COLUMNA_A_TITULO.get(x, x): _lectura(v) for x, v in zip(cols, fila[1:])}
-            claves = self._claves.get(id_fila, set(todas))
-            salida.append(FilaPG(self, {k: v for k, v in todas.items() if k in claves}))
+            salida.append(FilaPG(self, todas))
         return salida
 
     def __iter__(self):
@@ -407,7 +437,8 @@ class FichasPG:
 
 def _lectura(v):
     if isinstance(v, datetime):
-        return v.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+        # Como NocoDB (medido el 19-dic-2026: «9999-99-99 99:99:99+99:99», texto): `CreatedAt` y `UpdatedAt` salen así.
+        return v.strftime("%Y-%m-%d %H:%M:%S") + "+00:00"
     if isinstance(v, date):
         return v.isoformat()
     if isinstance(v, Decimal):
@@ -423,16 +454,23 @@ def espiar_lecturas(doble):
     misma ruta, misma consulta, mismo contador. Los datos siguen saliendo de Postgres por la puerta de producción; solo cambia que
     la traza de pedidos de la prueba sigue viendo la lectura. Se deshace al apagar el doble (`doble._al_parar`)."""
     import base
+    if not hasattr(base, "leer_personas_pg"):      # código sin puerta de Postgres (la copia de la versión anterior): la lectura va por NocoDB
+        return
     original = base.leer_personas_pg
 
     def espia(ruta, query):
         q = {k: str(v) for k, v in sorted((query or {}).items())}     # como llega por HTTP: todo texto
         if hasattr(doble, "pedidos"):
             doble.pedidos.append({"metodo": "GET", "ruta": ruta, "query": q, "cuerpo": None})
-        if hasattr(doble, "lecturas"):
-            doble.lecturas += 1
         try:
-            return original(ruta, query)
+            # `caidas_fila` (la caída de UNA fila por Id): la lectura de esa fila no contesta. Como la fila ya no sale del doble, la caída
+            # se simula aquí: la misma lectura falla como falla Postgres (ErrorDeLecturaPg), y el resto de las lecturas sigue.
+            if "GET" in getattr(doble, "caidas_fila", ()) and re.search(r"/records/\d+$", str(ruta or "")):
+                raise base.ErrorDeLecturaPg("fila caída (simulada en la prueba)")
+            salida = original(ruta, query)
+            if hasattr(doble, "lecturas"):          # una lectura que contestó cuenta; una caída cuenta como caída (abajo)
+                doble.lecturas += 1
+            return salida
         except base.ErrorDeLecturaPg:
             if hasattr(doble, "caidas_servidas"):
                 doble.caidas_servidas += 1

@@ -29,8 +29,9 @@ import test_contrato_rutas as ctr  # noqa: E402
 
 FOTA_ESCRITURAS = RAIZ / "contrato_dorado" / "portal_escrituras.json"
 FOTA_LECTURA = RAIZ / "contrato" / "portal_lectura.json"
-FUENTE = ("Programa Personas, regenerada con tools/regenerar_fotos_personas.py (lo que el programa contesta hoy). Antes salía de la App "
-          "de registro (commit 4e2ad20 o feb87a5): esa App ya no tiene las escrituras del portal ni la ruta de contactos de Google.")
+FUENTE = ("Programa Personas, regenerada con tools/regenerar_fotos_personas.py desde la versión c0840e4 del programa (la anterior a la "
+          "lectura de Personas por Postgres), con el doble de NocoDB corregido (null en los campos vacíos, columnas de producción). "
+          "Antes salía de la App de registro (commit 4e2ad20 o feb87a5): esa App ya no tiene las escrituras del portal ni la ruta de contactos de Google.")
 
 
 def sin_igsid(x):

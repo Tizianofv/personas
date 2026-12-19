@@ -7,6 +7,7 @@ de verdad. Si la lectura falla, avisa con `fallo: true`. Sin la variable, no hac
 """
 import json
 import os
+import re
 import sys
 import urllib.request
 
@@ -33,6 +34,9 @@ def _instalar():
     def espia(ruta, query):
         datos = {"ruta": ruta, "query": dict(sorted((query or {}).items())), "fallo": False}
         try:
+            # `PERSONAS_ESPIA_CAIDA_FILA=1`: la lectura de UNA fila por Id no contesta (la caída de `caidas_fila` del doble).
+            if os.environ.get("PERSONAS_ESPIA_CAIDA_FILA") == "1" and re.search(r"/records/\d+$", str(ruta or "")):
+                raise base.ErrorDeLecturaPg("fila caída (simulada en la prueba)")
             return original(ruta, query)
         except base.ErrorDeLecturaPg:
             datos["fallo"] = True

@@ -2562,11 +2562,17 @@
               "_releida": {
                 "Cumpleanos": "14/03",
                 "Id": 5,
+                "Posible_proveedor": null,
                 "email": "nueva.uno@ejemplo.test",
+                "email_2": null,
+                "genero": null,
+                "instagram": null,
                 "instrumento": "Guitarra,Bajo",
                 "nombre": "Nueva Uno",
+                "nombre_whatsapp": null,
                 "notas": "nota de prueba",
-                "telefono": "18095550101"
+                "telefono": "18095550101",
+                "telefono_2": null
               },
               "email": "nueva.uno@ejemplo.test",
               "instrumento": "Guitarra,Bajo",
@@ -2627,8 +2633,19 @@
             "persona": {
               "Id": 6,
               "_releida": {
+                "Cumpleanos": null,
                 "Id": 6,
-                "nombre": "Nueva Dos"
+                "Posible_proveedor": null,
+                "email": null,
+                "email_2": null,
+                "genero": null,
+                "instagram": null,
+                "instrumento": null,
+                "nombre": "Nueva Dos",
+                "nombre_whatsapp": null,
+                "notas": null,
+                "telefono": null,
+                "telefono_2": null
               },
               "nombre": "Nueva Dos"
             }
@@ -2928,9 +2945,12 @@
             "persona": {
               "Cumpleanos": null,
               "Id": 2,
+              "Posible_proveedor": null,
               "email": "p2@ejemplo.test",
               "email_2": "",
+              "genero": null,
               "instagram": "",
+              "instrumento": null,
               "nombre": "Persona Dos Editada",
               "nombre_whatsapp": "",
               "notas": "nota de prueba",
@@ -2992,9 +3012,12 @@
             "persona": {
               "Cumpleanos": null,
               "Id": 2,
+              "Posible_proveedor": null,
               "email": "p2@ejemplo.test",
               "email_2": "",
+              "genero": null,
               "instagram": "",
+              "instrumento": null,
               "nombre": "Persona Dos Editada",
               "nombre_whatsapp": "",
               "notas": "nota de prueba",
@@ -3043,11 +3066,15 @@
             "persona": {
               "Cumpleanos": "1990-03-14",
               "Id": 1,
+              "Posible_proveedor": null,
               "email": "p1@ejemplo.test",
               "email_2": "",
+              "genero": null,
               "instagram": "",
+              "instrumento": null,
               "nombre": "Persona de prueba 1",
               "nombre_whatsapp": "",
+              "notas": null,
               "telefono": "18097770001",
               "telefono_2": ""
             }

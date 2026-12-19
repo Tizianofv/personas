@@ -80,22 +80,35 @@ for _tabla, _filas in {TABLA_ANOTACIONES: ANOTACIONES, T_ASISTENCIAS: ASISTENCIA
 dict.__setitem__(TABLAS, T_PERSONAS, pg_prueba.STORE)
 pg_prueba.STORE.definir_inicial(lambda: copy.deepcopy(PERSONAS))
 
-# Columnas que el doble declara para la tabla de Personas. Son las claves de las filas de prueba más UNA columna inventada
-# («columna_de_prueba_sin_clasificar») que la App no conoce: así la lista de «sin clasificar» tiene contenido real que el contrato guarda.
-# OJO: es el esquema del DOBLE, no el de NocoDB real (ver NUBE3_REPORTE.md).
+# Columnas que el doble declara para la tabla de Personas: las que existen en producción (el DDL de `pg_prueba`, medido el
+# 19-dic-2026). Antes eran las claves de las filas de prueba más una columna inventada; ya no.
 _SISTEMA = {"Id", "CreatedAt", "UpdatedAt"}
 COLUMNAS_META = {
-    T_PERSONAS: [{"title": c, "uidt": "Number" if c == "Id" else "SingleLineText", "system": c in _SISTEMA}
-                 for c in sorted({k for fila in PERSONAS for k in fila})]
-                + [{"title": "columna_de_prueba_sin_clasificar", "uidt": "SingleLineText", "system": False}],
+    T_PERSONAS: [{"title": c, "uidt": tipo, "system": c in _SISTEMA}
+                 for c, tipo in pg_prueba.uidt_produccion().items()],
 }
 # Parte 6 (`GET /api/persona-instrumentos`): el MultiSelect `instrumento` con opciones de prueba inventadas. NO va en `COLUMNAS_META`:
 # las escrituras del portal (`doble_escrituras`, que copia `COLUMNAS_META`) tienen su foto sacada sin ella. Se agrega solo en las
 # instancias que lo piden (`Doble(instrumentos=True)` o `doble.instrumentos = True`), y solo en la lectura de meta de Personas.
 COLUMNA_INSTRUMENTO = {"title": "instrumento", "uidt": "MultiSelect", "system": False,
                        "colOptions": {"options": [{"title": "Guitarra"}, {"title": "Productor"}, {"title": "DJ"}]}}
+# Solo para sacar la foto con el código VIEJO (c0840e4, que lee `personas` por NocoDB): PERSONAS_GOLDEN_CODIGO_VIEJO=1. El código de
+# hoy no lo activa: si llega una lectura de Personas por el doble, es un atajo y la prueba sale roja.
+SIRVE_PERSONAS = os.environ.get("PERSONAS_GOLDEN_CODIGO_VIEJO") == "1"
 _CONDICION = re.compile(r"\((\w+),(eq|neq|gt|gte|lt|lte|like),([^)]*)\)")
 _QUERY_PERMITIDA = {"fields", "where", "limit", "offset", "sort"}
+
+
+def _columnas_de(tabla):
+    """Las columnas de una tabla del doble: las de meta si la tabla tiene meta (Personas); si no, la unión de las claves de sus filas."""
+    if tabla in COLUMNAS_META:
+        return [c["title"] for c in COLUMNAS_META[tabla]]
+    cols = []
+    for fila in TABLAS[tabla]:
+        for k in fila:
+            if k not in cols:
+                cols.append(k)
+    return cols
 
 
 class Doble:
@@ -119,7 +132,7 @@ class Doble:
         # Esquema limpio: la tabla de `personas` vuelve a sus filas de partida en Postgres de prueba. Si `caidas` incluye GET, la base
         # de Personas no contesta (URL de caída): la lectura de Personas es de Postgres, no del doble.
         pg_prueba.STORE.reiniciar(copy.deepcopy(PERSONAS))
-        os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in self.caidas else pg_prueba.url()
+        os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in self.caidas else (pg_prueba.url() or "")
         pg_prueba.espiar_lecturas(self)
 
     def responder_patch(self, ruta, cuerpo):
@@ -181,7 +194,7 @@ class Doble:
             self.caidas_servidas += 1
             return 500, {"msg": "doble: la base no contesta"}
         # La tabla de Personas no se lee por aquí: va por `base.leer_personas_pg` (Postgres). Si llega una lectura, es un atajo del código.
-        if re.fullmatch(r"/api/v2/tables/%s/records(?:/\d+)?" % T_PERSONAS, ruta):
+        if re.fullmatch(r"/api/v2/tables/%s/records(?:/\d+)?" % T_PERSONAS, ruta) and not SIRVE_PERSONAS:
             self.errores.append("lectura de personas por el doble (debe ir por Postgres): %s" % ruta)
             return 500, {"msg": "doble: la lectura de personas va por Postgres"}
         # Enlaces (`/links/<enlace>/records/<Id>`): VACÍOS, como en el modo de unión de `doble_escrituras`. La ficha del doble no tiene
@@ -209,7 +222,7 @@ class Doble:
             self.lecturas += 1
             for fila in TABLAS[uno.group(1)]:
                 if fila.get("Id") == int(uno.group(2)):
-                    return 200, dict(fila)
+                    return 200, {c: fila.get(c) for c in _columnas_de(uno.group(1))}
             return 404, {"msg": "doble: registro no existe"}
         m = re.fullmatch(r"/api/v2/tables/([^/]+)/records", ruta)
         if not m or m.group(1) not in TABLAS:
@@ -225,9 +238,14 @@ class Doble:
         except ValueError as e:
             self.errores.append(str(e))
             return 500, {"msg": "doble: %s" % e}
+        # Como NocoDB: cada fila trae TODAS las columnas de la tabla, y las vacías vienen como null (no se omiten).
+        columnas = _columnas_de(tabla)
         if query.get("fields"):
+            # Lo que pide `fields` y la tabla no tiene (p. ej. un enlace como `sesiones`) NO sale: NocoDB lo omite, sin error (medido el
+            # 19-dic-2026: la lista con `fields` de la puerta de Personas vuelve sin enlaces y con 200).
             campos = [c.strip() for c in query["fields"].split(",") if c.strip()]
-            filas = [{c: f[c] for c in campos if c in f} for f in filas]
+            columnas = [c for c in campos if c in columnas]
+        filas = [{c: f.get(c) for c in columnas} for f in filas]
         limite = int(query.get("limit", 25))
         desde = int(query.get("offset", 0))
         pagina = filas[desde:desde + limite]
@@ -263,9 +281,11 @@ class Doble:
                 if self.path == "/__espia":          # un proceso de la prueba leyó Personas por su puerta (ver espia_proceso/)
                     largo = int(self.headers.get("Content-Length") or 0)
                     datos = json.loads(self.rfile.read(largo).decode("utf-8") or "{}") if largo else {}
-                    doble.lecturas += 1
+                    # Una lectura que falló es una caída servida, no una lectura (como en NocoDB: la caída no cuenta como lectura).
                     if datos.get("fallo"):
                         doble.caidas_servidas += 1
+                    else:
+                        doble.lecturas += 1
                     return self._enviar(200, {})
                 self._otro()
 
