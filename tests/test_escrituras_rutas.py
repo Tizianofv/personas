@@ -40,11 +40,23 @@ COMANDO = [sys.executable, "-B", str(RAIZ / "servidor.py")]
 CUERPOS = {esc.RUTA_CARA: esc.CARA_OK, esc.RUTA_NUEVA: esc.NUEVA_OK, esc.RUTA_EDITAR: esc.EDITAR_OK}
 
 
-def _correr(pasos, entorno=None, caidas=()):
+def _correr(pasos, entorno=None, caidas=(), caida_pg=False):
     escenario = {"nombre": "prueba", "pasos": pasos, "caidas": list(caidas)}
     if entorno is not None:
         escenario["entorno"] = entorno
+    if caida_pg:
+        escenario["caida_escritura_pg"] = True
     return esc.ejecutar(escenario, COMANDO, cwd=str(RAIZ))
+
+
+def _sin_el_patch_directo(paso):
+    """P4a: el PATCH de la ficha que solo escribe `caras` (o las columnas chicas de P4a) va directo a Postgres y no llega al doble.
+    Se quita de la foto esperada; el resto del paso (código, respuesta y demás pedidos) queda igual."""
+    def directo(q):
+        cuerpo = q.get("cuerpo")
+        return (q["metodo"] == "PATCH" and q["ruta"] == "/api/v2/tables/%s/records" % base.T_PERSONAS
+                and isinstance(cuerpo, dict) and bool(set(cuerpo) - {"Id"}) and set(cuerpo) - {"Id"} <= base.PG_FICHA_DIRECTO)
+    return dict(paso, pedidos=[q for q in paso["pedidos"] if not directo(q)])
 
 
 class EscriturasDeRegistroEnPersonas(unittest.TestCase):
@@ -65,15 +77,16 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
             with self.subTest(escenario=escenario["nombre"]):
                 pasos, errores = esc.ejecutar(escenario, COMANDO, cwd=str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                esperados = self.por_nombre[escenario["nombre"]]["pasos"]
+                esperados = [_sin_el_patch_directo(p) for p in self.por_nombre[escenario["nombre"]]["pasos"]]
                 self.assertEqual(len(pasos), len(esperados))
                 for real, foto in zip(pasos, esperados):
                     self.assertEqual(real, foto)
 
     def test_E3_fallo_despues_de_escribir_se_marca_y_fallo_de_lectura_no(self):
-        pasos, _ = _correr([esc._esc(esc.RUTA_CARA, esc.CARA_OK)], caidas=["PATCH"])
+        # La escritura de `caras` es de Postgres (P4a): su caída es una falla del UPDATE, con la lectura bien. El PATCH ya no llega al doble.
+        pasos, _ = _correr([esc._esc(esc.RUTA_CARA, esc.CARA_OK)], caida_pg=True)
         self.assertEqual(pasos[0]["status"], 502)
-        self.assertEqual([p["metodo"] for p in pasos[0]["pedidos"]], ["GET", "PATCH"])
+        self.assertEqual([p["metodo"] for p in pasos[0]["pedidos"]], ["GET"])
         self.assertIs(pasos[0]["respuesta"].get("sin_confirmar"), True)
         self.assertTrue(pasos[0]["respuesta"]["error"].startswith(base.MENSAJE_FALLO_TRAS_ESCRIBIR))
         self.assertTrue(pasos[0]["respuesta"]["error"].endswith("No se guardó. Personas no responde. Inténtalo en un momento."))

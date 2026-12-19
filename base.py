@@ -595,9 +595,10 @@ def _fila_visible(cur, tabla, cols, rid):
     return {_PG_COLUMNA_A_TITULO.get(c, c): _pg_valor(v) for c, v in zip(visibles, fila)}
 
 
-def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo):
+def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
     """POST (fila nueva) o PATCH (columnas del cuerpo a la fila `Id`), en una transacción; devuelve la fila como la daba NocoDB.
-    Cuenta la escritura en `_mi_pedido` igual que `_nc_directo`: si no se abrió la conexión, no salió y se descuenta."""
+    Cuenta la escritura en `_mi_pedido` igual que `_nc_directo`: si no se abrió la conexión, no salió y se descuenta.
+    `permitidas` (si se da) es la lista de columnas que este camino escribe; una columna fuera de ella es 400 y no se guarda nada."""
     import psycopg
     from psycopg import sql
     if not isinstance(cuerpo, dict):
@@ -617,6 +618,11 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo):
         if isinstance(rid, bool) or not isinstance(rid, int) or (id_ruta is not None and int(id_ruta) != rid):
             raise ErrorDeNocodb(400, "Personas: el Id del PATCH a %s no es uno solo" % tabla)
     datos = _columnas_de_escritura(cuerpo, cols, tabla)
+    if permitidas is not None and set(datos) - set(permitidas):
+        raise ErrorDeNocodb(400, "Personas: columna que este camino no escribe en %s: %s"
+                            % (tabla, ",".join(sorted(set(datos) - set(permitidas)))))
+    if permitidas is not None and not datos:
+        raise ErrorDeNocodb(400, "Personas: el PATCH a %s no trae columnas que cambiar" % tabla)
     url = os.environ.get("DATABASE_URL", "").strip()
     _mi_pedido.escrituras = escrituras_mandadas_en_este_pedido() + 1
 
@@ -642,7 +648,9 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo):
                         sql.SQL(", ").join(sql.Placeholder() for _ in datos)), tuple(datos.values()))
                     rid = cur.fetchone()[0]
                 else:
-                    datos.update(updated_at=ahora, updated_by=ESCRITOR_PG)
+                    datos.update(updated_at=ahora)
+                    if tabla != PG_TABLA_PERSONAS:      # la ficha: solo su fecha, como la ponía NocoDB (plan P4a); las tablas propias, también quién
+                        datos.update(updated_by=ESCRITOR_PG)
                     cur.execute(sql.SQL("UPDATE {} SET {} WHERE id = %s AND __nc_deleted IS NOT TRUE RETURNING id").format(
                         _tabla_sql(tabla), sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(c)) for c in datos)),
                         tuple(datos.values()) + (rid,))
@@ -751,6 +759,21 @@ def _caras_de_celda(texto):
 def invalidate_caras():
     with _caras_lock:
         _caras_cache["data"] = None
+
+# P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. Solo estas. El resto de
+# `personas` sigue escribiéndose por NocoDB (crear, quitar, devolver, unir, la puerta de recibir). `google_id` es `personas.CAMPO_GOOGLE_ID`.
+PG_FICHA_DIRECTO = frozenset({CARA_COLUMNA, "google_id"} | set(EQUIPO_COLUMNAS.values()))
+
+
+def escribir_columnas_de_ficha(cuerpo):
+    """P4a: un PATCH de la ficha (`personas`) directo a Postgres, con la forma del de las tablas propias (`tabla_propia_pg`):
+    cambian SOLO las columnas del cuerpo que están en `PG_FICHA_DIRECTO`, el resto de la fila queda igual y `updated_at` se pone en
+    UTC como lo ponía NocoDB. Devuelve la fila como la daba NocoDB. Los errores son los mismos de siempre: sin conexión no salió
+    (`ErrorDeNocodb` 503, y no cuenta como mandado); una falla después de mandar cuenta como mandada (lo mira el que llama)."""
+    if not isinstance(cuerpo, dict) or "Id" not in cuerpo:
+        raise ErrorDeNocodb(400, "Personas: el PATCH de la ficha no trae Id")
+    return _escribir_tabla_pg("PATCH", PG_TABLA_PERSONAS, None, cuerpo, permitidas=PG_FICHA_DIRECTO)
+
 
 class FichaUnida(Exception):
     """La ficha está marcada como unida a otra: no se le guarda una cara."""

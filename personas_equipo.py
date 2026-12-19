@@ -226,7 +226,7 @@ def acceso(s, cuerpo):
             return 409, {"ok": False, "error": "La ficha está unida o guardada aparte: su acceso no se cambia desde aquí. No se guardó."}
         cambio = {"Id": pid, _COL["marca"]: cuerpo["equipo"], _COL["activo"]: cuerpo["activo"], _COL["perfiles"]: ",".join(perfiles) or None}
         try:
-            s.nc("PATCH", "/api/v2/tables/%s/records" % s.T_PERSONAS, body=cambio)
+            s.escribir_columnas_de_ficha(cambio)         # P4a: directo a Postgres, solo las tres columnas del equipo
         except Exception as e:                           # noqa: BLE001
             if s.escrituras_mandadas_en_este_pedido() > 0:
                 return _sin_confirmar("Personas no contestó como se esperaba (%s)." % type(e).__name__)

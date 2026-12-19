@@ -89,7 +89,7 @@ ESCENARIOS = [
     {"nombre": "cara_lectura_caida", "caidas": ["GET"], "pasos": [
         _esc(RUTA_CARA, CARA_OK),
     ]},
-    {"nombre": "cara_escritura_caida", "caidas": ["PATCH"], "pasos": [
+    {"nombre": "cara_escritura_caida", "caida_escritura_pg": True, "pasos": [
         _esc(RUTA_CARA, CARA_OK),
     ]},
     {"nombre": "nueva_ok", "pasos": [
@@ -216,7 +216,10 @@ def ejecutar(escenario, comando, cwd, entorno_base=None):
         entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
+        caida_pg = bool(escenario.get("caida_escritura_pg"))
         try:
+            if caida_pg:
+                pg_prueba.caida_de_escrituras(True)
             _esperar_arriba(puerto, proceso)
             doble.pedidos.clear()
             pasos = []
@@ -234,4 +237,6 @@ def ejecutar(escenario, comando, cwd, entorno_base=None):
         finally:
             proceso.terminate()
             proceso.wait(timeout=10)
+            if caida_pg:
+                pg_prueba.caida_de_escrituras(False)
             doble.parar()

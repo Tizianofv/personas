@@ -186,6 +186,20 @@ def con_url(entorno):
     return salida
 
 
+def caida_de_escrituras(activa):
+    """La base falla al ESCRIBIR la ficha y sigue leyendo: un disparador que rechaza cada UPDATE de `personas`. `activa=False` lo quita.
+    Lo usa un escenario con `caida_escritura_pg` (P4a: la escritura de `caras` ya no pasa por NocoDB, así que su caída es esta)."""
+    tabla = '"%s"."%s"' % (ESQUEMA, TABLA)
+    with _conexion(url()) as c, c.cursor() as cur:
+        cur.execute("DROP TRIGGER IF EXISTS caida_de_prueba ON " + tabla)
+        cur.execute('DROP FUNCTION IF EXISTS "%s".caida_de_prueba()' % ESQUEMA)
+        if activa:
+            cur.execute('CREATE FUNCTION "%s".caida_de_prueba() RETURNS trigger LANGUAGE plpgsql AS $f$ '
+                        "BEGIN RAISE EXCEPTION 'caida de prueba' USING ERRCODE = 'XX000'; END $f$" % ESQUEMA)
+            cur.execute("CREATE TRIGGER caida_de_prueba BEFORE UPDATE ON " + tabla +
+                        ' FOR EACH ROW EXECUTE FUNCTION "%s".caida_de_prueba()' % ESQUEMA)
+
+
 def _conexion(u):
     import psycopg
     # Sin planes preparados: el doble agrega columnas (ALTER TABLE) mientras corre, y un plan guardado de una consulta fija falla con

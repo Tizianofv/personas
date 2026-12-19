@@ -156,7 +156,8 @@ class TestCredencialesEnPersonas(unittest.TestCase):
         self.assertEqual(cuerpo, {"ok": True, "persona": {"id": 201, "nombre": "María Peña", "equipo": True, "activo": True,
                                                          "perfiles": ["tecnico senior", "gerente general"]}})
         despues = self.fila(201)
-        cambiadas = {k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k)}
+        cambiadas = {k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k)} - {"UpdatedAt"}
+        self.assertNotEqual(antes["UpdatedAt"], despues["UpdatedAt"], "la ficha se actualiza su fecha, como NocoDB")
         self.assertEqual(cambiadas, {COL_M, COL_A, COL_P}, "solo deben cambiar la marca, el activo y los perfiles")
         self.assertEqual(despues[COL_P], "tecnico senior,gerente general")
         codigo, buscado = self.buscar("maria")
@@ -170,7 +171,8 @@ class TestCredencialesEnPersonas(unittest.TestCase):
         self.assertEqual(codigo, 200, cuerpo)
         self.assertEqual(cuerpo["persona"], {"id": 101, "nombre": "Tecnico Uno", "equipo": True, "activo": False, "perfiles": []})
         despues = self.fila(101)
-        cambiadas = {k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k)}
+        cambiadas = {k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k)} - {"UpdatedAt"}
+        self.assertNotEqual(antes["UpdatedAt"], despues["UpdatedAt"], "la ficha se actualiza su fecha, como NocoDB")
         self.assertEqual(cambiadas, {COL_A, COL_P}, "quitar acceso no toca el chat, el teléfono, el nombre ni las notas")
         self.assertEqual(despues[COL_M], True)
         self.assertIsNone(despues[COL_P])
@@ -227,16 +229,20 @@ class TestCredencialesEnPersonas(unittest.TestCase):
 
     # B10: las columnas que la ruta escribe salen de los PATCH reales
     def test_B10_columnas_que_escribe_salen_del_codigo_real(self):
-        self.acceso({"persona_id": 201, "equipo": True, "activo": True, "perfiles": ["tecnico_junior"]})
-        self.acceso({"persona_id": 101, "equipo": True, "activo": False, "perfiles": []})
-        escritas = set()
-        for cambio in self.srv.doble.escrituras:
-            escritas |= set(cambio)
-        self.assertEqual(escritas, {"Id"} | set(personas_equipo.COLUMNAS_QUE_ESCRIBE_ACCESO))
+        # P4a: el PATCH del acceso va directo a Postgres, así que NocoDB no ve ninguna escritura. Lo que cambió en la fila de
+        # Postgres (sin `UpdatedAt`, que se pone siempre) tiene que ser solo lo que la ruta escribe.
+        cambiadas = set()
+        for pid, acceso in ((201, {"persona_id": 201, "equipo": True, "activo": True, "perfiles": ["tecnico_junior"]}),
+                            (101, {"persona_id": 101, "equipo": True, "activo": False, "perfiles": []})):
+            antes = copy.deepcopy(self.fila(pid))
+            self.acceso(acceso)
+            despues = self.fila(pid)
+            cambiadas |= {k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k)} - {"UpdatedAt"}
         self.assertEqual(set(personas_equipo.COLUMNAS_QUE_ESCRIBE_ACCESO), {COL_M, COL_A, COL_P})
-        self.assertNotIn(COL_C, escritas)
-        self.assertFalse(escritas & {"nombre", "telefono", "telefono_2", "notas", "email", "chat_id"})
-        self.assertEqual(len(self.srv.doble.escrituras), 2, "un solo PATCH por acceso")
+        self.assertTrue(cambiadas <= set(personas_equipo.COLUMNAS_QUE_ESCRIBE_ACCESO), cambiadas)
+        self.assertNotIn(COL_C, cambiadas)
+        self.assertFalse(cambiadas & {"nombre", "telefono", "telefono_2", "notas", "email", "chat_id"})
+        self.assertEqual(self.srv.doble.escrituras, [], "ningún PATCH del acceso llega a NocoDB")
 
     def test_B11a_sin_confirmar_si_la_relectura_no_coincide(self):
         codigo, cuerpo = _Falso(guarda=False).acceso_de_prueba()
@@ -278,10 +284,11 @@ class _Falso:
         self.ErrorDeNocodb = base.ErrorDeNocodb
 
     def nc(self, metodo, ruta, body=None, query=None):
-        if metodo == "GET":
-            return dict(self.ficha)
+        return dict(self.ficha)
+
+    def escribir_columnas_de_ficha(self, body):
         if self.falla_patch:
-            raise base.ErrorDeNocodb(500, "falla de prueba")
+            raise base.ErrorDeNocodb(503, "falla de prueba")
         if self.guarda and body:
             self.ficha.update({k: v for k, v in body.items() if k != "Id"})
         return {}
@@ -305,8 +312,10 @@ class _CandadoVigilado:
 
     def nc(self, metodo, ruta, body=None, query=None):
         self.tomado.append((metodo, personas._candado_de_ficha(5).locked()))
-        if metodo == "GET":
-            return dict(self.ficha)
+        return dict(self.ficha)
+
+    def escribir_columnas_de_ficha(self, body):
+        self.tomado.append(("PATCH", personas._candado_de_ficha(5).locked()))
         return {}
 
     def escrituras_mandadas_en_este_pedido(self):

@@ -1495,7 +1495,7 @@ def escribir_cara(persona_id, vec):
     de este candado, como siempre."""
     with _candado_de_ficha(persona_id):      # la unión marca una ficha bajo este candado: entre leer la marca y escribir la cara no puede marcarla
         ranuras, cuerpo = _cara_calculada(persona_id, vec)
-        _base.nc("PATCH", f"/api/v2/tables/{_base.T_PERSONAS}/records", body=cuerpo)
+        _base.escribir_columnas_de_ficha(cuerpo)      # P4a: directo a Postgres, solo la columna de caras
     return ranuras
 
 
@@ -2022,7 +2022,7 @@ def enlazar_ficha_con_google(ficha_id, resource_name):
             return True
         if ya not in (None, ""):
             return False
-        _base.nc("PATCH", base, body={"Id": fid, CAMPO_GOOGLE_ID: resource_name})
+        _base.escribir_columnas_de_ficha({"Id": fid, CAMPO_GOOGLE_ID: resource_name})      # P4a: directo a Postgres
         despues = _base.nc("GET", f"{base}/{fid}", query={"fields": f"Id,{CAMPO_GOOGLE_ID}"})
         return isinstance(despues, dict) and despues.get(CAMPO_GOOGLE_ID) == resource_name
 
