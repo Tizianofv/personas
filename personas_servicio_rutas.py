@@ -122,12 +122,12 @@ LUCY_BUSCAR_LIMITE_MAX = 20     # el tope que tiene hoy el filtro de Lucy (`TOPE
 def buscar_para_lucy(s, cuerpo):
     """La búsqueda para Lucy (`POST /api/servicio/personas/lucy/buscar`, llave `PERSONAS_LUCY_LLAVE`). La MISMA regla que `buscar`
     (`_fichas_que_busca`), con tope de 20 en vez de 12. La respuesta es la ficha ENTERA: todas las columnas que devuelve la tabla
-    (`campos=None`, la misma lectura que `nombres_por_id`), con `Id`, sin lista de campos escrita aquí y sin recortar (PRINCIPIOS 2).
+    (`campos=None`), con `Id`, sin lista de campos escrita aquí, sin recortar (PRINCIPIOS 2) y sin las de la marca de equipo (`personas.sin_columnas_del_equipo`).
     Lo que cambia frente al filtro de hoy de Lucy está en diferencias.txt."""
     if not _cuerpo_buscar_valido(cuerpo, LUCY_BUSCAR_LIMITE_MAX):
         return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 20}."}
     try:
-        return 200, {"personas": _fichas_que_busca(s, cuerpo, campos=None, quitar=())}
+        return 200, {"personas": [personas.sin_columnas_del_equipo(f) for f in _fichas_que_busca(s, cuerpo, campos=None, quitar=())]}
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
         return 502, dict(ERROR_FIJO_LECTURA)
 
@@ -211,6 +211,16 @@ def nombres_por_id(s, cuerpo):
         if i is not None:
             por_id[i] = f
     return 200, {"personas": [_dato_para_pedido(i, por_id) for i in pedidos]}
+
+
+def nombres_para_lucy(s, cuerpo):
+    """La ficha por id para Lucy (`POST /api/servicio/personas/lucy/fichas-por-id`): lo mismo que `nombres_por_id` (viva, quitada, unida,
+    no_existe; 502 si no se pudo leer), pero SIN las columnas de la marca de equipo (`personas.sin_columnas_del_equipo`). Ese dato sale
+    por `personas_equipo.py`. `nombres_por_id` no cambia: Proyectos lo usa como estaba."""
+    codigo, cuerpo_salida = nombres_por_id(s, cuerpo)
+    if codigo == 200:
+        cuerpo_salida = {"personas": [personas.sin_columnas_del_equipo(e) for e in cuerpo_salida["personas"]]}
+    return codigo, cuerpo_salida
 
 
 TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"

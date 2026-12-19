@@ -12,7 +12,9 @@ de `tests/doble_nocodb.py` (127.0.0.1); el servidor es un proceso aparte.
   L4  la ficha ENTERA en la búsqueda: sale EXACTAMENTE el conjunto de columnas que devuelve la lectura de la tabla (las reales del
       doble, con columnas extra inyectadas en la prueba: Visitas, Ultima_visita, Forma_pago). Compara contra esas columnas, no contra
       una lista escrita. Las fichas unidas y quitadas no salen.
-  L4b la misma exigencia para la ficha por id: cada entrada viva trae todas las columnas reales (con `Id` pasado a `id`, y `estado`).
+  L4b la misma exigencia para la ficha por id (viva, quitada y unida): todas las columnas reales MENOS las de la marca de equipo.
+  L10 toda ruta que devuelve una ficha entera (lucy/buscar, lucy/fichas-por-id, personas/fichas, personas/identidad) trae exactamente
+      las columnas reales menos `base.EQUIPO_COLUMNAS`: ni un campo de menos ni de más. `proyectos/nombres` NO entra (fuera de este encargo).
   L9  Registro y Proyectos NO cambian: `/buscar` no trae las columnas extra (sigue con PERSONA_FIELDS).
   L5  `lucy/fichas-por-id`: viva con su ficha entera; quitada con `estado` «quitada»; unida con la ficha que quedó y `unida_desde`;
       un id que no existe, `estado` «no_existe» (200); lectura caída, 502 (no es «no existe»).
@@ -36,6 +38,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import base  # noqa: E402  (las columnas de la marca de equipo: `base.EQUIPO_COLUMNAS`)
 import doble_nocodb as doble_mod  # noqa: E402
 
 LLAVE_LUCY = "llave-de-prueba-lucy-personas"
@@ -58,7 +61,9 @@ ERROR_LLAVE = {"error": "llave de servicio inválida"}
 TOPE_LUCY = 20
 # Columnas que la tabla tiene y que NO están en PERSONA_FIELDS. Se inyectan en las filas del doble SOLO en el proceso de prueba (el doble
 # corre en el mismo proceso) y se quitan al terminar. Así la prueba compara lo que devuelve la lectura, no una lista escrita.
-COLUMNAS_EXTRA = {"Visitas": 3, "Ultima_visita": "2026-11-02", "Forma_pago": "efectivo"}
+COLUMNAS_EXTRA = {"Visitas": 3, "Ultima_visita": "2026-11-02", "Forma_pago": "efectivo",
+                  # las de la marca de equipo (`base.EQUIPO_COLUMNAS`): ninguna ficha entera de Lucy las trae
+                  "equipo_miembro": True, "equipo_perfiles": "", "equipo_chat": "", "equipo_activo": False}
 
 
 def _tabla_personas():
@@ -70,6 +75,16 @@ def _tabla_personas():
 def _columnas_reales():
     """Las columnas que la lectura de la tabla devuelve (las claves de las filas que sirve el doble, con las extra inyectadas)."""
     return set().union(*(set(f) for f in _tabla_personas()))
+
+
+def _columnas_de_ficha_esperadas():
+    """Lo que debe salir de una ficha ENTERA: las columnas reales MENOS las de la marca de equipo (`base.EQUIPO_COLUMNAS`)."""
+    return _columnas_reales() - set(base.EQUIPO_COLUMNAS.values())
+
+
+def _columnas_de_una_ficha(f):
+    """Las claves de una ficha que devuelve una ruta, con `id` vuelto a `Id` y sin los campos de estado (`estado`, `unida_desde`)."""
+    return {("Id" if k == "id" else k) for k in f} - {"estado", "unida_desde"}
 VARIAS_CABECERAS_AJENAS = (
     {}, {CABECERA_LUCY: ""}, {CABECERA_LUCY: "mala"}, {CABECERA_LUCY: LLAVE_LUCY + "x"},
     {CABECERA_REGISTRO: LLAVE_REGISTRO}, {CABECERA_LECTURA: doble_mod.LLAVE_LECTURA},
@@ -213,8 +228,8 @@ class ConLlave(Puerta):
         self.assertEqual(codigo, 400, "/buscar debe seguir con tope 12")
 
     def test_L4_ficha_entera_todas_las_columnas_reales(self):
-        reales = _columnas_reales()
-        self.assertTrue({"Visitas", "Ultima_visita", "Forma_pago"} <= reales, "la prueba no inyectó las columnas extra")
+        reales = _columnas_de_ficha_esperadas()
+        self.assertTrue({"Visitas", "Ultima_visita", "Forma_pago"} <= _columnas_reales(), "la prueba no inyectó las columnas extra")
         codigo, cuerpo = _json(self.puerto, RUTA_LUCY_BUSCAR, {"q": "Persona", "limite": 20}, {CABECERA_LUCY: LLAVE_LUCY})
         self.assertEqual(codigo, 200)
         ids = [f["Id"] for f in cuerpo["personas"]]
@@ -225,12 +240,34 @@ class ConLlave(Puerta):
         self.assertEqual(cuerpo["personas"][0]["Visitas"], 3)
 
     def test_L4b_ficha_por_id_todas_las_columnas_reales(self):
-        reales = _columnas_reales()
-        codigo, cuerpo = _json(self.puerto, RUTA_LUCY_FICHAS, {"ids": [1, 2]}, {CABECERA_LUCY: LLAVE_LUCY})
+        reales = _columnas_de_ficha_esperadas()
+        codigo, cuerpo = _json(self.puerto, RUTA_LUCY_FICHAS, {"ids": [1, 3, 4]}, {CABECERA_LUCY: LLAVE_LUCY})
         self.assertEqual(codigo, 200)
+        self.assertEqual([e["estado"] for e in cuerpo["personas"]], ["viva", "quitada", "viva"])
         for entrada in cuerpo["personas"]:
-            self.assertEqual(set(entrada), (reales - {"Id"}) | {"id", "estado"},
+            self.assertEqual(set(entrada), (reales - {"Id"}) | {"id", "estado"} | ({"unida_desde"} if "unida_desde" in entrada else set()),
                              "la ficha por id no trae todas las columnas reales (%s)" % entrada.get("id"))
+
+    def test_L10_toda_ficha_entera_sin_columnas_de_equipo(self):
+        """Las rutas que devuelven una ficha ENTERA: deben traer las columnas reales menos las de `base.EQUIPO_COLUMNAS`, ni una de
+        menos (recorte) ni una de más (pasarse). Las comparo con lo que sirve el doble, no con una lista escrita. `proyectos/nombres`
+        no entra aquí: su respuesta no la cambia este encargo (ver el mapa, hallazgo)."""
+        reales = _columnas_de_ficha_esperadas()
+        equipo = set(base.EQUIPO_COLUMNAS.values())
+        cabecera_lectura = {CABECERA_LECTURA: doble_mod.LLAVE_LECTURA}
+        casos = [
+            ("lucy/buscar", *_json(self.puerto, RUTA_LUCY_BUSCAR, {"q": "Persona", "limite": 20}, {CABECERA_LUCY: LLAVE_LUCY}), "personas"),
+            ("lucy/fichas-por-id", *_json(self.puerto, RUTA_LUCY_FICHAS, {"ids": [1, 3, 4]}, {CABECERA_LUCY: LLAVE_LUCY}), "personas"),
+            ("personas/fichas", *_json(self.puerto, "/api/servicio/personas/fichas", {}, cabecera_lectura), None),
+            ("personas/identidad", *_json(self.puerto, "/api/servicio/personas/identidad", {"identidad": "18097770001"}, cabecera_lectura), "fichas"),
+        ]
+        for nombre, codigo, cuerpo, clave in casos:
+            self.assertEqual(codigo, 200, nombre)
+            filas = cuerpo if clave is None else cuerpo[clave]
+            self.assertTrue(filas, "%s no trajo fichas: la prueba no mira nada" % nombre)
+            for f in filas:
+                self.assertEqual(_columnas_de_una_ficha(f), reales, "%s: columnas distintas de las reales menos el equipo" % nombre)
+                self.assertFalse(equipo & set(f), "%s trae columnas del equipo: %s" % (nombre, sorted(equipo & set(f))))
 
     def test_L9_registro_no_cambia(self):
         codigo, cuerpo = _json(self.puerto, RUTA_BUSCAR, {"q": "Persona", "limite": 5}, {CABECERA_REGISTRO: LLAVE_REGISTRO})

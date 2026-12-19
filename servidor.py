@@ -9,8 +9,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/por-resolver/decisiones y /cerrar  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): las filas por_resolver para Lucy
   (`personas_por_resolver.py`).
   POST /api/servicio/personas/lucy/buscar  {"q", "limite": 1 a 20}  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): la misma búsqueda
-       que `/buscar` (`buscar_para_lucy`), tope 20; cada ficha trae todas las columnas que devuelve la tabla, con `Id`.
-  POST /api/servicio/personas/lucy/fichas-por-id  {"ids": [...]}  misma llave: la ficha con todas las columnas de la tabla y `estado` (`nombres_por_id`); «no_existe»
+       que `/buscar` (`buscar_para_lucy`), tope 20; cada ficha trae todas las columnas de la tabla MENOS las de la marca de equipo, con `Id`.
+  POST /api/servicio/personas/lucy/fichas-por-id  {"ids": [...]}  misma llave: la ficha con todas las columnas de la tabla MENOS las de equipo, y `estado` (`nombres_para_lucy`); «no_existe»
        si el id no existe; 502 si no se pudo leer. Con esa llave no se abre ninguna otra ruta.
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
@@ -513,7 +513,7 @@ class Manejador(BaseHTTPRequestHandler):
         elif ruta == LUCY_BUSCAR_RUTA:
             codigo, cuerpo = personas_servicio_rutas.buscar_para_lucy(base, self._pedido())
         else:
-            codigo, cuerpo = personas_servicio_rutas.nombres_por_id(base, self._pedido())
+            codigo, cuerpo = personas_servicio_rutas.nombres_para_lucy(base, self._pedido())
         ms = int((time.monotonic() - inicio) * 1000)
         print("[LUCY-SERVICIO] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
