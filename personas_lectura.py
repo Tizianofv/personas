@@ -78,6 +78,9 @@ def identidad(s, cuerpo):
 
 
 def fichas(s, cuerpo):
+    """POST /api/servicio/personas/fichas: TODAS las fichas de la tabla, sin filtrar. Salen también las unidas y las quitadas, con
+    `unida_a` y `quitada_el` crudos (el que las quiera sin ellas lo filtra). No tiene parámetro `fuera`: un `?fuera=` no se lee ni
+    se rechaza. Solo se acepta el cuerpo `{}`."""
     if cuerpo != {}:
         return 400, {"ok": False, "error": "El pedido de fichas es {}: no lleva parámetros."}
     try:

@@ -616,11 +616,14 @@ class Tablas(dict):
     sus filas en Postgres; copiar el dict da listas planas."""
 
     def __setitem__(self, clave, valor):
+        # Asignar la propia tabla viva no cambia nada (si no, `reemplazar` vaciaría la tabla antes de leerla): se ignora.
         if clave == T_PERSONAS:
-            STORE.reemplazar(valor)
+            if valor is not STORE:
+                STORE.reemplazar(valor)
             dict.__setitem__(self, clave, STORE)
         elif clave in PROPIAS_POR_ID:
-            PROPIAS_POR_ID[clave].reemplazar(valor)
+            if valor is not PROPIAS_POR_ID[clave]:
+                PROPIAS_POR_ID[clave].reemplazar(valor)
             dict.__setitem__(self, clave, PROPIAS_POR_ID[clave])
         else:
             dict.__setitem__(self, clave, valor)

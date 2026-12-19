@@ -5,6 +5,7 @@
 Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de registro en `0b48b5d` (`PERSONAS_LECTURA_POST` y
 `personas_lectura_config` de su `server.py`):
   POST /api/servicio/personas/identidad, /fichas, /pagina, /anotaciones   cabecera X-Personas-Lectura-Llave  (PERSONAS_LECTURA_LLAVE)
+       /fichas trae todas las fichas (unidas y quitadas incluidas, con `unida_a` y `quitada_el`); no lee `?fuera`.
   POST /api/servicio/personas/credito, /buscar, /bandeja, /creditos-vivos cabecera X-Personas-Registro-Llave (PERSONAS_REGISTRO_LLAVE)
        Con `?fuera=1` (solo /buscar y /textos, con sus mismas llaves) salen también las fichas unidas y las quitadas, cada una con
        `unida_a` (número o null) y `quitada_el` (fecha o null). Sin el parámetro (o con `fuera=0`), la respuesta es la de siempre.

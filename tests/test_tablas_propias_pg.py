@@ -169,6 +169,15 @@ class PuertaPropiaTests(_Base):
             self.assertEqual(cm.exception.status, 400, cuerpo)
         self.assertEqual(base.nc("GET", self.ruta("bandeja_personas"), query={"fields": "Id"})["list"], [])
 
+    def test_T5b_acepta_true_es_400_claro_y_no_guarda(self):
+        # H4: la bandeja guarda `acepta` como texto (esquema medido en producción; Natalia escribe «si» o «no»). Un True (booleano)
+        # no es texto: la puerta lo rechaza con 400 y no escribe nada. Ningún caso antes lo pedía.
+        with self.assertRaises(base.ErrorDeNocodb) as cm:
+            base.nc("POST", self.ruta("bandeja_personas"), body={"clave": "x", "acepta": True})
+        self.assertEqual(cm.exception.status, 400)
+        self.assertIn("acepta", str(cm.exception).lower() + "")
+        self.assertEqual(base.nc("GET", self.ruta("bandeja_personas"), query={"fields": "Id"})["list"], [])
+
     def test_T6_delete_y_enlaces_son_400(self):
         fila = base.nc("POST", self.ruta("bandeja_personas"), body=FILA_BANDEJA)
         for metodo, ruta in (("DELETE", self.ruta("bandeja_personas")),

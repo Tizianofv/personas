@@ -574,6 +574,9 @@ def _columnas_de_escritura(cuerpo, cols, tabla):
         if not isinstance(titulo, str) or not _PG_CAMPO.match(titulo) or columna not in cols \
                 or columna in _PG_NO_SE_ESCRIBE or _pg_sale_fuera(columna):
             raise ErrorDeNocodb(400, "Personas: columna que la puerta de Postgres no escribe en %s: %s" % (tabla, titulo))
+        if isinstance(valor, bool) and cols[columna] in _PG_TEXTO:
+            # Un booleano en una columna de texto (p. ej. `acepta` de la bandeja: Natalia escribe «si» o «no») no se guarda como «true».
+            raise ErrorDeNocodb(400, "Personas: %s es texto, no un booleano (%s)" % (titulo, tabla))
         if isinstance(valor, (dict, list)):
             valor = json.dumps(valor, ensure_ascii=False)
         if valor == "" and cols[columna] not in _PG_TEXTO:
