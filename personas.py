@@ -2760,6 +2760,16 @@ def _nc_o_plan(solo_contar, planeados, metodo, tabla, body):
     return _base.nc(metodo, f"/api/v2/tables/{tabla}/records", body=body)
 
 
+def _ficha_o_plan(solo_contar, planeados, body):
+    """El `PATCH` a la ficha (`personas`) de quitar, devolver y la unión (P4b, `disenos/cerrar-nocodb`). Con `solo_contar` queda en
+    `planeados` con la misma forma que `_nc_o_plan`. Si no, va directo a Postgres (`base.escribir_columnas_de_ficha`), sin NocoDB y sin
+    respaldo: si Postgres falla, levanta lo mismo que levantaba NocoDB."""
+    if solo_contar:
+        planeados.append({"tabla": _base.T_PERSONAS, "metodo": "PATCH", "cuerpo": body})
+        return None
+    return _base.escribir_columnas_de_ficha(body)
+
+
 def recibir(dato, solo_contar=False, antes_de_escribir=None):
     """🔑 LA PUERTA: todo dato de una persona entra por aquí. Ver el bloque de arriba (las cuatro reglas y las dos formas de llegar).
 
@@ -3930,7 +3940,7 @@ def quitar_ficha(ficha_id, clave, quien, solo_contar=False, planeados=None):
                     if codigo != 200 or not datos["puede"]:
                         return 409, _quitar_cambio(rid, datos.get("paradas") if codigo == 200 else None)
                     tocado = True
-                    _nc_o_plan(solo_contar, planeados, "PATCH", _base.T_PERSONAS, body=dict(_quitar_cuerpo_de_la_ficha(), Id=qid))
+                    _ficha_o_plan(solo_contar, planeados, dict(_quitar_cuerpo_de_la_ficha(), Id=qid))
             if solo_contar:
                 # (P11-6e) Solo el cálculo: las relecturas que siguen confirman lo que se acaba de planear; no se leen. Lo que falta es el paso 5.
                 if not ya_estaba:
@@ -4103,7 +4113,7 @@ def devolver_ficha(ficha_id, quien, solo_contar=False, planeados=None):
                         return 502, _devolver_sin_confirmar(rid, "no_se_pudo_apuntar")
             tocado = True
             if not ya:
-                _nc_o_plan(solo_contar, planeados, "PATCH", _base.T_PERSONAS, body=dict(_devolver_cuerpo_de_la_ficha(antes), Id=qid))
+                _ficha_o_plan(solo_contar, planeados, dict(_devolver_cuerpo_de_la_ficha(antes), Id=qid))
             if not solo_contar:
                 q2 = _union_leer_ficha(qid, list(UNION_COLUMNAS_QUE_SE_VACIAN) + ["unida_a", QUITAR_MARCA])
                 if q2 is None or not _devolver_restaurada(q2, antes):
@@ -4422,7 +4432,7 @@ def _union_escribir_ficha(ficha_id, cuerpo, solo_contar=False, planeados=None):
     """El `PATCH` a `personas` de la unión. `credito` no se escribe."""
     if "credito" in cuerpo or "Id" in cuerpo:
         raise ValueError("la unión no escribe esa casilla")
-    _union_nc(solo_contar, planeados, "PATCH", _base.T_PERSONAS, dict(cuerpo, Id=int(ficha_id)))
+    _ficha_o_plan(solo_contar, planeados, dict(cuerpo, Id=int(ficha_id)))
 
 
 def _union_tirar_caches():

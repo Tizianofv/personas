@@ -164,6 +164,7 @@ class Doble:
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in self.caidas else (pg_prueba.url() or "")
         pg_prueba.espiar_lecturas(self)
         pg_prueba.espiar_tablas_propias(self)
+        pg_prueba.espiar_ficha_directa(self)
 
     def responder_patch(self, ruta, cuerpo):
         if not self.escribe:

@@ -760,9 +760,21 @@ def invalidate_caras():
     with _caras_lock:
         _caras_cache["data"] = None
 
-# P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. Solo estas. El resto de
-# `personas` sigue escribiéndose por NocoDB (crear, quitar, devolver, unir, la puerta de recibir). `google_id` es `personas.CAMPO_GOOGLE_ID`.
-PG_FICHA_DIRECTO = frozenset({CARA_COLUMNA, "google_id"} | set(EQUIPO_COLUMNAS.values()))
+# P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. El resto de `personas`
+# sigue escribiéndose por NocoDB (crear, la puerta de recibir, los enlaces). `google_id` es `personas.CAMPO_GOOGLE_ID`.
+# P4b: se amplía con `PG_FICHA_DE_UNION` (quitar, devolver y la unión escriben la ficha directo también).
+PG_FICHA_DE_UNION = frozenset({
+    # P4b (`disenos/cerrar-nocodb`): las columnas que `quitar_ficha`, `devolver_ficha` y la unión (`unir`, `continuar`, `deshacer`)
+    # escriben en la ficha, y solo esas: las de `personas.UNION_CLASES` menos `credito` (la unión no la escribe nunca), más `quitada_el`
+    # (la marca de borrado) y `unida_a` (la marca de unión). `tests/test_ficha_union_pg.py` compara esta lista con `UNION_CLASES`.
+    "nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "igsid", "caras",
+    "instagram", "Cumpleanos", "Monto_tipico", "Forma_pago", "Sala_preferida", "Fuentes", "Maestro Clientes",
+    "inscripciones", "Riesgo_noshow", "Agendo", "Ultima_visita", "Maestro_id", "Posible_proveedor",
+    "Precio_referencia", "Visitas", "notas", "Tono", "Clave", "Resumen", "Comportamiento_reserva",
+    "Preferencias_operativas", "Sensibilidad_precio", "Consumo", "instrumento", "genero",
+    "quitada_el", "unida_a",
+})
+PG_FICHA_DIRECTO = frozenset({CARA_COLUMNA, "google_id"} | set(EQUIPO_COLUMNAS.values())) | PG_FICHA_DE_UNION
 
 
 def escribir_columnas_de_ficha(cuerpo):

@@ -9,7 +9,7 @@ Contra Postgres de verdad (`pg_prueba`). La escritura es `base.escribir_columnas
   F4  ficha que no existe o borrada (`__nc_deleted`): 404 y no crea nada.
   F5  vacío y nulo: `""` en `caras` queda `""`; `None` en `google_id` queda NULL; `""` en un booleano queda NULL.
   F6  tipo equivocado (booleano en texto, texto en booleano, entero en texto): 400 y la fila no cambia.
-  F7  fuera de la lista (`nombre`, `telefono`, `created_by`, `CreatedAt`, una columna que no existe) o sin columnas: 400, nada se guarda,
+  F7  fuera de la lista (`credito`, `created_by`, `CreatedAt`, una columna que no existe) o sin columnas: 400, nada se guarda,
       y no cuenta como mandado.
   F8  Postgres caído: sin conexión, 503, no cuenta como mandado y la fila no cambia; falla del UPDATE (disparador de la prueba), 503,
       cuenta como mandado y la fila no cambia.
@@ -147,9 +147,11 @@ class TestTipoEquivocado(_Base):
 class TestListaBlanca(_Base):
     def test_F7_fuera_de_la_lista_es_400_y_no_cuenta(self):
         antes = self.fila(1)
-        malos = [{"Id": 1, "nombre": "Otra"}, {"Id": 1, "telefono": "8090000000"}, {"Id": 1, "created_by": "x"},
+        # P4b amplió la lista con las columnas de quitar/devolver/unir (`nombre`, `telefono`, ...): fuera de ella siguen `credito`
+        # (la unión no la escribe nunca), la auditoría, las fechas de sistema y lo que no existe.
+        malos = [{"Id": 1, "credito": 9}, {"Id": 1, "created_by": "x"},
                  {"Id": 1, "CreatedAt": "2026-01-01 00:00:00+00:00"}, {"Id": 1, "columna_que_no_existe": 1}, {"Id": 1},
-                 {"Id": 1, "caras": "x", "nombre": "Otra"}, {"caras": "x"}]
+                 {"Id": 1, "caras": "x", "credito": 9}, {"caras": "x"}]
         for cuerpo in malos:
             with self.subTest(cuerpo=cuerpo):
                 with self.assertRaises(base.ErrorDeNocodb) as cm:

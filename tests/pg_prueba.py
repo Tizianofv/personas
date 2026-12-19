@@ -625,6 +625,46 @@ def espiar_tablas_propias(doble):
     doble._al_parar.append(lambda: setattr(base, "tabla_propia_pg", original))
 
 
+_ESPIA_FICHA = {"original": None, "doble": None}
+
+
+def espiar_ficha_directa(doble):
+    """P4b: anota en el doble el `PATCH` a la ficha que quitar, devolver y la unión mandan DIRECTO a Postgres
+    (`base.escribir_columnas_de_ficha`), con la misma forma que el que mandaba NocoDB (ruta de la tabla de fichas, método, cuerpo).
+    Así cada prueba que miraba `pedidos` o `escrituras` del doble sigue viendo la misma escritura. El dato se escribe de verdad en
+    Postgres. Con una falla pedida por el doble (`caidas` con PATCH, o `decidir_escritura` «falla») no se escribe, la escritura cuenta
+    como mandada y levanta un 500, igual que el doble de NocoDB. Un solo espía por proceso, que anota en el doble vigente: al apagar
+    el doble deja de anotar (no se apila otro espía encima)."""
+    import base
+    if _ESPIA_FICHA["original"] is None:
+        _ESPIA_FICHA["original"] = base.escribir_columnas_de_ficha
+
+        def espia(cuerpo):
+            doble_vigente = _ESPIA_FICHA["doble"]
+            original = _ESPIA_FICHA["original"]
+            if doble_vigente is None:
+                return original(cuerpo)
+            ruta = "/api/v2/tables/%s/records" % base.T_PERSONAS
+            datos = {"metodo": "PATCH", "ruta": ruta, "query": {}, "cuerpo": copy.deepcopy(cuerpo)}
+            if hasattr(doble_vigente, "pedidos"):
+                doble_vigente.pedidos.append(dict(datos))
+            accion = "normal"
+            if "PATCH" in set(getattr(doble_vigente, "caidas", ())):
+                accion = "falla"
+            elif hasattr(doble_vigente, "decidir_escritura"):
+                accion = doble_vigente.decidir_escritura(datos).get("accion", "normal")
+            if accion == "falla":
+                base._mi_pedido.escrituras = base.escrituras_mandadas_en_este_pedido() + 1     # salió y no contestó: cuenta
+                raise base.ErrorDeNocodb(500, "doble: la base no contesta (a propósito)")
+            salida = original(cuerpo)
+            if hasattr(doble_vigente, "escrituras"):      # el doble de NocoDB anota solo las que contesta bien
+                doble_vigente.escrituras.append(copy.deepcopy(cuerpo))
+            return salida
+        base.escribir_columnas_de_ficha = espia
+    _ESPIA_FICHA["doble"] = doble
+    doble._al_parar.append(lambda: _ESPIA_FICHA.update(doble=None) if _ESPIA_FICHA["doble"] is doble else None)
+
+
 class Tablas(dict):
     """Las tablas de un doble. La de `personas` es `STORE` (Postgres); las demás, listas de dicts. Asignar la de `personas` reemplaza
     sus filas en Postgres; copiar el dict da listas planas."""

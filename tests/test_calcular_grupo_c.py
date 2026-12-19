@@ -82,16 +82,8 @@ class Corrida:
         self.doble = doble_escrituras.DobleEscrituras(**kw)
         self.doble.tablas[doble_nocodb.T_PERSONAS] = tablas_con(caras or {})
         self.url = self.doble.arrancar()
-        # P4a: el PATCH de `caras` va directo a Postgres y no llega al doble. Se anota aquí, con el mismo cuerpo, y se deja pasar.
-        self._pg = []
-        original = base.escribir_columnas_de_ficha
-
-        def anotar(cuerpo):
-            self._pg.append(dict(cuerpo))
-            return original(cuerpo)
-
-        self.parches = [mock.patch.object(base, "NOCODB_BASE", self.url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
-                        mock.patch.object(base, "escribir_columnas_de_ficha", side_effect=anotar)]
+        # El PATCH de `caras` va directo a Postgres (P4a) y el doble lo anota en `pedidos` (`pg_prueba.espiar_ficha_directa`).
+        self.parches = [mock.patch.object(base, "NOCODB_BASE", self.url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba")]
 
     def __enter__(self):
         for p in self.parches:
@@ -113,9 +105,6 @@ class Corrida:
             assert tabla == doble_nocodb.T_PERSONAS, "escritura fuera de personas: %s" % p["ruta"]
             salida.append({"tabla": "personas", "metodo": p["metodo"], "enlace": None,
                            "valores": {k: v for k, v in p["cuerpo"].items() if k != "Id"}})
-        for cuerpo in self._pg:
-            salida.append({"tabla": "personas", "metodo": "PATCH", "enlace": None,
-                           "valores": {k: v for k, v in cuerpo.items() if k != "Id"}})
         return salida
 
 

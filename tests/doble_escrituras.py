@@ -105,6 +105,7 @@ class DobleEscrituras:
         self._al_parar = []
         pg_prueba.espiar_lecturas(self)
         pg_prueba.espiar_tablas_propias(self)
+        pg_prueba.espiar_ficha_directa(self)
         self._cerrojo = threading.Lock()
 
     def _filas(self, tabla, where):
