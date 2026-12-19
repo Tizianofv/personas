@@ -10,7 +10,7 @@ la ficha como las anotaba antes (`pg_prueba.espiar_ficha_directa`), así que las
       borrado vacía están todas en ella; `credito` no está nunca.
   U2  la tabla SIN `google_id` (así es en producción): quitar y devolver corren y la fila vuelve igual.
   U3  quitar vacía las nueve casillas, y devolver deja la fila entera (y toda la tabla) como estaba, salvo la fecha de la ficha.
-  U4  ninguna escritura de la ficha (quitar, devolver, unir, continuar, deshacer) pasa por NocoDB: el HTTP de la ficha no se usa.
+  U4  ninguna escritura de la ficha (quitar, devolver, unir, deshacer; `continuar` va en U6) pasa por NocoDB: el HTTP de la ficha no se usa.
   U5  Postgres caído en el paso de la ficha durante el borrado: la respuesta es la de falla de siempre (502 `sin_confirmar`, la ficha
       no cambia), y `continuar` la termina cuando vuelve la base.
   U6  Postgres caído en la unión: la respuesta es de falla, y `continuar` la termina después.
