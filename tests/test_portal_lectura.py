@@ -302,7 +302,16 @@ class ElPortalDeLectura(unittest.TestCase):
                     codigo, cuerpo = _pedir(puerto, _url(pedido), _cabeceras(tipo=_tipo_del_pedido(pedido)))
                 finally:
                     ctr._parar(proceso, doble)
-                self.assertEqual((codigo, cuerpo), (pedido["status"], pedido["respuesta"]))
+                texto_nuevo = str(cuerpo.get("error", "")) if isinstance(cuerpo, dict) else ""
+                if (pedido["status"] == 500 and str(pedido["respuesta"].get("error", "")).startswith("NocoDB 500 en GET")
+                        and texto_nuevo.startswith("no se pudo leer Personas en Postgres (")):
+                    # Motivo: la foto (código viejo) dice «NocoDB 500 en GET /records», frase que sería falsa ahora que la lectura
+                    # de Personas va por Postgres. Se exige el mismo 500 y la misma forma; solo el texto cambia a Postgres.
+                    # Los demás pedidos (p. ej. la meta, que sigue en NocoDB) se comparan completos.
+                    self.assertEqual(codigo, 500)
+                    self.assertEqual(set(cuerpo), {"error"})
+                else:
+                    self.assertEqual((codigo, cuerpo), (pedido["status"], pedido["respuesta"]))
                 self.assertGreater(doble.caidas_servidas, 0, "la caída no se usó: la App no leyó NocoDB")
                 self.assertEqual(doble.errores, [], "el doble recibió una lectura que no conoce")
 
