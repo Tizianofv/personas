@@ -21,6 +21,7 @@ import json
 import subprocess
 import tempfile
 
+import pg_prueba
 import doble_escrituras
 import escenarios_portal_escrituras as esc  # `_puerto_libre`, `_esperar_arriba`, `ENTORNO_BASE`, `ENTORNO_MINIMO`, `normalizar` (los mismos del portal)
 import reloj
@@ -175,6 +176,7 @@ def ejecutar(escenario, lado, comando, cwd):
     entorno.update(LLAVES_DEL_LADO[lado])
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
+        entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
         try:

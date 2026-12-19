@@ -47,6 +47,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import pg_prueba
 import doble_escrituras  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402
 import personas_pagina  # noqa: E402
@@ -153,6 +154,7 @@ class Mundo:
                         "CREDENCIALES_LLAVE_SERVICIO": LLAVE_CANJE, "PERSONAS_LLAVE_SESION": LLAVE_SESION})
         entorno.update(entorno_extra or {})
         self.registro = tempfile.TemporaryFile()           # lo que el servidor imprime (`[PORTAL-PERSONA-EDITADA] … quien=…`)
+        entorno = pg_prueba.con_url(entorno)
         self.proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                         stdin=subprocess.DEVNULL, stdout=self.registro, stderr=subprocess.DEVNULL)
         for _ in range(100):

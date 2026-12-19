@@ -44,6 +44,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 import base  # noqa: E402
 import personas  # noqa: E402
@@ -117,6 +118,7 @@ class _Servidor:
         }
         for lector, valor in llaves.items():
             entorno["PERSONAS_EQUIPO_LLAVE_" + lector.upper()] = valor
+        entorno = pg_prueba.con_url(entorno)
         self.proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                         stdout=self.registro, stderr=subprocess.DEVNULL)
         for _ in range(100):

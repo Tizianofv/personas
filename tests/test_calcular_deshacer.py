@@ -64,6 +64,19 @@ def _con_falla(doble, metodo, patron, cuantas):
     """La `cuantas`-ésima vez que llega `metodo` a una ruta que casa con `patron`, la base no contesta (500). El pedido queda apuntado."""
     original = doble.responder
     cuenta = [0]
+    # La lectura de Personas ya no pasa por el doble: su falla es la de la puerta de Postgres (`base.leer_personas_pg`), con la misma cuenta.
+    if metodo == "GET" and re.search(patron, "/api/v2/tables/%s/records" % base.T_PERSONAS):
+        original_lectura = base.leer_personas_pg
+        cuenta_lectura = [0]
+
+        def lectura(ruta, query):
+            cuenta_lectura[0] += 1
+            if cuenta_lectura[0] == cuantas:
+                raise base.ErrorDeLecturaPg("falla a propósito en la lectura de Personas (la base no contesta)")
+            return original_lectura(ruta, query)
+        base.leer_personas_pg = lectura
+        doble._al_parar.append(lambda: setattr(base, "leer_personas_pg", original_lectura))
+        return
 
     def responder(metodo_, ruta, query, cuerpo):
         if metodo_ == metodo and re.search(patron, ruta):

@@ -24,6 +24,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 import personas  # noqa: E402
 
@@ -191,6 +192,7 @@ class TextoLecturaCaida(unittest.TestCase):
             "PERSONAS_PROYECTOS_LLAVE": "", "PERSONAS_PORTAL_LLAVE": LLAVE_TEXTOS,
             "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
         }
+        entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -234,6 +236,7 @@ class TextoSinLlave(unittest.TestCase):
             "PERSONAS_PROYECTOS_LLAVE": "", "PERSONAS_PORTAL_LLAVE": "",
             "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
         }
+        entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:

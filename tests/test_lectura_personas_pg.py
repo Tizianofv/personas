@@ -29,6 +29,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
+import pg_prueba  # noqa: E402
 
 ESQUEMA = base.PG_ESQUEMA
 TABLA = base.PG_TABLA_PERSONAS
@@ -66,9 +67,10 @@ BORRADA_ID = 8   # fila con __nc_deleted = true: no existe para la lectura
 
 
 def _url_prueba():
-    url = os.environ.get("PERSONAS_PG_PRUEBA_URL", "").strip()
+    """El Postgres de prueba de la corrida (`pg_prueba`). Sin Postgres, la clase queda SALTADA con su motivo, nunca en verde."""
+    url = pg_prueba.url()
     if not url:
-        raise AssertionError("falta PERSONAS_PG_PRUEBA_URL: apunta a un Postgres de prueba (la prueba no se salta en silencio)")
+        raise unittest.SkipTest("saltada: %s" % pg_prueba.motivo())
     return url
 
 
@@ -97,6 +99,7 @@ class _Base(unittest.TestCase):
         import psycopg
         with psycopg.connect(cls.url, autocommit=True) as c:
             c.execute("DROP SCHEMA IF EXISTS %s CASCADE" % ESQUEMA)
+        pg_prueba.STORE.olvidar()     # el esquema se borró: la próxima prueba que use la tabla la vuelve a crear
 
     def setUp(self):
         self._viejo = os.environ.get("DATABASE_URL")

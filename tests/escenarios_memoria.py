@@ -16,6 +16,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
+import pg_prueba
 import doble_escrituras
 import escenarios_portal_escrituras as esc  # `_puerto_libre`, `_esperar_arriba`, `ENTORNO_BASE`, `ENTORNO_MINIMO`, `VALORES`, `normalizar`
 import reloj
@@ -110,6 +111,7 @@ def ejecutar(escenario, cwd):
                     "APP_PIN": "pin-de-prueba"})
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
+        entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(reloj.comando_programa(), cwd=cwd, env=entorno, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=errores_de_arranque)
         try:
