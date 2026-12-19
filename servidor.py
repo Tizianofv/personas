@@ -12,7 +12,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
   POST /api/servicio/personas/proyectos/nombres  {"ids": [...]} misma llave (PERSONAS_PROYECTOS_LLAVE). Lee nombres por id:
-       {"personas": [{id, nombre}, ...]}, solo esos dos campos; ids que no salen no se dicen; tope de 50 ids (`NOMBRES_IDS_MAX`).
+       {"personas": [ficha completa, ...]}: todos los datos de cada ficha, con `id` (orden de Tiziano, 18-dic-2026: «Persona debe pasar
+       todos los datos a quien sea que se los pida»). ids que no salen no se dicen; tope de 50 ids (`NOMBRES_IDS_MAX`).
   POST /api/servicio/personas/equipo/miembros, /equipo/chat   cabecera X-Personas-Equipo-Llave (llave por lector:
        PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
        de las fichas con la marca de miembro. Ninguna de las cuatro vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.

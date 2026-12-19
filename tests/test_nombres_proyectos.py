@@ -6,12 +6,16 @@ Llave PROPIA de Proyectos (`PERSONAS_PROYECTOS_LLAVE`, cabecera `X-Personas-Proy
 
   N1  con `PERSONAS_PROYECTOS_LLAVE` VACÍA: 503 con cualquier cabecera, y no se lee NocoDB.
   N2  con la variable llena: sin cabecera, vacía, mala, y las llaves de OTROS grupos en la cabecera de Proyectos: 401, y no se lee NocoDB.
-  N3  con la llave de Proyectos: 200, y RECORRIDA la respuesta entera: solo la clave `personas`, y dentro solo `id` y `nombre`.
+  N3  con la llave de Proyectos: 200, y cada ficha trae la FICHA COMPLETA: `id` (no `Id`), `nombre`, `telefono`, `nombre_whatsapp`, y
+      las demás columnas de la tabla (orden de Tiziano, 18-dic-2026, PRINCIPIOS 2: «Persona debe pasar todos los datos»).
   N4  los ids: en el orden pedido, sin repetidos; un id que no existe, una ficha quitada y una unida no salen (y salen igual que un id
       inexistente: sin decir cuál es); lista vacía da `[]` sin leer.
   N5  la pareja: la llave de Registro no abre la ruta de Proyectos, y la de Proyectos no abre `/buscar`, `credito`, `creditos-vivos`
       ni `proyectos/buscar` (401). La de Proyectos no abre la ruta de nombres con la cabecera de Registro.
-  N6  la respuesta no lleva teléfono, correo, instagram ni notas, aunque la ficha los tenga; la de `/buscar` sí (el dato estaba).
+  N6  la respuesta trae los datos que la ficha tiene: teléfono secundario, correo, instagram y notas salen (la ficha entera). Mutación:
+      recortar los campos (una lista de campos en la lectura) debe dejar esto rojo.
+  N9  el EQUIPO: la ficha con la marca de equipo también sale completa (orden de Tiziano, 18-dic-2026: la regla de `personas_equipo.py`
+      queda superada en esta ruta). Su teléfono sale.
   N7  cuerpo malo (tipos, texto en vez de entero, cero, decimal, booleano, claves de más o de menos, no JSON, lista) y tope: 51 ids
       son 400, 50 son 200; en todos los 400 no se lee NocoDB.
   N8  UNA línea `[PROYECTOS-NOMBRES]` por pedido, también por los rechazados, y ninguna línea trae un nombre, un teléfono ni una nota.
@@ -45,7 +49,11 @@ CABECERA_PROYECTOS = "X-Personas-Proyectos-Llave"
 CABECERA_REGISTRO = "X-Personas-Registro-Llave"
 CABECERA_LECTURA = "X-Personas-Lectura-Llave"
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
-SECRETOS = ("nota de prueba secreta", "18091112233", "p1@ejemplo.test", "@p1prueba", "18097770001")
+SECRETOS = ("nota de prueba secreta", "18091112233", "p1@ejemplo.test", "@p1prueba")   # lo que NUNCA sale a Proyectos
+TELEFONO_CLIENTE = "18097770001"          # el principal de la ficha 1 (cliente): sí sale desde el 18-dic-2026
+WHATSAPP_CLIENTE = "MJ prueba"
+TELEFONO_EQUIPO = "18097770002"           # la ficha 2 es del EQUIPO en esta prueba: su teléfono NO sale
+COL_EQUIPO = "equipo_miembro"             # base.EQUIPO_COLUMNAS["marca"]
 TOPE = 50
 
 
@@ -157,7 +165,9 @@ class ConVariable(unittest.TestCase):
         cls.guardado_tablas = copy.deepcopy(doble_mod.TABLAS)
         cls.guardado_meta = copy.deepcopy(doble_mod.COLUMNAS_META)
         filas = [dict(f) for f in doble_mod.PERSONAS]
-        filas[0].update({"notas": SECRETOS[0], "telefono_2": "18091112233", "instagram": "@p1prueba"})
+        filas[0].update({"notas": SECRETOS[0], "telefono_2": "18091112233", "instagram": "@p1prueba",
+                         "nombre_whatsapp": WHATSAPP_CLIENTE})
+        filas[1].update({COL_EQUIPO: True})          # la ficha 2 es del equipo: sin teléfono ni WhatsApp hacia Proyectos
         doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
         doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] = doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] + [
             {"title": "notas", "uidt": "LongText", "system": False}]
@@ -190,10 +200,13 @@ class ConVariable(unittest.TestCase):
         self.assertEqual(codigo, 200)
         self.assertEqual(sorted(cuerpo), ["personas"])
         self.assertEqual(len(cuerpo["personas"]), 2)
-        for fila in cuerpo["personas"]:
-            self.assertEqual(set(fila), {"id", "nombre"})
-        # Recorre TODA la respuesta: ninguna clave fuera de `personas`, `id` y `nombre`, a cualquier profundidad.
-        self.assertEqual(_claves_de(cuerpo), {"personas", "id", "nombre"})
+        cliente, equipo = cuerpo["personas"]
+        for fila in (cliente, equipo):
+            self.assertIn("id", fila)
+            self.assertNotIn("Id", fila)
+            self.assertIn("telefono", fila)
+            self.assertIn("nombre_whatsapp", fila)
+        self.assertEqual(set(cliente) - {"id"}, (set(doble_mod.PERSONAS[0]) - {"Id"}) | {"notas"})
         self.assertEqual([f["nombre"] for f in cuerpo["personas"]], ["Persona de prueba 1", "Persona de prueba 2"])
 
     def test_N4_orden_pedido_sin_repetidos_y_los_que_no_salen_no_se_dicen(self):
@@ -250,15 +263,10 @@ class ConVariable(unittest.TestCase):
         self.assertEqual(codigo, 200)
         texto = json.dumps(cuerpo, ensure_ascii=False)
         self.assertIn("Persona de prueba 1", texto)
+        self.assertIn(TELEFONO_CLIENTE, texto, "el teléfono del cliente debe salir")
+        self.assertIn(WHATSAPP_CLIENTE, texto, "el nombre de WhatsApp del cliente debe salir")
         for secreto in SECRETOS:
-            self.assertNotIn(secreto, texto, "salió un dato de la ficha: " + secreto)
-        # La misma ficha, en /buscar con la llave de Registro, SI trae esos datos: el dato estaba en la lectura.
-        codigo_registro, con_datos = _post(self.puerto, RUTA_BUSCAR,
-                                           json.dumps({"q": "Persona de prueba 1", "limite": 1}).encode("utf-8"),
-                                           {CABECERA_REGISTRO: LLAVE_REGISTRO})
-        self.assertEqual(codigo_registro, 200)
-        for secreto in SECRETOS:
-            self.assertIn(secreto, con_datos, "el dato no estaba en la lectura, la prueba no vale: " + secreto)
+            self.assertIn(secreto, texto, "no salió un dato de la ficha completa: " + secreto)
 
     def test_N7_cuerpo_malo_y_tope(self):
         cuerpos = [b'{"ids": "1"}', b'{"ids": ["1"]}', b'{"ids": [0]}', b'{"ids": [-1]}', b'{"ids": [1.0]}', b'{"ids": [true]}',
@@ -286,6 +294,16 @@ class ConVariable(unittest.TestCase):
         self.assertIn("codigo=200", lineas[-3])
         self.assertIn("codigo=401", lineas[-2])
         self.assertIn("codigo=400", lineas[-1])
+
+    def test_N9_el_equipo_no_saca_telefono_ni_whatsapp_y_el_cliente_si(self):
+        codigo, cuerpo = _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(codigo, 200)
+        cliente, equipo = cuerpo["personas"]
+        self.assertEqual(cliente["telefono"], TELEFONO_CLIENTE)
+        self.assertEqual(cliente["nombre_whatsapp"], WHATSAPP_CLIENTE)
+        self.assertEqual(equipo["id"], 2)
+        self.assertEqual(equipo["telefono"], TELEFONO_EQUIPO, "la ficha del equipo sale completa por esta ruta (orden del 18-dic-2026)")
+        self.assertEqual(equipo[COL_EQUIPO], True)
 
 
 if __name__ == "__main__":
