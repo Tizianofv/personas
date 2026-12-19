@@ -34,6 +34,7 @@ CABECERA = {"app": "X-Fichas-Llave", "programa": "X-Personas-Entrada-Llave"}
 VARIABLE_LLAVE = {"app": "FICHAS_LLAVE_SERVICIO", "programa": "PERSONAS_ENTRADA_LLAVE"}
 VALOR_LLAVE = "llave-de-prueba-entrada-personas"
 T_BANDEJA_ENTRADA = "tabla-bandeja-entrada-prueba"
+pg_prueba.alias_tabla_propia(T_BANDEJA_ENTRADA, "bandeja_personas")     # la misma tabla propia de Postgres (P3)
 # Las tablas que el doble declara, por su variable de entorno (las dos apps las leen igual).
 ENTORNO_TABLAS = {
     "NOCODB_T_BANDEJA_PERSONAS": T_BANDEJA_ENTRADA,

@@ -358,22 +358,28 @@
       "nombre": "anotaciones_todas",
       "respuesta": [
         {
+          "CreatedAt": null,
           "Id": 1,
+          "UpdatedAt": null,
           "canal": "",
           "clase": "origen",
           "cuando": "2026-10-02T09:00:00Z",
           "dicho_el": "",
           "ficha_id": 1,
+          "nota": null,
           "quien": "",
           "valor": "instagram"
         },
         {
+          "CreatedAt": null,
           "Id": 2,
+          "UpdatedAt": null,
           "canal": "",
           "clase": "permiso",
           "cuando": "2026-10-03T09:00:00Z",
           "dicho_el": "",
           "ficha_id": 2,
+          "nota": null,
           "quien": "",
           "valor": "si"
         }

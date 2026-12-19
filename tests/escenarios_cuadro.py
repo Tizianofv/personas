@@ -11,7 +11,11 @@ Cada fila lleva un `resultado` en la forma que guarda la entrada (`personas_entr
 """
 import json
 
+import doble_nocodb  # noqa: F401  (registra las tablas propias de Postgres, P3)
+import pg_prueba
+
 T_BANDEJA = "tabla-bandeja-cuadro-prueba"
+pg_prueba.alias_tabla_propia(T_BANDEJA, "bandeja_personas")     # la misma tabla propia de Postgres (P3)
 
 
 def res(caso, estado="aplicado", union=None, avisos=(), crearia=None):

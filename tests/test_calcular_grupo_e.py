@@ -101,7 +101,9 @@ def cuerpo_del_calculo(nombre, ficha, pedido):
 def filas_de_la_corrida(bandeja_extra=(), quitadas_extra=()):
     """Las tablas que tiene una `Corrida` con esos extras, sin arrancar nada (para el programa de verdad, que las monta en su doble)."""
     # Las filas de partida de Personas (no la tabla viva de Postgres: si otra corrida dejó filas, se copiarían y se duplicarían los Id).
-    tablas = {t: copy.deepcopy(doble_nocodb.TABLAS[t]) for t in (doble_nocodb.T_BANDEJA, doble_nocodb.T_QUITADAS)}
+    # Las filas de PARTIDA de la bandeja y de las quitadas (las de `doble_nocodb`), no la tabla viva de Postgres: si otra prueba dejó
+    # filas vivas (con sus Id), esta copia las traería y el `bandeja_extra` las duplicaría (UniqueViolation en bandeja_personas).
+    tablas = {doble_nocodb.T_BANDEJA: copy.deepcopy(doble_nocodb.BANDEJA), doble_nocodb.T_QUITADAS: copy.deepcopy(doble_nocodb.QUITADAS)}
     tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
     tablas[doble_nocodb.T_PERSONAS].append(dict(PERSONA_DUPLICADA))
     tablas[doble_nocodb.T_BANDEJA] += [dict(f) for f in bandeja_extra]

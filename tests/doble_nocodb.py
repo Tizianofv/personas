@@ -10,6 +10,7 @@ import http.server
 import json
 import os
 import re
+import sys
 import threading
 import urllib.error
 import urllib.parse
@@ -74,10 +75,22 @@ T_UNIONES = "tabla-uniones-prueba"         # va por NOCODB_T_UNIONES_PERSONAS en
 # La tabla `personas` NO es una lista: es `pg_prueba.STORE`, la tabla de Postgres de prueba (lo que se siembra o se escribe por el doble
 # se ve ahí, y la lectura de Personas la hace `base.leer_personas_pg`). Las demás tablas siguen en memoria, como antes.
 TABLAS = pg_prueba.Tablas()
+# Las cuatro tablas propias de Personas (P3): en Postgres de prueba, con los tipos que el programa declara (`personas.*_COLUMNAS`).
+if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import personas as _personas_tipos  # noqa: E402
+# Las columnas que producción tiene de más en la bandeja (esquema medido en producción, 19-dic-2026): `acepta` y `confirmada_cuando`.
+BANDEJA_DE_MAS = {"acepta": "SingleLineText", "confirmada_cuando": "SingleLineText"}
+pg_prueba.registrar_tabla_propia(T_BANDEJA, "bandeja_personas", dict(_personas_tipos.BANDEJA_COLUMNAS, **BANDEJA_DE_MAS))
+pg_prueba.registrar_tabla_propia(T_QUITADAS, "personas_quitadas", _personas_tipos.QUITAR_REGISTRO_COLUMNAS)
+pg_prueba.registrar_tabla_propia(T_UNIONES, "uniones_personas", _personas_tipos.UNION_REGISTRO_COLUMNAS)
+pg_prueba.registrar_tabla_propia(TABLA_ANOTACIONES, "personas_anotaciones", _personas_tipos.ANOTACIONES_COLUMNAS)
 for _tabla, _filas in {TABLA_ANOTACIONES: ANOTACIONES, T_ASISTENCIAS: ASISTENCIAS, T_QUITADAS: QUITADAS, T_BANDEJA: BANDEJA,
                        T_SESIONES: [], T_CONVERSACIONES: [], T_MERCADEO_ENVIOS: [], T_UNIONES: []}.items():
     dict.__setitem__(TABLAS, _tabla, _filas)
 dict.__setitem__(TABLAS, T_PERSONAS, pg_prueba.STORE)
+for _tabla in list(pg_prueba.PROPIAS_POR_ID):             # las filas de partida de cada tabla propia (lo que cada corrida vuelve a sembrar)
+    pg_prueba.semilla_propia(_tabla, dict.get(TABLAS, _tabla, []))
 pg_prueba.STORE.definir_inicial(lambda: copy.deepcopy(PERSONAS))
 
 # Columnas que el doble declara para la tabla de Personas: las que existen en producción (el DDL de `pg_prueba`, medido el
@@ -95,6 +108,18 @@ COLUMNA_INSTRUMENTO = {"title": "instrumento", "uidt": "MultiSelect", "system": 
 # Solo para sacar la foto con el código VIEJO (c0840e4, que lee `personas` por NocoDB): PERSONAS_GOLDEN_CODIGO_VIEJO=1. El código de
 # hoy no lo activa: si llega una lectura de Personas por el doble, es un atajo y la prueba sale roja.
 SIRVE_PERSONAS = os.environ.get("PERSONAS_GOLDEN_CODIGO_VIEJO") == "1"
+# Las columnas que NocoDB da en cada fila de tres tablas propias, medidas en producción el 19-dic-2026 (solo nombres de columnas):
+# siempre las mismas, con null en las vacías. El doble las declara así (no por las claves de sus filas, que omiten lo vacío).
+# `personas_quitadas` no tiene filas en producción: no se midió; sus columnas salen de la declaración del programa (ver abajo).
+COLUMNAS_PROPIAS_PRODUCCION = {
+    TABLA_ANOTACIONES: ["CreatedAt", "Id", "UpdatedAt", "canal", "clase", "cuando", "dicho_el", "ficha_id", "nota", "quien", "valor"],
+    T_BANDEJA: ["CreatedAt", "Id", "UpdatedAt", "acepta", "clave", "confirmada_cuando", "correo", "estado", "ficha_id", "id_whatsapp",
+                "nombre", "nombre_perfil", "origen", "otra_ficha_id", "resuelto_en", "resuelto_por", "resultado", "telefono_dicho",
+                "telefono_meta", "tipo_aviso"],
+    T_UNIONES: ["CreatedAt", "Id", "UpdatedAt", "antes", "clave", "creada_en", "creada_por", "deshecha_en", "deshecha_por", "estado",
+                "plan", "queda_id", "sobra_id", "terminada_en"],
+    T_QUITADAS: ["CreatedAt", "Id", "UpdatedAt"] + sorted(_personas_tipos.QUITAR_REGISTRO_COLUMNAS),
+}
 _CONDICION = re.compile(r"\((\w+),(eq|neq|gt|gte|lt|lte|like),([^)]*)\)")
 _QUERY_PERMITIDA = {"fields", "where", "limit", "offset", "sort"}
 
@@ -103,6 +128,8 @@ def _columnas_de(tabla):
     """Las columnas de una tabla del doble: las de meta si la tabla tiene meta (Personas); si no, la unión de las claves de sus filas."""
     if tabla in COLUMNAS_META:
         return [c["title"] for c in COLUMNAS_META[tabla]]
+    if tabla in COLUMNAS_PROPIAS_PRODUCCION:
+        return list(COLUMNAS_PROPIAS_PRODUCCION[tabla])
     cols = []
     for fila in TABLAS[tabla]:
         for k in fila:
@@ -132,8 +159,11 @@ class Doble:
         # Esquema limpio: la tabla de `personas` vuelve a sus filas de partida en Postgres de prueba. Si `caidas` incluye GET, la base
         # de Personas no contesta (URL de caída): la lectura de Personas es de Postgres, no del doble.
         pg_prueba.STORE.reiniciar(copy.deepcopy(PERSONAS))
+        for _nombre, _tid in pg_prueba.PROPIAS_ID_PRINCIPAL.items():     # las tablas propias (P3) vuelven a sus filas de partida
+            pg_prueba.PROPIAS_POR_NOMBRE[_nombre].reemplazar(pg_prueba.semilla_de(_tid, []))
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in self.caidas else (pg_prueba.url() or "")
         pg_prueba.espiar_lecturas(self)
+        pg_prueba.espiar_tablas_propias(self)
 
     def responder_patch(self, ruta, cuerpo):
         if not self.escribe:
@@ -187,6 +217,11 @@ class Doble:
         return [f for f in filas if cumple(f)]
 
     def responder(self, metodo, ruta, query):
+        # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí. Con `PERSONAS_GOLDEN_CODIGO_VIEJO=1` (la copia
+        # del código de antes de las propias por Postgres) sí llega aquí: se contesta desde sus filas, como NocoDB.
+        if pg_prueba.es_ruta_de_tabla_propia(ruta) and not SIRVE_PERSONAS:
+            self.errores.append("%s: %s" % (pg_prueba.ERROR_PROPIA_POR_HTTP, ruta))
+            return 500, {"msg": "doble: la tabla propia va por Postgres"}
         if metodo != "GET":
             self.no_get.append(metodo)
             return 405, {"msg": "doble: solo GET"}
@@ -278,11 +313,15 @@ class Doble:
                 self._enviar(codigo, respuesta)
 
             def do_POST(self):
+                if self.path == "/__decision_escritura":   # una escritura de una tabla propia (P3) pregunta: este doble solo lee, deja pasar
+                    return self._enviar(200, {"accion": "normal"})
                 if self.path == "/__espia":          # un proceso de la prueba leyó Personas por su puerta (ver espia_proceso/)
                     largo = int(self.headers.get("Content-Length") or 0)
                     datos = json.loads(self.rfile.read(largo).decode("utf-8") or "{}") if largo else {}
                     # Una lectura que falló es una caída servida, no una lectura (como en NocoDB: la caída no cuenta como lectura).
-                    if datos.get("fallo"):
+                    if datos.get("metodo", "GET") != "GET":
+                        pass                        # una escritura de una tabla propia (P3): no es una lectura de Personas
+                    elif datos.get("fallo"):
                         doble.caidas_servidas += 1
                     else:
                         doble.lecturas += 1
@@ -313,6 +352,7 @@ class Doble:
             deshacer()
         pg_prueba.quitar_espia()
         os.environ["DATABASE_URL"] = pg_prueba.url() or ""
+        pg_prueba.exigir_sin_propias_por_http(self.errores)
 
 
 # Entradas fijas. `con_llave`: si la cabecera va puesta. Cada una es (nombre, método, ruta, cuerpo, con_llave).

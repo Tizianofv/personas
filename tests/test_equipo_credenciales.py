@@ -67,7 +67,7 @@ def _ids(cuerpo):
 class TestCredencialesEnPersonas(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.previa = doble_mod.TABLAS[doble_mod.T_PERSONAS]
+        cls.previa = copy.deepcopy(doble_mod.TABLAS[doble_mod.T_PERSONAS])   # copia: la tabla viva se vacía al reasignarse
         cls.original = copy.deepcopy(cls.previa)
         cls.srv = te._Servidor(te.LLAVES)
         cls.srv.doble.escribe = True

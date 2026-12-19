@@ -33,6 +33,7 @@ CABECERA = "X-Personas-Lucy-Llave"
 RUTA_DECISIONES = "/api/servicio/personas/por-resolver/decisiones"
 RUTA_CERRAR = "/api/servicio/personas/por-resolver/cerrar"
 T_BANDEJA = "tabla-bandeja-por-resolver-prueba"
+pg_prueba.alias_tabla_propia(T_BANDEJA, "bandeja_personas")     # la misma tabla propia de Postgres (P3)
 T_PERSONAS = doble_nocodb.T_PERSONAS
 ENTORNO_TABLAS = {"NOCODB_T_BANDEJA_PERSONAS": T_BANDEJA, "NOCODB_T_UNIONES_PERSONAS": doble_nocodb.T_UNIONES,
                   "NOCODB_T_PERSONAS_QUITADAS": doble_nocodb.T_QUITADAS, "NOCODB_T_PERSONAS_ANOTACIONES": doble_nocodb.TABLA_ANOTACIONES}

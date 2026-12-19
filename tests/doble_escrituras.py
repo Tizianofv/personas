@@ -71,10 +71,11 @@ class DobleEscrituras:
         self.parejas = dict(parejas or {})
         # Las tablas: `personas` va a Postgres de prueba (esquema limpio por doble: vuelve a las filas de partida de `doble_nocodb`).
         self.tablas = pg_prueba.Tablas()
+        # `personas` primero: su primer reinicio borra el esquema y con él las tablas propias (P3); las semillas de esas van después.
+        self.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
         for t, filas in doble_nocodb.TABLAS.items():
             if t != doble_nocodb.T_PERSONAS:
-                self.tablas[t] = copy.deepcopy(filas)
-        self.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
+                self.tablas[t] = pg_prueba.semilla_de(t, filas)
         # Con una caída de GET, la base de Personas no contesta (la lectura de Personas es de Postgres, no de este doble).
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in set(caidas) else (pg_prueba.url() or "")
         self.meta = dict(doble_nocodb.COLUMNAS_META)
@@ -103,6 +104,7 @@ class DobleEscrituras:
         self.servidor = None
         self._al_parar = []
         pg_prueba.espiar_lecturas(self)
+        pg_prueba.espiar_tablas_propias(self)
         self._cerrojo = threading.Lock()
 
     def _filas(self, tabla, where):
@@ -148,15 +150,31 @@ class DobleEscrituras:
                 return fila
         return None
 
+    def decidir_escritura(self, datos):
+        """Qué pasa con una escritura de una tabla propia (P3, que va a Postgres): "normal" (se escribe), "falla" (no se escribe y
+        el código recibe un 500) o "miente" (no se escribe y el código recibe un 200). Lo decide la prueba que lo necesite."""
+        if datos.get("metodo") in self.caidas:          # la base no contesta a ese método (`caidas`)
+            return {"accion": "falla"}
+        if datos.get("metodo") in self.caidas_una_vez:  # la base no contesta una sola vez (`caidas_una_vez`)
+            self.caidas_una_vez.discard(datos.get("metodo"))
+            return {"accion": "falla"}
+        return {"accion": "normal"}
+
     def _espiado(self, cuerpo):
         """Un proceso de la prueba leyó Personas por su puerta: queda como el GET que NocoDB habría recibido (ver espia_proceso/)."""
         with self._cerrojo:
-            self.pedidos.append({"metodo": "GET", "ruta": cuerpo.get("ruta"), "query": {k: str(v) for k, v in (cuerpo.get("query") or {}).items()},
-                                 "cuerpo": None})
+            self.pedidos.append({"metodo": cuerpo.get("metodo", "GET"), "ruta": cuerpo.get("ruta"),
+                                 "query": {k: str(v) for k, v in (cuerpo.get("query") or {}).items()}, "cuerpo": cuerpo.get("cuerpo")})
             if cuerpo.get("fallo"):
                 self.caidas_servidas = getattr(self, "caidas_servidas", 0) + 1
 
     def responder(self, metodo, ruta, query, cuerpo):
+        if pg_prueba.es_ruta_de_tabla_propia(ruta):      # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí
+            with self._cerrojo:
+                self.errores.append("%s: %s %s" % (pg_prueba.ERROR_PROPIA_POR_HTTP, metodo, ruta))
+            return 500, {"msg": "doble: la tabla propia va por Postgres"}
+        if metodo == "POST" and ruta == "/__decision_escritura":     # una escritura de una tabla propia (P3) pregunta qué hacer (espia_proceso/)
+            return 200, self.decidir_escritura(cuerpo if isinstance(cuerpo, dict) else {})
         if metodo == "POST" and ruta == "/__espia":
             self._espiado(cuerpo if isinstance(cuerpo, dict) else {})
             return 200, {}
@@ -327,3 +345,4 @@ class DobleEscrituras:
             if fin.is_alive():
                 raise AssertionError("el doble de NocoDB no se apagó en %d s (serve_forever no terminó)" % TOPE_PARAR_S)
             self.servidor.server_close()
+        pg_prueba.exigir_sin_propias_por_http(self.errores)

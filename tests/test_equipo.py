@@ -164,7 +164,7 @@ class TestEquipoEnPersonas(unittest.TestCase):
     # comparten otras pruebas: así no se filtran a ellas (la prueba de aviso con correo igual se rompía así). Se devuelve la lista previa.
     @classmethod
     def setUpClass(cls):
-        cls.previa = doble_mod.TABLAS[doble_mod.T_PERSONAS]
+        cls.previa = copy.deepcopy(doble_mod.TABLAS[doble_mod.T_PERSONAS])   # copia: la tabla viva se vacía al reasignarse
         cls.original = copy.deepcopy(cls.previa)
         cls.srv = _Servidor(LLAVES)
 
@@ -318,7 +318,7 @@ class TestLoQueExisteHoy(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.previa = doble_mod.TABLAS[doble_mod.T_PERSONAS]
+        cls.previa = copy.deepcopy(doble_mod.TABLAS[doble_mod.T_PERSONAS])   # copia: la tabla viva se vacía al reasignarse
         cls.original = copy.deepcopy(cls.previa)
         cls.srv = _Servidor(LLAVES)
 

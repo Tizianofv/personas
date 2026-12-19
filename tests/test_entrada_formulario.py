@@ -106,7 +106,7 @@ class ListasDelPrograma(unittest.TestCase):
 
 class PermisoDeFormulario(_Base):
     def test_P1_acepta_si_nace_la_ficha_y_el_permiso_queda_una_vez(self):
-        for acepta in ("sí", "si", True):
+        for acepta in ("sí", "si"):           # como lo escribe Natalia (texto); el `True` de NocoDB no llega: ver test_acepta_es_texto
             with self.subTest(acepta=acepta):
                 filas = [formulario(1, "18095550301", "Formulario Uno", acepta=acepta)]
                 with mock.patch.dict(os.environ, ESCRIBIR), Corrida(filas) as w:
@@ -198,7 +198,7 @@ class EntradaWeb(_Base):
         return fila(Id, origen="web", telefono_meta=telefono, nombre=nombre, **extra)
 
     def test_W1_web_acepta_si_nace_la_ficha_y_el_permiso_con_canal_web(self):
-        for acepta in ("sí", "si", True):
+        for acepta in ("sí", "si"):           # como lo escribe Natalia (texto); el `True` de NocoDB no llega: ver test_acepta_es_texto
             with self.subTest(acepta=acepta):
                 filas = [self.web(11, "18095550311", "Web Uno", acepta=acepta)]
                 with mock.patch.dict(os.environ, ESCRIBIR), Corrida(filas) as w:
@@ -269,6 +269,21 @@ class EntradaWeb(_Base):
             codigo, _ = personas_cuenta.calcular("entrada", cuerpo_del_calculo(17), QUIEN)
             self.assertEqual(codigo, 409)
             self.assertEqual(c.escrituras(), [], "el cálculo escribió")
+
+
+class AceptaEsTexto(unittest.TestCase):
+    """La casilla `acepta` de la bandeja es texto en producción (`bandeja_personas.acepta`, text; lo escribe Natalia como «si» o «no»).
+    `True` solo lo da una columna de tipo casilla, que producción no tiene: la lectura de `_entrada_acepta` se mira aquí, sin tabla."""
+
+    def test_acepta_es_texto(self):
+        import personas_entrada
+        for valor in ("si", "sí", " SI ", True):
+            with self.subTest(valor=valor):
+                self.assertTrue(personas_entrada._entrada_acepta({"acepta": valor}))
+        for valor in ("no", "", None, False, "tal vez"):
+            with self.subTest(valor=valor):
+                self.assertFalse(personas_entrada._entrada_acepta({"acepta": valor}))
+        self.assertFalse(personas_entrada._entrada_acepta({}), "ausente es que no aceptó")
 
 
 if __name__ == "__main__":
