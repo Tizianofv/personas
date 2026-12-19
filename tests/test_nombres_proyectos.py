@@ -8,12 +8,13 @@ Llave PROPIA de Proyectos (`PERSONAS_PROYECTOS_LLAVE`, cabecera `X-Personas-Proy
   N2  con la variable llena: sin cabecera, vacía, mala, y las llaves de OTROS grupos en la cabecera de Proyectos: 401, y no se lee NocoDB.
   N3  con la llave de Proyectos: 200, y cada ficha trae la FICHA COMPLETA: `id` (no `Id`), `nombre`, `telefono`, `nombre_whatsapp`, y
       las demás columnas de la tabla (orden de Tiziano, 18-dic-2026, PRINCIPIOS 2: «Persona debe pasar todos los datos»).
-  N4  los ids: en el orden pedido, sin repetidos; un id que no existe, una ficha quitada y una unida no salen (y salen igual que un id
-      inexistente: sin decir cuál es); lista vacía da `[]` sin leer.
+  N4  los ids: en el orden pedido, sin repetidos; un id que no existe no sale; una ficha quitada sale con `estado` «quitada»; una unida
+      sale como la ficha que quedó, con `unida_desde` = el id pedido (`estado` «viva»); lista vacía da `[]` sin leer.
   N5  la pareja: la llave de Registro no abre la ruta de Proyectos, y la de Proyectos no abre `/buscar`, `credito`, `creditos-vivos`
       ni `proyectos/buscar` (401). La de Proyectos no abre la ruta de nombres con la cabecera de Registro.
   N6  la respuesta trae los datos que la ficha tiene: teléfono secundario, correo, instagram y notas salen (la ficha entera). Mutación:
       recortar los campos (una lista de campos en la lectura) debe dejar esto rojo.
+  N10 una unida cuyo destino no existe sale como `estado` «unida» con `unida_a`, sin datos de la ficha.
   N9  el EQUIPO: la ficha con la marca de equipo también sale completa (orden de Tiziano, 18-dic-2026: la regla de `personas_equipo.py`
       queda superada en esta ruta). Su teléfono sale.
   N7  cuerpo malo (tipos, texto en vez de entero, cero, decimal, booleano, claves de más o de menos, no JSON, lista) y tope: 51 ids
@@ -206,29 +207,36 @@ class ConVariable(unittest.TestCase):
             self.assertNotIn("Id", fila)
             self.assertIn("telefono", fila)
             self.assertIn("nombre_whatsapp", fila)
-        self.assertEqual(set(cliente) - {"id"}, (set(doble_mod.PERSONAS[0]) - {"Id"}) | {"notas"})
+        self.assertEqual(set(cliente) - {"id"}, (set(doble_mod.PERSONAS[0]) - {"Id"}) | {"notas", "estado"})
+        self.assertEqual(cliente["estado"], "viva")
         self.assertEqual([f["nombre"] for f in cuerpo["personas"]], ["Persona de prueba 1", "Persona de prueba 2"])
 
-    def test_N4_orden_pedido_sin_repetidos_y_los_que_no_salen_no_se_dicen(self):
+    def test_N4_orden_sin_repetidos_inexistente_fuera_y_unida_y_quitada_salen_con_estado(self):
         casos = {
             (2, 1): [2, 1],
             (1, 1, 2): [1, 2],
-            (1, 999, 2): [1, 2],          # 999 no existe
-            (1, 3, 2): [1, 2],            # 3 está quitada
-            (1, 4, 2): [1, 2],            # 4 está unida
+            (1, 999, 2): [1, 2],          # 999 no existe: no sale
+            (1, 3, 2): [1, 3, 2],         # 3 está quitada: sale con estado «quitada»
+            (1, 4, 2): [1, 1, 2],         # 4 está unida a 1: sale la ficha que quedó (1) con unida_desde 4
             (999,): [],
-            (3,): [],
-            (4,): [],
+            (3,): [3],
+            (4,): [1],
             (): [],
         }
         for ids, esperado in casos.items():
             codigo, cuerpo = _pedir(self.puerto, list(ids), cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
             self.assertEqual(codigo, 200, ids)
             self.assertEqual([f["id"] for f in cuerpo["personas"]], esperado, ids)
-        # Un id que no existe y una ficha quitada dan la misma respuesta: no se distingue cuál es.
-        _, con_inexistente = _pedir(self.puerto, [999], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
         _, con_quitada = _pedir(self.puerto, [3], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
-        self.assertEqual(con_inexistente, con_quitada)
+        self.assertEqual(con_quitada["personas"][0]["estado"], "quitada")
+        self.assertEqual(con_quitada["personas"][0]["nombre"], doble_mod.PERSONAS[2]["nombre"])
+        _, con_unida = _pedir(self.puerto, [4], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(con_unida["personas"][0]["estado"], "viva")
+        self.assertEqual(con_unida["personas"][0]["unida_desde"], 4)
+        self.assertEqual(con_unida["personas"][0]["nombre"], doble_mod.PERSONAS[0]["nombre"])
+        # Un id que no existe no sale; una ficha quitada sí, y se distingue de un id que no existe.
+        _, con_inexistente = _pedir(self.puerto, [999], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+        self.assertEqual(con_inexistente, {"personas": []})
 
     def test_N4b_lista_vacia_no_lee_nocodb(self):
         antes = self.doble.lecturas
@@ -279,7 +287,8 @@ class ConVariable(unittest.TestCase):
             self.assertEqual(self.doble.lecturas, antes, "leyó NocoDB con un cuerpo malo: %r" % crudo[:60])
         codigo, cuerpo = _pedir(self.puerto, list(range(1, TOPE + 1)), cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
         self.assertEqual(codigo, 200, "%d ids deben pasar" % TOPE)
-        self.assertEqual([f["id"] for f in cuerpo["personas"]], [1, 2])
+        # De 1 a 50: 1 y 2 vivas; 3 quitada (sale con estado); 4 unida a 1 (sale como 1); el resto no existe.
+        self.assertEqual([f["id"] for f in cuerpo["personas"]], [1, 2, 3, 1])
 
     def test_N8_una_linea_por_pedido_sin_datos(self):
         antes = _leer(self.salida).count("[PROYECTOS-NOMBRES]")
@@ -294,6 +303,19 @@ class ConVariable(unittest.TestCase):
         self.assertIn("codigo=200", lineas[-3])
         self.assertIn("codigo=401", lineas[-2])
         self.assertIn("codigo=400", lineas[-1])
+
+    def test_N10_unida_sin_destino_resuelto_sale_como_unida_sin_datos(self):
+        original = copy.deepcopy(doble_mod.TABLAS[doble_mod.T_PERSONAS])
+        try:
+            filas = copy.deepcopy(original)
+            for f in filas:
+                if f["Id"] == 4:
+                    f["unida_a"] = 999            # destino que no existe en la tabla
+            doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
+            codigo, cuerpo = _pedir(self.puerto, [4], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})
+            self.assertEqual((codigo, cuerpo), (200, {"personas": [{"id": 4, "estado": "unida", "unida_a": 999}]}))
+        finally:
+            doble_mod.TABLAS[doble_mod.T_PERSONAS] = original
 
     def test_N9_la_ficha_del_equipo_sale_completa_con_su_telefono(self):
         codigo, cuerpo = _pedir(self.puerto, [1, 2], cabeceras={CABECERA_PROYECTOS: LLAVE_PROYECTOS})

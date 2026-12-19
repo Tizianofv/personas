@@ -130,20 +130,51 @@ def buscar_para_proyectos(s, cuerpo):
 # Tope de ids por pedido de nombres. Cifra del agente de Personas (2-dic-2026): ningún documento de Proyectos la fija todavía
 # (busqué en `disenos/tareas-en-proyectos/`); es una elección, y la sala la confirma o la cambia.
 NOMBRES_IDS_MAX = 50
-def _ficha_para_proyectos(i, ficha):
-    """La ficha COMPLETA de la persona para Proyectos: todos sus datos, con `id` en vez de `Id`. Orden de PRINCIPIOS 2 (Tiziano,
-    18-dic-2026): «Persona debe pasar todos los datos a quien sea que se los pida». Solo sale por la llave de servicio de Proyectos."""
+UNIDA_CADENA_MAX = 10       # saltos que se siguen de ficha unida a ficha que quedó; más que eso, no se resuelve (la fila sale como unida)
+
+
+def _dato_de_proyectos(id_, ficha, estado, unida_desde=None):
+    """La ficha COMPLETA para Proyectos: todos sus datos, con `id` en vez de `Id`, y `estado` (`viva` o `quitada`). Si vino de una
+    ficha unida, `unida_desde` es el id que se pidió (`queda_id`/`sobra_id` de `uniones_personas`: la ficha que quedó es `id`).
+    Orden de PRINCIPIOS 2 (Tiziano, 18-dic-2026): «Persona debe pasar todos los datos a quien sea que se los pida»."""
     salida = {k: v for k, v in ficha.items() if k != "Id"}
-    salida["id"] = i
+    salida["id"] = id_
+    salida["estado"] = estado
+    if unida_desde is not None:
+        salida["unida_desde"] = unida_desde
     return salida
+
+
+def _dato_para_pedido(pedido, por_id):
+    """Lo que sale por un id pedido, o `None` si la ficha no existe. Viva: su ficha. Quitada: su ficha con `estado` «quitada».
+    Unida: la ficha que quedó (siguiendo `unida_a`), con `unida_desde` = el id pedido. Si la cadena no se resuelve, sale
+    `{id, estado «unida», unida_a}` sin datos de la ficha."""
+    f = por_id.get(pedido)
+    if f is None:
+        return None
+    if personas.ficha_quitada(f):
+        return _dato_de_proyectos(pedido, f, "quitada")
+    if not personas.ficha_unida(f):
+        return _dato_de_proyectos(pedido, f, "viva")
+    destino = personas._anotaciones_entero(f.get("unida_a"))
+    for _ in range(UNIDA_CADENA_MAX):
+        g = por_id.get(destino)
+        if g is None:
+            break
+        if personas.ficha_quitada(g):
+            return _dato_de_proyectos(destino, g, "quitada", unida_desde=pedido)
+        if not personas.ficha_unida(g):
+            return _dato_de_proyectos(destino, g, "viva", unida_desde=pedido)
+        destino = personas._anotaciones_entero(g.get("unida_a"))
+    return {"id": pedido, "estado": "unida", "unida_a": f.get("unida_a")}
 
 
 def nombres_por_id(s, cuerpo):
     """La lectura de fichas para la página de Proyectos (`POST /api/servicio/personas/proyectos/nombres`, llave propia de Proyectos).
-    Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [ficha, ...]}`, la
-    ficha completa de cada una (`_ficha_para_proyectos`), en el orden de los ids pedidos, sin repetidos. Un id que no existe, o cuya ficha
-    está unida o quitada (la misma regla que la búsqueda, `ficha_fuera`), no sale; no se dice cuál de los dos casos es. Lista vacía:
-    `[]` sin leer. Ante fallo de lectura: 502 con el mismo texto fijo."""
+    Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [...]}`, en el orden
+    de los ids pedidos, sin repetidos; cada una es la ficha completa con `estado` (`_dato_para_pedido`). Un id que no existe no sale.
+    Una ficha unida sale como la que quedó, con `unida_desde`; una quitada, con `estado` «quitada». Lista vacía: `[]` sin leer. Ante
+    fallo de lectura: 502 con el mismo texto fijo."""
     if not (isinstance(cuerpo, dict) and set(cuerpo) == {"ids"} and isinstance(cuerpo["ids"], list)
             and len(cuerpo["ids"]) <= NOMBRES_IDS_MAX and all(_entero_en(i, 1, None) for i in cuerpo["ids"])):
         return 400, {"ok": False, "error": "El pedido de nombres es {\"ids\": [1 a 50 enteros]}."}
@@ -157,9 +188,10 @@ def nombres_por_id(s, cuerpo):
     por_id = {}
     for f in filas:
         i = personas._anotaciones_entero(f.get("Id"))
-        if i is not None and not personas.ficha_fuera(f):
+        if i is not None:
             por_id[i] = f
-    return 200, {"personas": [_ficha_para_proyectos(i, por_id[i]) for i in pedidos if i in por_id]}
+    salida = [d for d in (_dato_para_pedido(i, por_id) for i in pedidos) if d is not None]
+    return 200, {"personas": salida}
 
 
 TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
