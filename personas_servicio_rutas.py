@@ -93,25 +93,28 @@ def _cuerpo_buscar_valido(cuerpo, maximo=BUSCAR_LIMITE_MAX):
             and _entero_en(cuerpo["limite"], 1, maximo))
 
 
-def _fichas_que_busca(s, cuerpo, campos=PERSONA_CAMPOS_BUSCAR, quitar=("unida_a", "quitada_el")):
+def _fichas_que_busca(s, cuerpo, campos=PERSONA_CAMPOS_BUSCAR, quitar=("unida_a", "quitada_el"), fuera=False):
     """La regla del buscador, la misma para `buscar` y para `buscar_para_proyectos`: las fichas que casan, en el orden de
     `personas.buscar_en_fichas`. Con `q` de menos de 2 caracteres, `[]` sin leer. Lanza si Personas no se puede leer.
     `campos` es lo que se pide a NocoDB (la lista fija de `buscar` y de Proyectos; `None` = todas las columnas de la tabla) y
-    `quitar` las claves que no salen en la respuesta. Lo usan con sus valores de siempre `buscar` y Proyectos; Lucy pide `None` y `()`."""
+    `quitar` las claves que no salen en la respuesta. Lo usan con sus valores de siempre `buscar` y Proyectos; Lucy pide `None` y `()`.
+    `fuera` (`?fuera=1`): salen también las fichas unidas y las quitadas (sin filtrar por `ficha_fuera`); quien llama pone `quitar=()`."""
     q = cuerpo["q"].strip()
     if len(q) < BUSCAR_TEXTO_MINIMO:
         return []
     filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, campos)
     fichas = [{k: v for k, v in f.items() if k not in quitar}
-              for f in filas if not personas.ficha_fuera(f)]
+              for f in filas if fuera or not personas.ficha_fuera(f)]
     return personas.buscar_en_fichas(fichas, q, cuerpo["limite"])
 
 
-def buscar(s, cuerpo):
+def buscar(s, cuerpo, fuera=False):
+    """`POST /api/servicio/personas/buscar`. Con `fuera` (`?fuera=1`): también las fichas unidas y las quitadas, con `unida_a` y
+    `quitada_el` (no se quitan las claves). Sin `fuera`, la respuesta de siempre."""
     if not _cuerpo_buscar_valido(cuerpo):
         return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 12}."}
     try:
-        return 200, {"personas": _fichas_que_busca(s, cuerpo)}
+        return 200, {"personas": _fichas_que_busca(s, cuerpo, quitar=() if fuera else ("unida_a", "quitada_el"), fuera=fuera)}
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
         return 502, dict(ERROR_FIJO_LECTURA)
 
@@ -226,7 +229,7 @@ def nombres_para_lucy(s, cuerpo):
 TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
 
 
-def texto_por_id(s, cuerpo):
+def texto_por_id(s, cuerpo, fuera=False):
     """El nombre para mostrar de cada persona, LEÍDO de Personas (`POST /api/servicio/personas/textos`, llave de lectura).
 
     Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta:
@@ -246,12 +249,18 @@ def texto_por_id(s, cuerpo):
     por_id = {}
     for f in filas:
         i = personas._anotaciones_entero(f.get("Id"))
-        if i is not None and not personas.ficha_fuera(f):
+        if i is not None and (fuera or not personas.ficha_fuera(f)):
             por_id[i] = f
     salida = []
     for i in pedidos:
         if i in por_id:
-            salida.append(dict({"id": i}, **personas.persona_para_mostrar(por_id[i])))
+            f = por_id[i]
+            entrada = dict({"id": i}, **personas.persona_para_mostrar(f))
+            if fuera:
+                # `fuera=1`: la ficha trae su marca de unión (el id de la ficha que quedó, o null) y la fecha de quitada (o null).
+                entrada["unida_a"] = personas._anotaciones_entero(f.get("unida_a")) if personas.ficha_unida(f) else None
+                entrada["quitada_el"] = f.get("quitada_el") if personas.ficha_quitada(f) else None
+            salida.append(entrada)
     return 200, {"personas": salida}
 
 
