@@ -8,6 +8,10 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/credito, /buscar, /bandeja, /creditos-vivos cabecera X-Personas-Registro-Llave (PERSONAS_REGISTRO_LLAVE)
   POST /api/servicio/personas/por-resolver/decisiones y /cerrar  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): las filas por_resolver para Lucy
   (`personas_por_resolver.py`).
+  POST /api/servicio/personas/lucy/buscar  {"q", "limite": 1 a 20}  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): la misma búsqueda
+       que `/buscar` (`buscar_para_lucy`), tope 20, la ficha entera con `Id`.
+  POST /api/servicio/personas/lucy/fichas-por-id  {"ids": [...]}  misma llave: la ficha entera con `estado` (`nombres_por_id`); «no_existe»
+       si el id no existe; 502 si no se pudo leer. Con esa llave no se abre ninguna otra ruta.
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
@@ -201,6 +205,10 @@ ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar
 LLAVE_PERSONAS_LUCY = os.environ.get("PERSONAS_LUCY_LLAVE", "").strip()
 POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR)
 ERROR_LUCY_SIN_LLAVE = {"ok": False, "error": "llave de Lucy sin configurar en Personas"}
+# Lo que Lucy pide a Personas (cierra NocoDB para Lucy): la búsqueda y la ficha por id. Las dos con `PERSONAS_LUCY_LLAVE`, nada más.
+LUCY_BUSCAR_RUTA = "/api/servicio/personas/lucy/buscar"
+LUCY_FICHAS_RUTA = "/api/servicio/personas/lucy/fichas-por-id"
+LUCY_SERVICIO_RUTAS = (LUCY_BUSCAR_RUTA, LUCY_FICHAS_RUTA)
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -493,6 +501,23 @@ class Manejador(BaseHTTPRequestHandler):
         print("[POR-RESOLVER] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _lucy_servicio(self, ruta):
+        """`POST .../lucy/buscar` y `POST .../lucy/fichas-por-id`. La llave de Lucy se mira ANTES del cuerpo y de NocoDB (misma puerta que
+        `por-resolver`). Deja UNA línea `[LUCY-SERVICIO]` por pedido, también cuando lo rechaza: la ruta, el código y el tiempo; sin
+        cuerpo, sin nombres, sin teléfonos y sin ids."""
+        inicio = time.monotonic()
+        if not LLAVE_PERSONAS_LUCY:
+            codigo, cuerpo = 503, ERROR_LUCY_SIN_LLAVE
+        elif not lucy_llave_valida(self.headers.get(personas_por_resolver.CABECERA_LLAVE), LLAVE_PERSONAS_LUCY):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        elif ruta == LUCY_BUSCAR_RUTA:
+            codigo, cuerpo = personas_servicio_rutas.buscar_para_lucy(base, self._pedido())
+        else:
+            codigo, cuerpo = personas_servicio_rutas.nombres_por_id(base, self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[LUCY-SERVICIO] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def _equipo(self, ruta):
         """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
         `[EQUIPO]` por pedido, también cuando lo rechaza: el lector (su nombre, no la llave), la ruta, el código y el tiempo. Sin
@@ -531,6 +556,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._textos()
         if ruta in POR_RESOLVER_RUTAS:
             return self._por_resolver(ruta)
+        if ruta in LUCY_SERVICIO_RUTAS:
+            return self._lucy_servicio(ruta)
         if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
                     personas_equipo.EQUIPO_ACCESO_RUTA):
             return self._equipo(ruta)

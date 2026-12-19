@@ -88,9 +88,9 @@ def credito(s, cuerpo):
         return 502, dict(ERROR_FIJO_LECTURA)
 
 
-def _cuerpo_buscar_valido(cuerpo):
+def _cuerpo_buscar_valido(cuerpo, maximo=BUSCAR_LIMITE_MAX):
     return (isinstance(cuerpo, dict) and set(cuerpo) == {"q", "limite"} and isinstance(cuerpo["q"], str)
-            and _entero_en(cuerpo["limite"], 1, BUSCAR_LIMITE_MAX))
+            and _entero_en(cuerpo["limite"], 1, maximo))
 
 
 def _fichas_que_busca(s, cuerpo):
@@ -108,6 +108,21 @@ def _fichas_que_busca(s, cuerpo):
 def buscar(s, cuerpo):
     if not _cuerpo_buscar_valido(cuerpo):
         return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 12}."}
+    try:
+        return 200, {"personas": _fichas_que_busca(s, cuerpo)}
+    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
+        return 502, dict(ERROR_FIJO_LECTURA)
+
+
+LUCY_BUSCAR_LIMITE_MAX = 20     # el tope que tiene hoy el filtro de Lucy (`TOPE_BUSQUEDA`, 20); Proyectos sigue con 12
+
+
+def buscar_para_lucy(s, cuerpo):
+    """La búsqueda para Lucy (`POST /api/servicio/personas/lucy/buscar`, llave `PERSONAS_LUCY_LLAVE`). La MISMA regla que `buscar`
+    (`_fichas_que_busca`), con tope de 20 en vez de 12. La respuesta es la ficha entera, con `Id`, igual que `buscar`: ningún campo
+    se recorta (PRINCIPIOS 2). Lo que cambia frente al filtro de hoy de Lucy está en diferencias.txt."""
+    if not _cuerpo_buscar_valido(cuerpo, LUCY_BUSCAR_LIMITE_MAX):
+        return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a 20}."}
     try:
         return 200, {"personas": _fichas_que_busca(s, cuerpo)}
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
