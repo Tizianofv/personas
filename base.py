@@ -374,6 +374,14 @@ def _pg_titulo(campo, cols):
     return col
 
 
+# Claves de enlace de NocoDB (`sesiones`, `pagos`, ... y los `_nc_m2m_*`): no son columnas de Postgres (P5 de `cerrar-nocodb`).
+_PG_CLAVES_DE_ENLACE = frozenset({"sesiones", "pagos", "proyectos", "inscripciones", "inscripciones1", "asistencias_link", "Maestro Clientes"})
+
+
+def _pg_es_enlace(campo):
+    return campo in _PG_CLAVES_DE_ENLACE or campo.startswith("_nc_m2m_")
+
+
 def _pg_valor(v):
     """El valor como lo daba NocoDB: fechas en texto con `+00:00` (las columnas son UTC sin zona), números enteros sin `.0`."""
     if isinstance(v, datetime):
@@ -430,12 +438,20 @@ def leer_personas_pg(ruta, query):
         raise ErrorDeLecturaPg("parámetro que la puerta de Personas no lleva: " + ",".join(sorted(extra)))
     try:
         cols = _pg_columnas()
+        visibles = None
         if str(query.get("fields") or "").strip():
-            columnas = [_pg_titulo(c.strip(), cols) for c in str(query["fields"]).split(",")]
+            # Una clave de enlace de NocoDB no está en Postgres: se pide y no sale (lo mismo que antes, cuando NocoDB no la traía
+            # en una fila de `fields` sin ese enlace). Si solo se pidieron enlaces, la consulta lee `id` y no se muestra.
+            pedidas = [c.strip() for c in str(query["fields"]).split(",") if c.strip()]
+            columnas = [_pg_titulo(c, cols) for c in pedidas if not _pg_es_enlace(c)]
+            visibles = {_PG_COLUMNA_A_TITULO.get(c, c) for c in columnas}
+            if not columnas:
+                columnas = ["id"]
         else:
             base_cols = ["id", "created_at", "updated_at"]
             columnas = base_cols + [c for c in cols if c not in base_cols and not _pg_sale_fuera(c)]
         titulos = [_PG_COLUMNA_A_TITULO.get(c, c) for c in columnas]
+        salida_de = (lambda d: d) if visibles is None else (lambda d: {k: v for k, v in d.items() if k in visibles})
         seleccion = sql.SQL(", ").join(sql.Identifier(c) for c in columnas)
         tabla = sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(PG_TABLA_PERSONAS))
         vivas = sql.SQL("{} IS NOT TRUE").format(sql.Identifier("__nc_deleted"))
@@ -447,7 +463,7 @@ def leer_personas_pg(ruta, query):
                 fila = cur.fetchone()
             if fila is None:
                 raise ErrorDeNocodb(404, "Personas: la fila no existe (lectura por Postgres)")
-            return {t: _pg_valor(v) for t, v in zip(titulos, fila)}
+            return salida_de({t: _pg_valor(v) for t, v in zip(titulos, fila)})
         limite = _pg_entero(query, "limit", 1, _PG_LIMITE_POR_DEFECTO)
         desde = _pg_entero(query, "offset", 0, 0)
         if query.get("where") in (None, ""):
@@ -460,7 +476,7 @@ def leer_personas_pg(ruta, query):
             cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {} LIMIT %s OFFSET %s").format(
                 seleccion, tabla, condicion, sql.Identifier("id")), tuple(valores) + (limite, desde))
             filas = cur.fetchall()
-        lista = [{t: _pg_valor(v) for t, v in zip(titulos, f)} for f in filas]
+        lista = [salida_de({t: _pg_valor(v) for t, v in zip(titulos, f)}) for f in filas]
         return {"list": lista, "pageInfo": {
             "totalRows": total, "page": desde // limite + 1, "pageSize": limite,
             "isFirstPage": desde == 0, "isLastPage": desde + len(lista) >= total}}

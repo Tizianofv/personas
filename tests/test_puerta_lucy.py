@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import base  # noqa: E402  (las columnas de la marca de equipo: `base.EQUIPO_COLUMNAS`)
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 
 LLAVE_LUCY = "llave-de-prueba-lucy-personas"
@@ -115,6 +116,7 @@ def _arrancar(llave_lucy, salida, caidas=()):
         "PERSONAS_LUCY_LLAVE": llave_lucy,
         "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
     }
+    entorno = pg_prueba.con_url(entorno)
     proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                stdout=salida, stderr=subprocess.DEVNULL)
     for _ in range(100):

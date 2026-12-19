@@ -30,6 +30,8 @@ import threading
 import urllib.parse
 
 import doble_nocodb
+import pg_prueba
+import os
 
 T_UNIONES = doble_nocodb.T_UNIONES
 # Dos fichas para la unión (datos ficticios, solo para el modo `union=True`). Sus columnas son las que el programa clasifica
@@ -65,7 +67,14 @@ class DobleEscrituras:
         # `parejas` (P11-6f): {(tabla, enlace): (tabla, enlace)} de los enlaces que NocoDB guarda en sus dos lados. Un POST o un DELETE
         # de uno también liga o desliga su pareja (el lado de la otra tabla). Eso es lo que NocoDB hace según se leyó, declarado: sin medir contra NocoDB real.
         self.parejas = dict(parejas or {})
-        self.tablas = {t: copy.deepcopy(filas) for t, filas in doble_nocodb.TABLAS.items()}
+        # Las tablas: `personas` va a Postgres de prueba (esquema limpio por doble: vuelve a las filas de partida de `doble_nocodb`).
+        self.tablas = pg_prueba.Tablas()
+        for t, filas in doble_nocodb.TABLAS.items():
+            if t != doble_nocodb.T_PERSONAS:
+                self.tablas[t] = copy.deepcopy(filas)
+        self.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS)
+        # Con una caída de GET, la base de Personas no contesta (la lectura de Personas es de Postgres, no de este doble).
+        os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in set(caidas) else pg_prueba.url()
         self.meta = dict(doble_nocodb.COLUMNAS_META)
         self.union = union
         if union:
@@ -90,6 +99,8 @@ class DobleEscrituras:
         self.errores = []
         self.caidas = set(caidas)
         self.servidor = None
+        self._al_parar = []
+        pg_prueba.espiar_lecturas(self)
         self._cerrojo = threading.Lock()
 
     def _filas(self, tabla, where):
@@ -135,7 +146,18 @@ class DobleEscrituras:
                 return fila
         return None
 
+    def _espiado(self, cuerpo):
+        """Un proceso de la prueba leyó Personas por su puerta: queda como el GET que NocoDB habría recibido (ver espia_proceso/)."""
+        with self._cerrojo:
+            self.pedidos.append({"metodo": "GET", "ruta": cuerpo.get("ruta"), "query": {k: str(v) for k, v in (cuerpo.get("query") or {}).items()},
+                                 "cuerpo": None})
+            if cuerpo.get("fallo"):
+                self.caidas_servidas = getattr(self, "caidas_servidas", 0) + 1
+
     def responder(self, metodo, ruta, query, cuerpo):
+        if metodo == "POST" and ruta == "/__espia":
+            self._espiado(cuerpo if isinstance(cuerpo, dict) else {})
+            return 200, {}
         with self._cerrojo:
             self.pedidos.append({"metodo": metodo, "ruta": ruta, "query": dict(sorted(query.items())), "cuerpo": cuerpo})
             if metodo in self.caidas:
@@ -146,6 +168,10 @@ class DobleEscrituras:
             if metodo in self.caidas_una_vez:
                 self.caidas_una_vez.discard(metodo)
                 return 500, {"msg": "doble: la base no contesta (una vez)"}
+            # La tabla de Personas no se lee por aquí: va por `base.leer_personas_pg` (Postgres). Si llega una lectura, es un atajo del código.
+            if metodo == "GET" and re.fullmatch(r"/api/v2/tables/%s/records(?:/\d+)?" % doble_nocodb.T_PERSONAS, ruta):
+                self.errores.append("lectura de personas por el doble (debe ir por Postgres): %s" % ruta)
+                return 500, {"msg": "doble: la lectura de personas va por Postgres"}
             if metodo == "GET":
                 meta = re.fullmatch(r"/api/v2/meta/tables/([^/]+)", ruta)
                 if meta:
@@ -280,11 +306,17 @@ class DobleEscrituras:
 
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
         threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
-        return "http://127.0.0.1:%d" % self.servidor.server_address[1]
+        url_doble = "http://127.0.0.1:%d" % self.servidor.server_address[1]
+        pg_prueba.fijar_espia(url_doble)
+        return url_doble
 
     def parar(self):
         """Apaga el servidor. `shutdown()` de socketserver espera SIN TOPE a que `serve_forever` termine: se corre en un hilo con tope de
         `TOPE_PARAR_S` segundos; si no termina, la prueba sale roja con un mensaje (no se queda esperando)."""
+        for deshacer in self._al_parar:
+            deshacer()
+        pg_prueba.quitar_espia()
+        os.environ["DATABASE_URL"] = pg_prueba.url() or ""
         if self.servidor:
             fin = threading.Thread(target=self.servidor.shutdown, daemon=True)
             fin.start()

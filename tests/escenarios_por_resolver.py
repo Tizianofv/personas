@@ -23,6 +23,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
+import pg_prueba
 import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
 import escenarios_escrituras  # noqa: E402
@@ -201,6 +202,7 @@ class Servidor:
                         "PERSONAS_LUCY_LLAVE": self.llave})
         entorno.update(self.entorno_extra)
         self.salida = tempfile.TemporaryFile()
+        entorno = pg_prueba.con_url(entorno)
         self.proceso = subprocess.Popen(self.comando, cwd=self.cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=self.salida, stderr=subprocess.DEVNULL)
         try:
             escenarios_escrituras._esperar_arriba(self.puerto, self.proceso)

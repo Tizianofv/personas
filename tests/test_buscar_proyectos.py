@@ -37,6 +37,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 
 LLAVE_PROYECTOS = "llave-de-prueba-proyectos-personas"
@@ -70,6 +71,7 @@ def _arrancar(llave_proyectos, salida):
         "PERSONAS_PROYECTOS_LLAVE": llave_proyectos,
         "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
     }
+    entorno = pg_prueba.con_url(entorno)
     proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                stdout=salida, stderr=subprocess.DEVNULL)
     for _ in range(100):
@@ -144,12 +146,13 @@ class ConVariable(unittest.TestCase):
         cls.salida = tempfile.TemporaryFile()
         cls.guardado_tablas = copy.deepcopy(doble_mod.TABLAS)
         cls.guardado_meta = copy.deepcopy(doble_mod.COLUMNAS_META)
+        # `_arrancar` crea el doble (la tabla de Personas vuelve a sus filas de partida); las filas de esta clase van después.
+        cls.proceso, cls.puerto, cls.doble = _arrancar(LLAVE_PROYECTOS, cls.salida)
         filas = [dict(f) for f in doble_mod.PERSONAS]
         filas[0].update({"notas": SECRETOS[0], "telefono_2": "18091112233", "instagram": "@p1prueba"})
         doble_mod.TABLAS[doble_mod.T_PERSONAS] = filas
         doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] = doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS] + [
             {"title": "notas", "uidt": "LongText", "system": False}]
-        cls.proceso, cls.puerto, cls.doble = _arrancar(LLAVE_PROYECTOS, cls.salida)
 
     @classmethod
     def tearDownClass(cls):

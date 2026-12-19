@@ -8,11 +8,14 @@ Responde solo en 127.0.0.1. No toca NocoDB real.
 import copy
 import http.server
 import json
+import os
 import re
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+
+import pg_prueba
 
 LLAVE_LECTURA = "llave-de-prueba-lectura-personas"
 TABLA_ANOTACIONES = "tabla-anotaciones-prueba"
@@ -68,8 +71,14 @@ T_SESIONES = "mja78x7qcagta8z"       # constante de base.py (la App la usa tal c
 T_CONVERSACIONES = "mtfpik394m8r7ih"  # constante de base.py
 T_MERCADEO_ENVIOS = "tabla-envios-prueba"  # va por NOCODB_T_MERCADEO_ENVIOS en el entorno de la foto y de la prueba
 T_UNIONES = "tabla-uniones-prueba"         # va por NOCODB_T_UNIONES_PERSONAS en el entorno de la foto y de la prueba
-TABLAS = {T_PERSONAS: PERSONAS, TABLA_ANOTACIONES: ANOTACIONES, T_ASISTENCIAS: ASISTENCIAS, T_QUITADAS: QUITADAS, T_BANDEJA: BANDEJA,
-          T_SESIONES: [], T_CONVERSACIONES: [], T_MERCADEO_ENVIOS: [], T_UNIONES: []}
+# La tabla `personas` NO es una lista: es `pg_prueba.STORE`, la tabla de Postgres de prueba (lo que se siembra o se escribe por el doble
+# se ve ahí, y la lectura de Personas la hace `base.leer_personas_pg`). Las demás tablas siguen en memoria, como antes.
+TABLAS = pg_prueba.Tablas()
+for _tabla, _filas in {TABLA_ANOTACIONES: ANOTACIONES, T_ASISTENCIAS: ASISTENCIAS, T_QUITADAS: QUITADAS, T_BANDEJA: BANDEJA,
+                       T_SESIONES: [], T_CONVERSACIONES: [], T_MERCADEO_ENVIOS: [], T_UNIONES: []}.items():
+    dict.__setitem__(TABLAS, _tabla, _filas)
+dict.__setitem__(TABLAS, T_PERSONAS, pg_prueba.STORE)
+pg_prueba.STORE.definir_inicial(lambda: copy.deepcopy(PERSONAS))
 
 # Columnas que el doble declara para la tabla de Personas. Son las claves de las filas de prueba más UNA columna inventada
 # («columna_de_prueba_sin_clasificar») que la App no conoce: así la lista de «sin clasificar» tiene contenido real que el contrato guarda.
@@ -106,6 +115,12 @@ class Doble:
         # de ese `Id` con los campos del cuerpo, y lo anota en `escrituras`. Por defecto (False) el PATCH sigue siendo 405, como siempre.
         self.escribe = False
         self.escrituras = []
+        self._al_parar = []          # lo que hay que deshacer al apagar (una falla puesta por la prueba)
+        # Esquema limpio: la tabla de `personas` vuelve a sus filas de partida en Postgres de prueba. Si `caidas` incluye GET, la base
+        # de Personas no contesta (URL de caída): la lectura de Personas es de Postgres, no del doble.
+        pg_prueba.STORE.reiniciar(copy.deepcopy(PERSONAS))
+        os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA if "GET" in self.caidas else pg_prueba.url()
+        pg_prueba.espiar_lecturas(self)
 
     def responder_patch(self, ruta, cuerpo):
         if not self.escribe:
@@ -165,6 +180,10 @@ class Doble:
         if "GET" in self.caidas:
             self.caidas_servidas += 1
             return 500, {"msg": "doble: la base no contesta"}
+        # La tabla de Personas no se lee por aquí: va por `base.leer_personas_pg` (Postgres). Si llega una lectura, es un atajo del código.
+        if re.fullmatch(r"/api/v2/tables/%s/records(?:/\d+)?" % T_PERSONAS, ruta):
+            self.errores.append("lectura de personas por el doble (debe ir por Postgres): %s" % ruta)
+            return 500, {"msg": "doble: la lectura de personas va por Postgres"}
         # Enlaces (`/links/<enlace>/records/<Id>`): VACÍOS, como en el modo de unión de `doble_escrituras`. La ficha del doble no tiene
         # nada enlazado (proyectos, pagos). Una lectura de enlace cuenta como lectura, igual que las demás.
         if re.fullmatch(r"/api/v2/tables/([^/]+)/links/([^/]+)/records/(\d+)", ruta):
@@ -240,7 +259,17 @@ class Doble:
                 codigo, respuesta = doble.responder_patch(url.path, cuerpo)
                 self._enviar(codigo, respuesta)
 
-            do_POST = do_PUT = do_DELETE = _otro
+            def do_POST(self):
+                if self.path == "/__espia":          # un proceso de la prueba leyó Personas por su puerta (ver espia_proceso/)
+                    largo = int(self.headers.get("Content-Length") or 0)
+                    datos = json.loads(self.rfile.read(largo).decode("utf-8") or "{}") if largo else {}
+                    doble.lecturas += 1
+                    if datos.get("fallo"):
+                        doble.caidas_servidas += 1
+                    return self._enviar(200, {})
+                self._otro()
+
+            do_PUT = do_DELETE = _otro
 
             def _enviar(self, codigo, cuerpo):
                 datos = json.dumps(cuerpo).encode()
@@ -252,12 +281,18 @@ class Doble:
 
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
         threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
-        return "http://127.0.0.1:%d" % self.servidor.server_address[1]
+        url_doble = "http://127.0.0.1:%d" % self.servidor.server_address[1]
+        pg_prueba.fijar_espia(url_doble)
+        return url_doble
 
     def parar(self):
         if self.servidor:
             self.servidor.shutdown()
             self.servidor.server_close()
+        for deshacer in self._al_parar:
+            deshacer()
+        pg_prueba.quitar_espia()
+        os.environ["DATABASE_URL"] = pg_prueba.url() or ""
 
 
 # Entradas fijas. `con_llave`: si la cabecera va puesta. Cada una es (nombre, método, ruta, cuerpo, con_llave).

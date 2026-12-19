@@ -32,6 +32,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pg_prueba
 import doble_escrituras  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402  (`_puerto_libre`, `_esperar_arriba`, `ENTORNO_BASE`, `ENTORNO_MINIMO`)
 import personas_cuenta  # noqa: E402
@@ -78,6 +79,7 @@ class Servidor:
         entorno.update({"HOST": "127.0.0.1", "PORT": str(self.puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
                         "APP_PIN": "pin-de-prueba"})
         entorno.update(self.extra)
+        entorno = pg_prueba.con_url(entorno)
         self.proceso = subprocess.Popen(reloj.comando_programa(), cwd=str(RAIZ), env=entorno, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         esc._esperar_arriba(self.puerto, self.proceso)
