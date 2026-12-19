@@ -79,7 +79,9 @@ TABLAS = pg_prueba.Tablas()
 if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import personas as _personas_tipos  # noqa: E402
-pg_prueba.registrar_tabla_propia(T_BANDEJA, "bandeja_personas", _personas_tipos.BANDEJA_COLUMNAS)
+# Las columnas que producción tiene de más en la bandeja (esquema medido en producción, 19-dic-2026): `acepta` y `confirmada_cuando`.
+BANDEJA_DE_MAS = {"acepta": "SingleLineText", "confirmada_cuando": "SingleLineText"}
+pg_prueba.registrar_tabla_propia(T_BANDEJA, "bandeja_personas", dict(_personas_tipos.BANDEJA_COLUMNAS, **BANDEJA_DE_MAS))
 pg_prueba.registrar_tabla_propia(T_QUITADAS, "personas_quitadas", _personas_tipos.QUITAR_REGISTRO_COLUMNAS)
 pg_prueba.registrar_tabla_propia(T_UNIONES, "uniones_personas", _personas_tipos.UNION_REGISTRO_COLUMNAS)
 pg_prueba.registrar_tabla_propia(TABLA_ANOTACIONES, "personas_anotaciones", _personas_tipos.ANOTACIONES_COLUMNAS)
@@ -201,6 +203,9 @@ class Doble:
         return [f for f in filas if cumple(f)]
 
     def responder(self, metodo, ruta, query):
+        if pg_prueba.es_ruta_de_tabla_propia(ruta):          # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí
+            self.errores.append("%s: %s" % (pg_prueba.ERROR_PROPIA_POR_HTTP, ruta))
+            return 500, {"msg": "doble: la tabla propia va por Postgres"}
         if metodo != "GET":
             self.no_get.append(metodo)
             return 405, {"msg": "doble: solo GET"}
@@ -331,6 +336,7 @@ class Doble:
             deshacer()
         pg_prueba.quitar_espia()
         os.environ["DATABASE_URL"] = pg_prueba.url() or ""
+        pg_prueba.exigir_sin_propias_por_http(self.errores)
 
 
 # Entradas fijas. `con_llave`: si la cabecera va puesta. Cada una es (nombre, método, ruta, cuerpo, con_llave).

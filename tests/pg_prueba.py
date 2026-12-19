@@ -549,6 +549,22 @@ def registrar_tabla_propia(id_nocodb, nombre, columnas_nocodb):
     return store
 
 
+ERROR_PROPIA_POR_HTTP = "tabla propia por NocoDB (debe ir por la puerta de Postgres)"
+
+
+def es_ruta_de_tabla_propia(ruta):
+    """Si la ruta de NocoDB es de una de las tablas propias registradas. Un pedido así que llega al doble es un atajo del código."""
+    m = re.match(r"/api/v2/tables/([^/?]+)", str(ruta or ""))
+    return bool(m) and m.group(1) in PROPIAS_POR_ID
+
+
+def exigir_sin_propias_por_http(errores):
+    """Al apagar un doble: si una tabla propia llegó por HTTP (y no por `base.tabla_propia_pg`), la prueba sale roja."""
+    malas = [e for e in errores if str(e).startswith(ERROR_PROPIA_POR_HTTP)]
+    if malas:
+        raise AssertionError("%d pedido(s) de tablas propias fueron por NocoDB y no por Postgres: %s" % (len(malas), malas[0]))
+
+
 def alias_tabla_propia(id_nocodb, nombre):
     """Otro id de NocoDB para la misma tabla propia (un escenario que pone su propio id en la variable). En Postgres es una sola tabla:
     lo que el escenario siembra con su id es lo que lee y escribe el programa con ese mismo id."""

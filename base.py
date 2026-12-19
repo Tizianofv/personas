@@ -549,26 +549,16 @@ def _tabla_sql(tabla):
     return sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(tabla))
 
 
-def _sin_vacias_de_propia(salida):
-    """Una lectura de una tabla propia sin las columnas vacías (NULL) de cada fila. La App, leyendo las mismas tablas por el doble de
-    NocoDB, recibe las filas sin esas columnas (la foto del contrato); la puerta hace lo mismo para que la respuesta sea igual."""
-    if isinstance(salida, dict) and isinstance(salida.get("list"), list):
-        salida["list"] = [{k: v for k, v in f.items() if v is not None} for f in salida["list"]]
-        return salida
-    if isinstance(salida, dict):
-        return {k: v for k, v in salida.items() if v is not None}
-    return salida
-
-
 def tabla_propia_pg(method, tabla, resto, body=None, query=None):
     """La puerta de las cuatro tablas propias. `resto` es la ruta sin `/api/v2/tables/<id>` (p. ej. `/records` o `/records/12`).
-    Lectura: la misma de `personas` (`_leer_tabla_pg`). Escritura: POST o PATCH, cada una en su transacción (`_escribir_tabla_pg`)."""
+    Lectura: la misma de `personas` (`_leer_tabla_pg`), con todas las columnas y las vacías en null, como NocoDB. Escritura: POST o PATCH,
+    cada una en su transacción (`_escribir_tabla_pg`)."""
     verbo = str(method or "").strip().upper()
     m = _RUTA_REGISTRO_PROPIO.match(str(resto or ""))
     if not m:
         raise ErrorDeNocodb(400, "Personas: la ruta de %s no la hace la puerta de Postgres (%s %s)" % (tabla, verbo, resto))
     if verbo in _VERBOS_QUE_LEEN:
-        return _sin_vacias_de_propia(_leer_tabla_pg(tabla, m.group(1), query or {}))
+        return _leer_tabla_pg(tabla, m.group(1), query or {})
     if verbo not in ("POST", "PATCH") or query:
         raise ErrorDeNocodb(400, "Personas: %s sobre %s no se hace por la puerta de Postgres" % (verbo, tabla))
     return _escribir_tabla_pg(verbo, tabla, m.group(1), body)

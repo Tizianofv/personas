@@ -15,6 +15,8 @@ Lo que se prueba (`base.tabla_propia_pg`, la puerta de `bandeja_personas`, `pers
   T10 Los cuerpos que manda el programa (`personas.BANDEJA_COLUMNAS` y compañía) son columnas de la tabla propia: derivado de lo real.
   T11 Las lecturas de otras tablas (p. ej. `asistencias`) siguen yendo a NocoDB: no pasan por la puerta de Postgres.
   T12 Una lectura de estas tablas con Postgres caído es `ErrorDeLecturaPg` (no un vacío ni un 404).
+  H2a-H2d  Una falla después de escribir deja la tabla como estaba (ROLLBACK); un PATCH a una fila borrada no la toca;
+      la conexión de cada escritura se cierra.
 
 Corre contra la base que da `pg_prueba` (la que levanta la prueba o `PERSONAS_PG_PRUEBA_URL`). Si falta, la prueba falla con el motivo.
 """
@@ -22,6 +24,7 @@ import os
 import sys
 import threading
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -115,7 +118,14 @@ class PuertaPropiaTests(_Base):
         self.assertEqual(leida["ficha_id"], 7)
         base.nc("PATCH", self.ruta("bandeja_personas"), body={"Id": fila["Id"], "tipo_aviso": None})
         leida = base.nc("GET", self.ruta("bandeja_personas", "/records/%d" % fila["Id"]))
-        self.assertNotIn("tipo_aviso", leida, "una columna vacía no sale en la lectura (como en la foto de la App)")
+        self.assertIn("tipo_aviso", leida, "una lectura trae todas las columnas; la vacía sale en null (como NocoDB y como `personas`)")
+        self.assertIsNone(leida["tipo_aviso"])
+        lista = base.nc("GET", self.ruta("bandeja_personas"), query={"where": "(clave,eq,clave-1)"})["list"]
+        self.assertEqual(len(lista), 1)
+        self.assertIn("tipo_aviso", lista[0], "la lista también trae la columna vacía, con null")
+        self.assertIsNone(lista[0]["tipo_aviso"])
+        self.assertIsNone(lista[0]["acepta"], "`acepta` y `confirmada_cuando` son columnas de producción: salen en null")
+        self.assertIsNone(lista[0]["confirmada_cuando"])
         self.assertEqual(auditoria("bandeja_personas", fila["Id"])["updated_by"], "personas")
 
     def test_T3_lista_where_sort_y_pagina(self):
@@ -255,6 +265,60 @@ class PuertaPropiaTests(_Base):
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA
         with self.assertRaises(base.ErrorDeLecturaPg):
             base.nc("GET", self.ruta("bandeja_personas"), query={"fields": "Id"})
+
+
+class EscriturasAMedias(_Base):
+    """H2: lo que una escritura deja a medias o toca de más. Contra Postgres de verdad; las fallas se fuerzan con un parche de `base`
+    (la lectura de la fila escrita, que va después del INSERT o del UPDATE dentro de la transacción) o con una fila borrada."""
+
+    def crudo(self, tabla, donde, valores):
+        import psycopg
+        with psycopg.connect(pg_prueba.url(), autocommit=True) as c:
+            with c.cursor() as cur:
+                cur.execute('SELECT * FROM "%s"."%s" WHERE %s' % (base.PG_ESQUEMA, tabla, donde), valores)
+                return [dict(zip([d.name for d in cur.description], f)) for f in cur.fetchall()]
+
+    def test_H2a_falla_despues_del_alta_no_deja_fila(self):
+        with mock.patch.object(base, "_fila_visible", side_effect=RuntimeError("falla despues de escribir")):
+            with self.assertRaises(base.ErrorDeNocodb) as cm:
+                base.nc("POST", self.ruta("bandeja_personas"), body=dict(FILA_BANDEJA, clave="falla-despues"))
+        self.assertEqual(cm.exception.status, 503)
+        self.assertEqual(self.crudo("bandeja_personas", "clave = %s", ("falla-despues",)), [],
+                         "el INSERT ya se había hecho: la falla lo deshace (ROLLBACK), no queda una fila a medias")
+
+    def test_H2b_falla_despues_del_cambio_no_cambia_la_fila(self):
+        fila = base.nc("POST", self.ruta("bandeja_personas"), body=FILA_BANDEJA)
+        with mock.patch.object(base, "_fila_visible", side_effect=RuntimeError("falla despues de escribir")):
+            with self.assertRaises(base.ErrorDeNocodb) as cm:
+                base.nc("PATCH", self.ruta("bandeja_personas"), body={"Id": fila["Id"], "estado": "resuelto"})
+        self.assertEqual(cm.exception.status, 503)
+        guardada = self.crudo("bandeja_personas", "id = %s", (fila["Id"],))[0]
+        self.assertEqual(guardada["estado"], "por_resolver", "el UPDATE ya se había hecho: la falla lo deshace")
+
+    def test_H2c_cambio_a_fila_borrada_no_la_toca(self):
+        self.reiniciar({"bandeja_personas": [dict(Id=1, clave="a", estado="contado"), dict(Id=2, clave="b", estado="contado")]})
+        pg_prueba.PROPIAS_POR_NOMBRE["bandeja_personas"]._escribir_campo(2, "__nc_deleted", True)
+        with self.assertRaises(base.ErrorDeNocodb) as cm:
+            base.nc("PATCH", self.ruta("bandeja_personas"), body={"Id": 2, "estado": "resuelto"})
+        self.assertEqual(cm.exception.status, 404, "una fila borrada no existe para el PATCH")
+        self.assertEqual(self.crudo("bandeja_personas", "id = 2", ())[0]["estado"], "contado", "la fila borrada no cambia")
+        self.assertEqual(self.crudo("bandeja_personas", "id = 1", ())[0]["estado"], "contado")
+
+    def test_H2d_la_conexion_de_escritura_se_cierra(self):
+        import psycopg
+        abiertas = []
+        original = psycopg.connect
+
+        def grabar(*a, **k):
+            c = original(*a, **k)
+            if not k.get("autocommit"):                  # las de escritura (la lectura de columnas usa autocommit)
+                abiertas.append(c)
+            return c
+        with mock.patch.object(psycopg, "connect", side_effect=grabar):
+            fila = base.nc("POST", self.ruta("bandeja_personas"), body=FILA_BANDEJA)
+            base.nc("PATCH", self.ruta("bandeja_personas"), body={"Id": fila["Id"], "estado": "resuelto"})
+        self.assertEqual(len(abiertas), 2, "una conexión por escritura")
+        self.assertTrue(all(c.closed for c in abiertas), "cada escritura cierra su conexión al terminar, salga bien o mal")
 
 
 if __name__ == "__main__":

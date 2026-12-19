@@ -168,6 +168,10 @@ class DobleEscrituras:
                 self.caidas_servidas = getattr(self, "caidas_servidas", 0) + 1
 
     def responder(self, metodo, ruta, query, cuerpo):
+        if pg_prueba.es_ruta_de_tabla_propia(ruta):      # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí
+            with self._cerrojo:
+                self.errores.append("%s: %s %s" % (pg_prueba.ERROR_PROPIA_POR_HTTP, metodo, ruta))
+            return 500, {"msg": "doble: la tabla propia va por Postgres"}
         if metodo == "POST" and ruta == "/__decision_escritura":     # una escritura de una tabla propia (P3) pregunta qué hacer (espia_proceso/)
             return 200, self.decidir_escritura(cuerpo if isinstance(cuerpo, dict) else {})
         if metodo == "POST" and ruta == "/__espia":
@@ -340,3 +344,4 @@ class DobleEscrituras:
             if fin.is_alive():
                 raise AssertionError("el doble de NocoDB no se apagó en %d s (serve_forever no terminó)" % TOPE_PARAR_S)
             self.servidor.server_close()
+        pg_prueba.exigir_sin_propias_por_http(self.errores)
