@@ -23,6 +23,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pg_prueba
 import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
 import escenarios_escrituras  # noqa: E402  (puerto libre, espera de arranque, entorno mínimo)
@@ -175,6 +176,7 @@ def ejecutar(escenario, lado, comando, cwd):
                     "APP_PIN": "pin-de-prueba"})
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
+        entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
         try:

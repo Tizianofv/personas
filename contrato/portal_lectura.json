@@ -1,6 +1,6 @@
 {
   "escrituras_a_nocodb": 0,
-  "fuente": "Programa Personas, regenerada con tools/regenerar_fotos_personas.py (lo que el programa contesta hoy). Antes salía de la App de registro (commit 4e2ad20 o feb87a5): esa App ya no tiene las escrituras del portal ni la ruta de contactos de Google.",
+  "fuente": "Regenerada el 19-dic-2026 con el código de c0840e4 (la versión anterior de Personas, que lee NocoDB) contra el doble de NocoDB corregido (null en las vacías y columnas de producción). No sale del código nuevo.",
   "pedidos": [
     {
       "caidas": [],
@@ -10,16 +10,55 @@
       "respuesta": {
         "edicion": {
           "base": {
+            "Clave": "",
+            "Comportamiento_reserva": "",
             "Cumpleanos": "",
+            "Posible_proveedor": "",
+            "Precio_referencia": "",
+            "Preferencias_operativas": "",
+            "Resumen": "",
+            "Riesgo_noshow": "",
+            "Sensibilidad_precio": "",
+            "Tono": "",
             "email": "",
             "email_2": "",
+            "genero": "",
             "instagram": "",
+            "instrumento": "",
             "nombre": "",
+            "notas": "",
             "telefono": "",
             "telefono_2": ""
           },
           "campos": {
+            "Clave": {
+              "tipo": "texto"
+            },
+            "Comportamiento_reserva": {
+              "tipo": "texto"
+            },
             "Cumpleanos": {
+              "tipo": "texto"
+            },
+            "Posible_proveedor": {
+              "tipo": "texto"
+            },
+            "Precio_referencia": {
+              "tipo": "numero"
+            },
+            "Preferencias_operativas": {
+              "tipo": "texto"
+            },
+            "Resumen": {
+              "tipo": "texto"
+            },
+            "Riesgo_noshow": {
+              "tipo": "texto"
+            },
+            "Sensibilidad_precio": {
+              "tipo": "texto"
+            },
+            "Tono": {
               "tipo": "texto"
             },
             "email": {
@@ -28,10 +67,19 @@
             "email_2": {
               "tipo": "texto"
             },
+            "genero": {
+              "tipo": "texto"
+            },
             "instagram": {
               "tipo": "texto"
             },
+            "instrumento": {
+              "tipo": "texto"
+            },
             "nombre": {
+              "tipo": "texto"
+            },
+            "notas": {
               "tipo": "texto"
             },
             "telefono": {
@@ -42,20 +90,7 @@
             }
           },
           "disponible": true,
-          "no_disponibles": {
-            "Clave": "la columna no existe en NocoDB",
-            "Comportamiento_reserva": "la columna no existe en NocoDB",
-            "Posible_proveedor": "la columna no existe en NocoDB",
-            "Precio_referencia": "la columna no existe en NocoDB",
-            "Preferencias_operativas": "la columna no existe en NocoDB",
-            "Resumen": "la columna no existe en NocoDB",
-            "Riesgo_noshow": "la columna no existe en NocoDB",
-            "Sensibilidad_precio": "la columna no existe en NocoDB",
-            "Tono": "la columna no existe en NocoDB",
-            "genero": "la columna no existe en NocoDB",
-            "instrumento": "la columna no existe en NocoDB",
-            "notas": "la columna no existe en NocoDB"
-          }
+          "no_disponibles": {}
         },
         "grupos": [
           {
@@ -122,9 +157,127 @@
                 "llave": "Cumpleanos",
                 "tipo": "texto",
                 "valor": null
+              },
+              {
+                "etiqueta": "Instrumento",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "instrumento",
+                "tipo": "texto",
+                "valor": null
+              },
+              {
+                "etiqueta": "Género",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "genero",
+                "tipo": "texto",
+                "valor": null
               }
             ],
             "titulo": "Contacto"
+          },
+          {
+            "campos": [
+              {
+                "etiqueta": "Tono",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Tono",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Clave",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Clave",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Preferencias operativas",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Preferencias_operativas",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Comportamiento de reserva",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Comportamiento_reserva",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Resumen",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Resumen",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Notas",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "notas",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Sensibilidad al precio",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Sensibilidad_precio",
+                "tipo": "largo",
+                "valor": null
+              },
+              {
+                "etiqueta": "Riesgo de no-show",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Riesgo_noshow",
+                "tipo": "texto",
+                "valor": null
+              }
+            ],
+            "titulo": "Perfil"
+          },
+          {
+            "campos": [
+              {
+                "etiqueta": "Posible proveedor",
+                "forma": {
+                  "tipo": "texto"
+                },
+                "llave": "Posible_proveedor",
+                "tipo": "texto",
+                "valor": null
+              },
+              {
+                "etiqueta": "Precio de referencia (RD$)",
+                "forma": {
+                  "tipo": "numero"
+                },
+                "llave": "Precio_referencia",
+                "tipo": "dinero",
+                "valor": null
+              }
+            ],
+            "titulo": "Proveedor"
           }
         ],
         "id": 0,
@@ -163,7 +316,7 @@
         "coincidencias": 2,
         "col": "nombre",
         "columnas_sin_clasificar": [
-          "columna_de_prueba_sin_clasificar"
+          "igsid"
         ],
         "desde": 0,
         "filas": [
@@ -212,16 +365,55 @@
       "respuesta": {
         "edicion": {
           "base": {
+            "Clave": "",
+            "Comportamiento_reserva": "",
             "Cumpleanos": "1990-03-14",
+            "Posible_proveedor": "",
+            "Precio_referencia": "",
+            "Preferencias_operativas": "",
+            "Resumen": "",
+            "Riesgo_noshow": "",
+            "Sensibilidad_precio": "",
+            "Tono": "",
             "email": "p1@ejemplo.test",
             "email_2": "",
+            "genero": "",
             "instagram": "",
+            "instrumento": "",
             "nombre": "Persona de prueba 1",
+            "notas": "",
             "telefono": "18097770001",
             "telefono_2": ""
           },
           "campos": {
+            "Clave": {
+              "tipo": "texto"
+            },
+            "Comportamiento_reserva": {
+              "tipo": "texto"
+            },
             "Cumpleanos": {
+              "tipo": "texto"
+            },
+            "Posible_proveedor": {
+              "tipo": "texto"
+            },
+            "Precio_referencia": {
+              "tipo": "numero"
+            },
+            "Preferencias_operativas": {
+              "tipo": "texto"
+            },
+            "Resumen": {
+              "tipo": "texto"
+            },
+            "Riesgo_noshow": {
+              "tipo": "texto"
+            },
+            "Sensibilidad_precio": {
+              "tipo": "texto"
+            },
+            "Tono": {
               "tipo": "texto"
             },
             "email": {
@@ -230,10 +422,19 @@
             "email_2": {
               "tipo": "texto"
             },
+            "genero": {
+              "tipo": "texto"
+            },
             "instagram": {
               "tipo": "texto"
             },
+            "instrumento": {
+              "tipo": "texto"
+            },
             "nombre": {
+              "tipo": "texto"
+            },
+            "notas": {
               "tipo": "texto"
             },
             "telefono": {
@@ -244,20 +445,7 @@
             }
           },
           "disponible": true,
-          "no_disponibles": {
-            "Clave": "la columna no existe en NocoDB",
-            "Comportamiento_reserva": "la columna no existe en NocoDB",
-            "Posible_proveedor": "la columna no existe en NocoDB",
-            "Precio_referencia": "la columna no existe en NocoDB",
-            "Preferencias_operativas": "la columna no existe en NocoDB",
-            "Resumen": "la columna no existe en NocoDB",
-            "Riesgo_noshow": "la columna no existe en NocoDB",
-            "Sensibilidad_precio": "la columna no existe en NocoDB",
-            "Tono": "la columna no existe en NocoDB",
-            "genero": "la columna no existe en NocoDB",
-            "instrumento": "la columna no existe en NocoDB",
-            "notas": "la columna no existe en NocoDB"
-          }
+          "no_disponibles": {}
         },
         "grupos": [
           {
@@ -333,12 +521,18 @@
               },
               {
                 "etiqueta": "Instrumento",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "instrumento",
                 "tipo": "texto",
                 "valor": null
               },
               {
                 "etiqueta": "Género",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "genero",
                 "tipo": "texto",
                 "valor": null
@@ -350,48 +544,72 @@
             "campos": [
               {
                 "etiqueta": "Tono",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Tono",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Clave",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Clave",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Preferencias operativas",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Preferencias_operativas",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Comportamiento de reserva",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Comportamiento_reserva",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Resumen",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Resumen",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Notas",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "notas",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Sensibilidad al precio",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Sensibilidad_precio",
                 "tipo": "largo",
                 "valor": null
               },
               {
                 "etiqueta": "Riesgo de no-show",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Riesgo_noshow",
                 "tipo": "texto",
                 "valor": null
@@ -468,12 +686,18 @@
             "campos": [
               {
                 "etiqueta": "Posible proveedor",
+                "forma": {
+                  "tipo": "texto"
+                },
                 "llave": "Posible_proveedor",
                 "tipo": "texto",
                 "valor": null
               },
               {
                 "etiqueta": "Precio de referencia (RD$)",
+                "forma": {
+                  "tipo": "numero"
+                },
                 "llave": "Precio_referencia",
                 "tipo": "dinero",
                 "valor": null
@@ -544,41 +768,11 @@
         "motivos": [
           {
             "casillas": [
-              "columna_de_prueba_sin_clasificar"
-            ],
-            "motivo": "casilla_sin_clasificar",
-            "texto": "No sé unir estas casillas: columna_de_prueba_sin_clasificar."
-          },
-          {
-            "casillas": [
-              "Agendo",
-              "Clave",
-              "Comportamiento_reserva",
-              "Consumo",
-              "Forma_pago",
-              "Fuentes",
               "Maestro Clientes",
-              "Maestro_id",
-              "Monto_tipico",
-              "Posible_proveedor",
-              "Precio_referencia",
-              "Preferencias_operativas",
-              "Resumen",
-              "Riesgo_noshow",
-              "Sala_preferida",
-              "Sensibilidad_precio",
-              "Tono",
-              "Ultima_visita",
-              "Visitas",
-              "caras",
-              "genero",
-              "igsid",
-              "inscripciones",
-              "instrumento",
-              "notas"
+              "inscripciones"
             ],
             "motivo": "casilla_ausente",
-            "texto": "La tabla no trae estas casillas: Agendo, Clave, Comportamiento_reserva, Consumo, Forma_pago, Fuentes, Maestro Clientes, Maestro_id, Monto_tipico, Posible_proveedor, Precio_referencia, Preferencias_operativas, Resumen, Riesgo_noshow, Sala_preferida, Sensibilidad_precio, Tono, Ultima_visita, Visitas, caras, genero, igsid, inscripciones, instrumento, notas."
+            "texto": "La tabla no trae estas casillas: Maestro Clientes, inscripciones."
           }
         ],
         "ok": true,
@@ -729,22 +923,30 @@
           {
             "Cumpleanos": "1990-03-14",
             "Id": 1,
+            "Posible_proveedor": null,
             "email": "p1@ejemplo.test",
             "email_2": "",
+            "genero": null,
             "instagram": "",
+            "instrumento": null,
             "nombre": "Persona de prueba 1",
             "nombre_whatsapp": "",
+            "notas": null,
             "telefono": "18097770001",
             "telefono_2": ""
           },
           {
             "Cumpleanos": null,
             "Id": 2,
+            "Posible_proveedor": null,
             "email": "p2@ejemplo.test",
             "email_2": "",
+            "genero": null,
             "instagram": "",
+            "instrumento": null,
             "nombre": "Persona de prueba 2",
             "nombre_whatsapp": "",
+            "notas": null,
             "telefono": "18097770002",
             "telefono_2": ""
           }
@@ -796,11 +998,15 @@
           {
             "Cumpleanos": null,
             "Id": 2,
+            "Posible_proveedor": null,
             "email": "p2@ejemplo.test",
             "email_2": "",
+            "genero": null,
             "instagram": "",
+            "instrumento": null,
             "nombre": "Persona de prueba 2",
             "nombre_whatsapp": "",
+            "notas": null,
             "telefono": "18097770002",
             "telefono_2": ""
           }
@@ -828,11 +1034,7 @@
       "lecturas_a_nocodb": 1,
       "nombre": "sesion_instrumentos",
       "respuesta": {
-        "instrumentos": [
-          "Guitarra",
-          "Productor",
-          "DJ"
-        ]
+        "instrumentos": []
       },
       "ruta": "/api/persona-instrumentos",
       "status": 200

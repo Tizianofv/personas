@@ -49,11 +49,12 @@ class BuscarPorFicha(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.salida = tempfile.TemporaryFile()
+        cls.proceso, cls.puerto, cls.doble = _arrancar("", cls.salida)
+        # Después de `_arrancar` (que crea el doble y deja la tabla de Personas en sus filas de partida): las fichas extra van encima.
         cls.tabla = doble_mod.TABLAS[doble_mod.T_PERSONAS]
         cls.original = copy.deepcopy(cls.tabla)
         cls.tabla.extend(copy.deepcopy(EXTRA))
-        cls.salida = tempfile.TemporaryFile()
-        cls.proceso, cls.puerto, cls.doble = _arrancar("", cls.salida)
 
     @classmethod
     def tearDownClass(cls):

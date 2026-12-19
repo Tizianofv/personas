@@ -33,6 +33,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 
 CONTRATO = RAIZ / "contrato_dorado" / "contrato.json"
@@ -67,6 +68,7 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
     }
     entorno.update(extra_entorno or {})
     programa = str(script or (RAIZ / "servidor.py"))
+    entorno = pg_prueba.con_url(entorno)
     proceso = subprocess.Popen([sys.executable, "-B", programa, *argumentos], cwd=str(RAIZ), env=entorno,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):

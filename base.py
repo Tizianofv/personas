@@ -27,7 +27,8 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 
 # Copiado de leads.py:61 (en la App, server.py lo re-exporta).
@@ -283,8 +284,208 @@ def _nc_directo(method, path, body=None, query=None):
         raise
 
 def nc(method, path, body=None, query=None):
-    """Llamada a la API v2 de NocoDB. Sin el desvío de lectura de la App: si NocoDB no contesta, el error sale tal cual."""
+    """Llamada a la API v2 de NocoDB. Sin el desvío de lectura de la App: si NocoDB no contesta, el error sale tal cual.
+
+    Desde la pieza «cerrar NocoDB» (P1 y P2), las LECTURAS de la tabla `personas` no llegan a NocoDB: van por la puerta
+    `leer_personas_pg`, con la misma forma. Ningún respaldo: si Postgres falla, levanta."""
+    if str(method or "").strip().upper() == "GET" and _RUTA_PERSONAS.match(str(path or "")):
+        return leer_personas_pg(path, query or {})
     return _nc_directo(method, path, body, query)
+
+
+# ---------- Lectura de la tabla `personas` directo de Postgres (P1 y P2 de `disenos/cerrar-nocodb`, aprobado 18-dic-2026) ----------
+# Las lecturas de `personas` salen de la base por esta puerta, con la misma forma que devolvía NocoDB: nombres de columnas (`Id`,
+# `CreatedAt`, `UpdatedAt`), vacíos y nulos, fechas en texto de NocoDB, `where` simple con `~and`/`~or`, `limit`/`offset`,
+# `pageInfo`. NO trae todavía (es P5, enlaces): las claves de enlace que NocoDB añade a una lectura sin `fields`
+# (`sesiones`, `pagos`, `proyectos`, `inscripciones`, `inscripciones1`, `asistencias_link`, `Maestro Clientes`, `_nc_m2m_*`).
+# Escrituras y lecturas de otras tablas: siguen como estaban.
+PG_ESQUEMA = "pzp7kuwj8pmpxn5"          # esquema donde NocoDB guarda la base CDS CRM (medido en producción el 19-dic-2026)
+PG_TABLA_PERSONAS = "personas"
+_RUTA_PERSONAS = re.compile(r"/api/v2/tables/" + re.escape(T_PERSONAS) + r"/records(?:/(\d+))?\Z")
+_PG_PARAMETROS_LISTA = frozenset({"fields", "where", "limit", "offset"})
+_PG_PARAMETROS_UNA = frozenset({"fields"})
+_PG_TITULO_A_COLUMNA = {"Id": "id", "CreatedAt": "created_at", "UpdatedAt": "updated_at"}
+_PG_COLUMNA_A_TITULO = {"id": "Id", "created_at": "CreatedAt", "updated_at": "UpdatedAt"}
+_PG_SISTEMA = frozenset({"__nc_deleted", "nc_order", "nc_row_meta", "created_by", "updated_by"})
+_PG_CAMPO = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
+_PG_CLAUSULA = re.compile(r"\(([A-Za-z_][A-Za-z0-9_]{0,63}),(eq|neq|gt|gte|lt|lte),([^(),~]*)\)\Z")
+_PG_OPERADOR_SQL = {"eq": "=", "neq": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
+_PG_LIMITE_POR_DEFECTO = 25             # lo que NocoDB pide cuando no hay `limit`
+_pg_hilo = threading.local()
+_pg_meta = {"columnas": None}
+_pg_candado = threading.Lock()
+
+
+class ErrorDeLecturaPg(RuntimeError):
+    """Postgres no contestó, o la consulta no se pudo armar. NO quiere decir que la fila no exista: eso es `ErrorDeNocodb(404)`.
+    Un llamador que atrapa `RuntimeError` lo ve igual que a cualquier fallo de lectura."""
+
+
+def _pg_conexion():
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url:
+        raise ErrorDeLecturaPg("falta DATABASE_URL: Personas lee la tabla directo de Postgres")
+    conn = getattr(_pg_hilo, "conn", None)
+    if conn is not None and getattr(_pg_hilo, "url", None) == url and not conn.closed:
+        return conn
+    import psycopg
+    conn = psycopg.connect(url, connect_timeout=10, autocommit=True)
+    conn.read_only = True
+    _pg_hilo.conn, _pg_hilo.url = conn, url
+    return conn
+
+
+def _pg_cortar_conexion():
+    conn = getattr(_pg_hilo, "conn", None)
+    _pg_hilo.conn = None
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _pg_columnas():
+    """Nombre físico -> tipo de cada columna de `personas` en Postgres. Se lee una vez por proceso."""
+    with _pg_candado:
+        if _pg_meta["columnas"] is None:
+            with _pg_conexion().cursor() as cur:
+                cur.execute("SELECT column_name, data_type FROM information_schema.columns "
+                            "WHERE table_schema = %s AND table_name = %s", (PG_ESQUEMA, PG_TABLA_PERSONAS))
+                cols = {r[0]: r[1] for r in cur.fetchall()}
+            if not cols:
+                raise ErrorDeLecturaPg("Postgres no tiene la tabla de Personas (esquema y tabla de base.py)")
+            _pg_meta["columnas"] = cols
+        return _pg_meta["columnas"]
+
+
+def _pg_sale_fuera(col):
+    """Columnas que NocoDB no muestra en una lectura: las de respaldo de una renombrada, las de marcador y las de sistema."""
+    return col in _PG_SISTEMA or "_backup_" in col or col.startswith("_nc_ph_")
+
+
+def _pg_titulo(campo, cols):
+    """El nombre que pide quien llama (título de NocoDB) -> la columna física, o error si no existe. Nada se adivina."""
+    if not isinstance(campo, str) or not _PG_CAMPO.match(campo):
+        raise ErrorDeLecturaPg("nombre de campo no válido")
+    col = _PG_TITULO_A_COLUMNA.get(campo, campo)
+    if col not in cols or _pg_sale_fuera(col):
+        raise ErrorDeLecturaPg("la columna no existe en Personas: " + campo)
+    return col
+
+
+# Claves de enlace de NocoDB (`sesiones`, `pagos`, ... y los `_nc_m2m_*`): no son columnas de Postgres (P5 de `cerrar-nocodb`).
+_PG_CLAVES_DE_ENLACE = frozenset({"sesiones", "pagos", "proyectos", "inscripciones", "inscripciones1", "asistencias_link", "Maestro Clientes"})
+
+
+def _pg_es_enlace(campo):
+    return campo in _PG_CLAVES_DE_ENLACE or campo.startswith("_nc_m2m_")
+
+
+def _pg_valor(v):
+    """El valor como lo daba NocoDB: fechas en texto con `+00:00` (las columnas son UTC sin zona), números enteros sin `.0`."""
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d %H:%M:%S") + "+00:00"
+    if isinstance(v, date):
+        return v.isoformat()
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() else float(v)
+    return v
+
+
+def _pg_condicion(where, cols, vivas):
+    """`(campo,op,valor)` unidos todos por `~and` o todos por `~or`, con los operadores que usa Personas. Lo que no encaja levanta:
+    no se manda a NocoDB ni se adivina. Devuelve `(condicion SQL, valores)`; los valores van como parámetros, nunca pegados."""
+    from psycopg import sql
+    partes = re.split(r"(~and|~or)", str(where))
+    conectores = set(partes[1::2])
+    if len(conectores) > 1:
+        raise ErrorDeLecturaPg("where mezcla ~and y ~or: la puerta de Personas no lo arma")
+    piezas, valores = [], []
+    for clausula in partes[0::2]:
+        m = _PG_CLAUSULA.match(clausula)
+        if not m:
+            raise ErrorDeLecturaPg("where que la puerta de Personas no entiende")
+        col = _pg_titulo(m.group(1), cols)
+        piezas.append(sql.SQL("{} {} %s").format(sql.Identifier(col), sql.SQL(_PG_OPERADOR_SQL[m.group(2)])))
+        valores.append(m.group(3))
+    unir = sql.SQL(" OR ") if "~or" in conectores else sql.SQL(" AND ")
+    return sql.SQL("({}) AND {}").format(unir.join(piezas), vivas), tuple(valores)
+
+
+def _pg_entero(query, nombre, minimo, por_defecto):
+    try:
+        n = int(query.get(nombre, por_defecto))
+    except (TypeError, ValueError):
+        raise ErrorDeLecturaPg(nombre + " no es un entero")
+    if n < minimo:
+        raise ErrorDeLecturaPg(nombre + " fuera de rango")
+    return n
+
+
+def leer_personas_pg(ruta, query):
+    """La puerta de lectura de `personas`. `ruta` es `/api/v2/tables/<T_PERSONAS>/records` (lista, con `pageInfo`) o
+    `.../records/<Id>` (una fila; `ErrorDeNocodb(404)` si no existe). Un fallo de Postgres sale como `ErrorDeLecturaPg`:
+    «no existe» y «no pude leer» no se confunden."""
+    from psycopg import sql
+    m = _RUTA_PERSONAS.match(str(ruta or ""))
+    if not m:
+        raise ErrorDeLecturaPg("ruta que la puerta de Personas no lee")
+    query = dict(query or {})
+    una = m.group(1) is not None
+    extra = set(query) - (_PG_PARAMETROS_UNA if una else _PG_PARAMETROS_LISTA)
+    if extra:
+        raise ErrorDeLecturaPg("parámetro que la puerta de Personas no lleva: " + ",".join(sorted(extra)))
+    try:
+        cols = _pg_columnas()
+        visibles = None
+        if str(query.get("fields") or "").strip():
+            # Una clave de enlace de NocoDB no está en Postgres: se pide y no sale (lo mismo que antes, cuando NocoDB no la traía
+            # en una fila de `fields` sin ese enlace). Si solo se pidieron enlaces, la consulta lee `id` y no se muestra.
+            pedidas = [c.strip() for c in str(query["fields"]).split(",") if c.strip()]
+            columnas = [_pg_titulo(c, cols) for c in pedidas if not _pg_es_enlace(c)]
+            visibles = {_PG_COLUMNA_A_TITULO.get(c, c) for c in columnas}
+            if not columnas:
+                columnas = ["id"]
+        else:
+            base_cols = ["id", "created_at", "updated_at"]
+            columnas = base_cols + [c for c in cols if c not in base_cols and not _pg_sale_fuera(c)]
+        titulos = [_PG_COLUMNA_A_TITULO.get(c, c) for c in columnas]
+        salida_de = (lambda d: d) if visibles is None else (lambda d: {k: v for k, v in d.items() if k in visibles})
+        seleccion = sql.SQL(", ").join(sql.Identifier(c) for c in columnas)
+        tabla = sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(PG_TABLA_PERSONAS))
+        vivas = sql.SQL("{} IS NOT TRUE").format(sql.Identifier("__nc_deleted"))
+        conexion = _pg_conexion()
+        if una:
+            with conexion.cursor() as cur:
+                cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} AND {} = %s").format(
+                    seleccion, tabla, vivas, sql.Identifier("id")), (int(m.group(1)),))
+                fila = cur.fetchone()
+            if fila is None:
+                raise ErrorDeNocodb(404, "Personas: la fila no existe (lectura por Postgres)")
+            return salida_de({t: _pg_valor(v) for t, v in zip(titulos, fila)})
+        limite = _pg_entero(query, "limit", 1, _PG_LIMITE_POR_DEFECTO)
+        desde = _pg_entero(query, "offset", 0, 0)
+        if query.get("where") in (None, ""):
+            condicion, valores = vivas, ()
+        else:
+            condicion, valores = _pg_condicion(query["where"], cols, vivas)
+        with conexion.cursor() as cur:
+            cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(tabla, condicion), valores)
+            total = cur.fetchone()[0]
+            cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {} LIMIT %s OFFSET %s").format(
+                seleccion, tabla, condicion, sql.Identifier("id")), tuple(valores) + (limite, desde))
+            filas = cur.fetchall()
+        lista = [salida_de({t: _pg_valor(v) for t, v in zip(titulos, f)}) for f in filas]
+        return {"list": lista, "pageInfo": {
+            "totalRows": total, "page": desde // limite + 1, "pageSize": limite,
+            "isFirstPage": desde == 0, "isLastPage": desde + len(lista) >= total}}
+    except (ErrorDeLecturaPg, ErrorDeNocodb):
+        raise
+    except Exception as e:  # noqa: BLE001 — cualquier fallo de Postgres es «no pude leer», nunca «no existe»
+        _pg_cortar_conexion()
+        raise ErrorDeLecturaPg("no se pudo leer Personas en Postgres (" + type(e).__name__ + ")") from e
+
 
 # Copiado de mercadeo.py:1321 (en la App, server.py lo re-exporta).
 MERCADEO_ENVIO_ESTADOS = {"pendiente": "Sin decidir", "aprobado": "Aprobado", "quitado": "Quitado", "en_camino": "En camino", "aceptado": "Aceptado por WhatsApp", "no_salio": "No salió"}      # cómo se dice cada estado de un mensaje en la pantalla de Aprobaciones

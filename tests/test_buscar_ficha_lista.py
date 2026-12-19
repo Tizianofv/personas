@@ -28,6 +28,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 from test_buscar_proyectos import (LLAVE_REGISTRO, CABECERA_REGISTRO, RUTA_BUSCAR, _puerto_libre, _parar,  # noqa: E402
                                    _buscar)
@@ -50,6 +51,7 @@ def _arrancar_con_portal(salida):
         "PERSONAS_PROYECTOS_LLAVE": "llave-de-prueba-proyectos-lista",
         "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
     }
+    entorno = pg_prueba.con_url(entorno)
     proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                stdout=salida, stderr=subprocess.DEVNULL)
     for _ in range(100):
@@ -67,11 +69,12 @@ class ListaYBuscadorConFicha(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.salida = tempfile.TemporaryFile()
+        cls.proceso, cls.puerto, cls.doble = _arrancar_con_portal(cls.salida)
+        # Después de `_arrancar` (que crea el doble y deja la tabla de Personas en sus filas de partida): las fichas extra van encima.
         cls.tabla = doble_mod.TABLAS[doble_mod.T_PERSONAS]
         cls.original = copy.deepcopy(cls.tabla)
         cls.tabla.extend(copy.deepcopy(EXTRA))
-        cls.salida = tempfile.TemporaryFile()
-        cls.proceso, cls.puerto, cls.doble = _arrancar_con_portal(cls.salida)
 
     @classmethod
     def tearDownClass(cls):

@@ -1,1 +1,2 @@
-# Sin dependencias externas: el programa usa solo la biblioteca estándar de Python.
+# Una sola dependencia: el controlador de Postgres para leer la tabla `personas` directo de la base (cerrar NocoDB, P1 y P2).
+psycopg[binary]>=3.2
