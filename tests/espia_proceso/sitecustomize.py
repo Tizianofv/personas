@@ -86,5 +86,23 @@ def _instalar():
 
     base.tabla_propia_pg = espia_propia
 
+    # P4b: el PATCH de la ficha que quitar, devolver y la unión mandan directo a Postgres (`base.escribir_columnas_de_ficha`): avisa
+    # como el pedido que NocoDB recibía (misma ruta, método y cuerpo), y pregunta al doble si esa escritura sale o falla.
+    original_ficha = base.escribir_columnas_de_ficha
+    ruta_ficha = "/api/v2/tables/%s/records" % base.T_PERSONAS
+
+    def espia_ficha(cuerpo):
+        datos = {"metodo": "PATCH", "ruta": ruta_ficha, "query": {}, "cuerpo": cuerpo, "fallo": False}
+        accion = _decision(url, datos)
+        try:
+            if accion == "falla":
+                base._mi_pedido.escrituras = base.escrituras_mandadas_en_este_pedido() + 1     # salió y no contestó: cuenta
+                raise base.ErrorDeNocodb(500, "doble: corte a medias")
+            return original_ficha(cuerpo)
+        finally:
+            _avisar(url, datos)
+
+    base.escribir_columnas_de_ficha = espia_ficha
+
 
 _instalar()

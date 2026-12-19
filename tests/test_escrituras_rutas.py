@@ -49,16 +49,6 @@ def _correr(pasos, entorno=None, caidas=(), caida_pg=False):
     return esc.ejecutar(escenario, COMANDO, cwd=str(RAIZ))
 
 
-def _sin_el_patch_directo(paso):
-    """P4a: el PATCH de la ficha que solo escribe `caras` (o las columnas chicas de P4a) va directo a Postgres y no llega al doble.
-    Se quita de la foto esperada; el resto del paso (código, respuesta y demás pedidos) queda igual."""
-    def directo(q):
-        cuerpo = q.get("cuerpo")
-        return (q["metodo"] == "PATCH" and q["ruta"] == "/api/v2/tables/%s/records" % base.T_PERSONAS
-                and isinstance(cuerpo, dict) and bool(set(cuerpo) - {"Id"}) and set(cuerpo) - {"Id"} <= base.PG_FICHA_DIRECTO)
-    return dict(paso, pedidos=[q for q in paso["pedidos"] if not directo(q)])
-
-
 class EscriturasDeRegistroEnPersonas(unittest.TestCase):
 
     @classmethod
@@ -77,16 +67,19 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
             with self.subTest(escenario=escenario["nombre"]):
                 pasos, errores = esc.ejecutar(escenario, COMANDO, cwd=str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                esperados = [_sin_el_patch_directo(p) for p in self.por_nombre[escenario["nombre"]]["pasos"]]
+                # P4b: el PATCH de la ficha que va directo a Postgres también llega al doble (el espía del proceso lo anota como lo
+                # anotaba NocoDB), así que la foto se compara entera.
+                esperados = list(self.por_nombre[escenario["nombre"]]["pasos"])
                 self.assertEqual(len(pasos), len(esperados))
                 for real, foto in zip(pasos, esperados):
                     self.assertEqual(real, foto)
 
     def test_E3_fallo_despues_de_escribir_se_marca_y_fallo_de_lectura_no(self):
-        # La escritura de `caras` es de Postgres (P4a): su caída es una falla del UPDATE, con la lectura bien. El PATCH ya no llega al doble.
+        # La escritura de `caras` es de Postgres (P4a): su caída es una falla del UPDATE, con la lectura bien. El PATCH llega al doble
+        # como el de NocoDB (P4b), y la falla queda marcada.
         pasos, _ = _correr([esc._esc(esc.RUTA_CARA, esc.CARA_OK)], caida_pg=True)
         self.assertEqual(pasos[0]["status"], 502)
-        self.assertEqual([p["metodo"] for p in pasos[0]["pedidos"]], ["GET"])
+        self.assertEqual([p["metodo"] for p in pasos[0]["pedidos"]], ["GET", "PATCH"])
         self.assertIs(pasos[0]["respuesta"].get("sin_confirmar"), True)
         self.assertTrue(pasos[0]["respuesta"]["error"].startswith(base.MENSAJE_FALLO_TRAS_ESCRIBIR))
         self.assertTrue(pasos[0]["respuesta"]["error"].endswith("No se guardó. Personas no responde. Inténtalo en un momento."))

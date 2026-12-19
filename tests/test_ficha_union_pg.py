@@ -126,6 +126,9 @@ class TestLista(unittest.TestCase):
 class TestSinGoogleId(unittest.TestCase):
     def test_U2_la_tabla_no_tiene_google_id_y_el_borrado_y_la_devolucion_corren(self):
         with corrida():
+            import psycopg
+            with psycopg.connect(pg_prueba.url(), autocommit=True) as c:      # otra prueba de la corrida pudo dejarla: se quita
+                c.execute('ALTER TABLE "%s"."personas" DROP COLUMN IF EXISTS google_id' % base.PG_ESQUEMA)
             self.assertNotIn("google_id", columnas_tabla(), "la tabla de prueba tiene que ser como la de producción")
             antes = fila(FICHA)
             self.assertEqual(borrar()[0], 200)

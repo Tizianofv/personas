@@ -204,8 +204,6 @@ class ContratoConLaCara(unittest.TestCase):
                 codigo_w, _ = personas_escritura_rutas.cara(personas_escrituras, {"persona_id": pid, "vec": v})
                 escritas = [{"tabla": doble_nocodb.T_PERSONAS, "metodo": p["metodo"], "cuerpo": p["cuerpo"]}
                             for p in w.doble.pedidos if p["metodo"] in g.METODOS_ESCRITURA]
-                # P4a: el PATCH de `caras` va directo a Postgres; `Corrida` lo anota con el mismo cuerpo (`w._pg`).
-                escritas += [{"tabla": doble_nocodb.T_PERSONAS, "metodo": "PATCH", "cuerpo": c} for c in w._pg]
             self.assertEqual(codigo_w, 200, etiqueta)
             self.assertEqual(len(escritas), 1, "la escritura no mandó un PATCH (%s)" % etiqueta)
             with tc.Servidor(tablas={doble_nocodb.T_PERSONAS: gc.tablas_con(caras)}) as s:
