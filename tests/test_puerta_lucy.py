@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import base  # noqa: E402  (las columnas de la marca de equipo: `base.EQUIPO_COLUMNAS`)
+import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 
 LLAVE_LUCY = "llave-de-prueba-lucy-personas"
@@ -73,8 +74,8 @@ def _tabla_personas():
 
 
 def _columnas_reales():
-    """Las columnas que la lectura de la tabla devuelve (las claves de las filas que sirve el doble, con las extra inyectadas)."""
-    return set().union(*(set(f) for f in _tabla_personas()))
+    """Las columnas que la lectura de la tabla devuelve: las que NocoDB muestra (las del meta del doble, que son las de producción)."""
+    return set(doble_mod._columnas_de(doble_mod.T_PERSONAS))
 
 
 def _columnas_de_ficha_esperadas():
@@ -115,6 +116,7 @@ def _arrancar(llave_lucy, salida, caidas=()):
         "PERSONAS_LUCY_LLAVE": llave_lucy,
         "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
     }
+    entorno = pg_prueba.con_url(entorno)
     proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                stdout=salida, stderr=subprocess.DEVNULL)
     for _ in range(100):
@@ -163,10 +165,11 @@ class Puerta(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        for f in _tabla_personas():
-            f.update(COLUMNAS_EXTRA)
         cls.salida = tempfile.TemporaryFile()
         cls.proceso, cls.puerto, cls.doble = _arrancar(cls.llave, cls.salida, cls.caidas)
+        # Después de `_arrancar`: el doble nuevo reinicia la tabla de Postgres a sus filas de partida.
+        for f in _tabla_personas():
+            f.update(COLUMNAS_EXTRA)
 
     @classmethod
     def tearDownClass(cls):
