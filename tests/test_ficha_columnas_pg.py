@@ -222,10 +222,15 @@ class TestDosALaVez(_Base):
 
 class TestLoQueNoEsP4a(_Base):
     def test_F10_nc_patch_de_la_ficha_sigue_por_nocodb(self):
-        with mock.patch.object(base, "_nc_directo", return_value={}) as nocodb:
-            base.nc("PATCH", "/api/v2/tables/%s/records" % base.T_PERSONAS, body={"Id": 1, "nombre": "Otra"})
-        nocodb.assert_called_once()
+        # Ni una columna de P4a pasada por `nc` cambia de camino: solo `escribir_columnas_de_ficha` escribe directo.
+        for cuerpo in ({"Id": 1, "nombre": "Otra"}, {"Id": 1, "caras": "x"}, {"Id": 1, "google_id": "people/x"},
+                       {"Id": 1, "equipo_activo": True}):
+            with self.subTest(cuerpo=cuerpo):
+                with mock.patch.object(base, "_nc_directo", return_value={}) as nocodb:
+                    base.nc("PATCH", "/api/v2/tables/%s/records" % base.T_PERSONAS, body=cuerpo)
+                nocodb.assert_called_once()
         self.assertEqual(self.fila(1)["nombre"], "Ana Prueba", "el PATCH de NocoDB no tocó Postgres")
+        self.assertEqual(self.fila(1)["caras"], "", "ni `caras` cambió por el PATCH de NocoDB")
 
     def test_F11_la_lectura_ve_lo_escrito(self):
         base.escribir_columnas_de_ficha({"Id": 1, "equipo_perfiles": "dueno", "equipo_activo": True})
