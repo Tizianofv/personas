@@ -83,16 +83,42 @@ def identidad(s, cuerpo):
     return 200, {"clave": clave, "numero": numero, "fichas": fichas}
 
 
+FICHAS_IDS_MAX = 100
+
+
+def _ids_validos(ids):
+    """La lista de ids del pedido `{"ids": [...]}`: enteros >= 1 (sin booleanos), sin repetir. `None` si la forma no sirve."""
+    if not isinstance(ids, list):
+        return None
+    if not all(isinstance(i, int) and not isinstance(i, bool) and i >= 1 for i in ids):
+        return None
+    return set(ids)
+
+
 def fichas(s, cuerpo):
-    """POST /api/servicio/personas/fichas: TODAS las fichas de la tabla, sin filtrar. Salen también las unidas y las quitadas, con
-    `unida_a` y `quitada_el` crudos (el que las quiera sin ellas lo filtra). No tiene parámetro `fuera`: un `?fuera=` no se lee ni
-    se rechaza. Solo se acepta el cuerpo `{}`."""
-    if cuerpo != {}:
-        return 400, {"ok": False, "error": "El pedido de fichas es {}: no lleva parámetros."}
+    """POST /api/servicio/personas/fichas.
+
+    Con `{}`: TODAS las fichas de la tabla, sin filtrar. Salen también las unidas y las quitadas, con `unida_a` y `quitada_el` crudos
+    (el que las quiera sin ellas lo filtra). No tiene parámetro `fuera`: un `?fuera=` no se lee ni se rechaza.
+
+    Con `{"ids": [n, ...]}`: solo esas fichas, con las mismas filas crudas (también unidas y quitadas). Un id que no existe no sale.
+    Tope `FICHAS_IDS_MAX` ids distintos: más, 400. Otra forma (no es lista, un id que no es entero >= 1, otra clave) → 400."""
+    if cuerpo == {}:
+        pedidos = None
+    elif isinstance(cuerpo, dict) and set(cuerpo) == {"ids"}:
+        pedidos = _ids_validos(cuerpo["ids"])
+        if pedidos is None:
+            return 400, {"ok": False, "error": "El pedido de fichas es {} o {\"ids\": [números enteros mayores que 0]}."}
+        if len(pedidos) > FICHAS_IDS_MAX:
+            return 400, {"ok": False, "error": "Demasiados ids: el máximo es %d." % FICHAS_IDS_MAX}
+    else:
+        return 400, {"ok": False, "error": "El pedido de fichas es {} o {\"ids\": [números enteros mayores que 0]}."}
     try:
         filas = personas._anotaciones_leer_tabla(s.T_PERSONAS)
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: no hay lista completa
         return 502, dict(ERROR_FIJO_LECTURA)
+    if pedidos is not None:
+        filas = [f for f in filas if f.get("Id") in pedidos]
     return 200, [personas.sin_columnas_del_equipo(f) for f in filas]
 
 
