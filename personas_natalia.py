@@ -17,9 +17,6 @@ Rutas (cabecera `X-Personas-Natalia-Escritura-Llave`, variable `PERSONAS_NATALIA
        escribe; con dos o más, crea una nueva.
   POST /api/servicio/personas/natalia/bandeja/buscar  {"clave": "..."}      -> el Id de la fila de la bandeja con esa clave, o null.
   POST /api/servicio/personas/natalia/bandeja/crear   {casillas de Natalia} -> el Id de la fila nueva.
-  POST /api/servicio/personas/natalia/campo      {id, campo: nombre|email|nombre_whatsapp, valor, quien, valor_antes}
-       Escribe un campo de identidad aprobado, sobrescribiendo el que haya. 200 guardado | ya_estaba; 409 no_viva | valor_antes_cambio;
-       404 si no hay ficha. Ver `campo_identidad`.
 
 Cada respuesta de asegurar y de contacto trae `encontrada_por` (`telefono` | `telefono_confirmado` | `correo` | `bsuid` |
 `duplicada` | null): Natalia la usa para mandar los mismos avisos de hoy. `ajenas` (solo al crear por contacto) cuenta las
@@ -50,7 +47,6 @@ ACCIONES_SERVICIO = {
     "contacto": "/api/servicio/personas/natalia/contacto",
     "bandeja_buscar": "/api/servicio/personas/natalia/bandeja/buscar",
     "bandeja_crear": "/api/servicio/personas/natalia/bandeja/crear",
-    "campo": "/api/servicio/personas/natalia/campo",
 }
 
 # ── Reglas de Natalia (copias; ver la cabecera) ─────────────────────────────────────────────
@@ -421,66 +417,6 @@ def _contacto_nueva(cur, visibles, cuerpo, columna, ident, tel):
     rid = _insertar(cur, datos, visibles)
     return 200, {"accion": "creada", "ficha": _fila(cur, rid, visibles), "escrito": sorted(datos),
                  "encontrada_por": None, "ajenas": ajenas}
-
-
-CAMPOS_IDENTIDAD = ("nombre", "email", "nombre_whatsapp")
-CAMPO_IDENTIDAD_CLAVES = {"id", "campo", "valor", "quien", "valor_antes"}
-
-
-def _igual_campo(campo, actual, valor):
-    """¿La ficha ya lleva este valor? Como `completar`: el correo sin mayúsculas, lo demás sin espacios en los bordes."""
-    a = str(actual if actual is not None else "").strip()
-    return (a.lower() == valor) if campo == "email" else (a == valor)
-
-
-def campo_identidad(cuerpo):
-    """`POST /api/servicio/personas/natalia/campo`: escribe UN campo de identidad (`nombre`, `email`, `nombre_whatsapp`) que una persona
-    aprobó, sobrescribiendo el que haya. Lo pide Natalia desde `ficha_propuestas.decidir()` (la rama de identidad).
-
-    Orden dentro del candado: ficha no existe → 404; unida o quitada → 409 `no_viva`; ya lleva ese valor → 200 `ya_estaba` (repetir el
-    pedido no falla ni cambia nada); el valor actual no es `valor_antes` → 409 `valor_antes_cambio` con los dos valores (como
-    `decidir()` hoy); si no, escribe y relee → 200 `guardado`. Lo único que escribe es esa columna. `quien` no se guarda en la fila
-    (`updated_by` queda `personas`): sale en la línea `[NATALIA-CAMPO]` que deja la escritura."""
-    if not (isinstance(cuerpo, dict) and set(cuerpo) == CAMPO_IDENTIDAD_CLAVES):
-        return 400, {"ok": False, "error": "el pedido es {id, campo, valor, quien, valor_antes}"}
-    rid, campo = cuerpo["id"], cuerpo["campo"]
-    if not (isinstance(rid, int) and not isinstance(rid, bool) and rid >= 1):
-        return 400, {"ok": False, "error": "id: entero mayor que 0"}
-    if campo not in CAMPOS_IDENTIDAD:
-        return 400, {"ok": False, "error": "campo: nombre, email o nombre_whatsapp"}
-    if not isinstance(cuerpo["quien"], str) or not cuerpo["quien"].strip():
-        return 400, {"ok": False, "error": "quien: texto no vacío"}
-    if not isinstance(cuerpo["valor"], str):
-        return 400, {"ok": False, "error": "valor: texto"}
-    if cuerpo["valor_antes"] is not None and not isinstance(cuerpo["valor_antes"], str):
-        return 400, {"ok": False, "error": "valor_antes: texto o null"}
-    valor = email_valido(cuerpo["valor"]).lower() if campo == "email" else cuerpo["valor"].strip()
-    if not valor:
-        return 400, {"ok": False, "error": "valor: no puede estar vacío ni tener forma de correo mal hecho"}
-    valor_antes = cuerpo["valor_antes"] if cuerpo["valor_antes"] is not None else ""
-    try:
-        with _personas._FICHA_TELEFONO_LOCK, _personas._candado_de_ficha(rid), _transaccion() as con:
-            with con.cursor() as cur:
-                visibles = _columnas_visibles(cur)
-                fila = _fila(cur, rid, visibles)
-                if fila is None or fila.get("Id") is None:
-                    return 404, {"ok": False, "error": "no existe la ficha"}
-                if fila.get("unida_a") or fila.get("quitada_el"):
-                    return 409, {"ok": False, "estado": "no_viva", "viva": _ficha_viva_de(cur, fila, visibles)}
-                actual = fila.get(campo)
-                if _igual_campo(campo, actual, valor):
-                    return 200, {"ok": True, "estado": "ya_estaba", "id": rid, "campo": campo, "valor": valor, "ficha": fila}
-                if str(actual if actual is not None else "") != valor_antes:
-                    return 409, {"ok": False, "estado": "valor_antes_cambio", "valor_antes": cuerpo["valor_antes"],
-                                 "valor_actual": actual, "error": "el valor cambió desde que se propuso: refresca y decide de nuevo"}
-                _actualizar(cur, rid, {campo: valor})
-                print("[NATALIA-CAMPO] persona_id=%s quien=%s campo=%s" % (rid, cuerpo["quien"].strip(), campo))
-                releida = _fila(cur, rid, visibles)
-    except _SinBase as e:
-        return 503, {"ok": False, "error": "Personas: %s" % e}
-    except Exception as e:  # noqa: BLE001
-        return 503, {"ok": False, "error": "Personas: no se pudo guardar el campo (%s)" % type(e).__name__}
-    return 200, {"ok": True, "estado": "guardado", "id": rid, "campo": campo, "valor": valor, "ficha": releida}
 
 
 # ── Bandeja (la tabla propia `bandeja_personas`) ─────────────────────────────────────────────
