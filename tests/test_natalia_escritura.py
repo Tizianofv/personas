@@ -14,9 +14,20 @@ Datos inventados. Cada caso corre el código de producción (`personas_natalia`)
   C4  completar con un id que no existe: 404; con un campo que no es de los cuatro: 400.
   K1  contacto con id: pisa `telefono` y `bsuid`; `nombre` y `email` solo si faltan.
   K2  contacto con id null: crea la ficha con los datos; si ya hay una viva con el número, devuelve esa.
+  K4  contacto con id null, identidad BSUID y teléfono sin ficha: la ficha nace con el bsuid Y el teléfono (como Natalia, g1 y g2).
+  K5  contacto con id null y dos fichas con el número pero ninguna con ese BSUID: crea una nueva con el bsuid (g5); dos fichas
+      con ese BSUID dan duplicada y no crean.
+  E1  asegurar y contacto dicen cómo encontraron la ficha: telefono, telefono_confirmado, bsuid, correo, o null si crearon.
+  E3  el número dictado que ya es el `telefono_2` de la ficha no se escribe en `telefono` (g7).
+  U1  editar (completar, contacto) deja `updated_by` = personas.
+  B2  la bandeja recibe solo sus casillas: una columna de más (updated_by, Id) da 400 y no escribe.
+  P1  la ruta de teléfono toma el candado de la puerta (`_FICHA_TELEFONO_LOCK`): mientras lee el número, la puerta no entra.
+  F1  completar toma el candado de la ficha (`_candado_de_ficha`) desde que lee hasta que escribe.
+  F2  lo mismo para contacto con id.
+  G1  la ruta y la unión (teléfono, luego ficha) no se traban entre sí.
   B1  bandeja: buscar da null hasta que se crea; crear da el Id; crear de nuevo con la misma clave da el mismo Id.
   L1  lectura de identidades: lote con teléfono (en `telefono_2` también), BSUID e igsid; las unidas no salen.
-  L2  lectura por correo: exacto sin mayúsculas ni espacios; las unidas no salen.
+  L2  lectura por correo: EXACTO (distingue mayúsculas y espacios, como el `eq` de NocoDB); las unidas no salen.
   L3  la forma de siempre de `/identidad` (`{"identidad": ...}`) no cambia.
   T1  la regla del teléfono da lo mismo que `natalia/natalia/telefono.py:normalizar` en la tabla de números inventados (las
       filas salen de la comparación hecha a mano con esa función; cambiar la regla de Natalia exige volver a comparar).
@@ -25,6 +36,7 @@ import os
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 import sys
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -32,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import pg_prueba  # noqa: E402
+import personas  # noqa: E402  (los candados de la puerta: `_FICHA_TELEFONO_LOCK`, `_candado_de_ficha`)
 import personas_natalia as pn  # noqa: E402
 import personas_lectura  # noqa: E402
 
@@ -205,6 +218,199 @@ class BandejaTest(_Base):
         self.assertEqual(r["Id"], primero)
 
 
+def _fichas_con_bsuid(bsuid):
+    import psycopg
+    with psycopg.connect(pg_prueba.url(), connect_timeout=10) as c, c.cursor() as cur:
+        cur.execute('SELECT id FROM "%s"."personas" WHERE bsuid = %%s' % pn._base.PG_ESQUEMA, (bsuid,))
+        return cur.fetchall()
+
+
+def _updated_by(rid):
+    import psycopg
+    with psycopg.connect(pg_prueba.url(), connect_timeout=10) as c, c.cursor() as cur:
+        cur.execute('SELECT updated_by FROM "%s"."personas" WHERE id = %%s' % pn._base.PG_ESQUEMA, (rid,))
+        return cur.fetchone()[0]
+
+
+class ContactoSinFichaTest(_Base):
+    def test_K4_contacto_sin_ficha_con_bsuid_y_telefono_guarda_los_dos(self):
+        c, r = pn.contacto({"id": None, "identidad": "US.NEW1", "telefono": "809-555-1234", "bsuid": "US.NEW1",
+                            "nombre": "Ana", "email": "Ana@X.com"})
+        self.assertEqual((c, r["accion"], r["encontrada_por"]), (200, "creada", None))
+        self.assertEqual(r["ficha"]["bsuid"], "US.NEW1")
+        self.assertEqual(r["ficha"]["telefono"], "18095551234")
+        self.assertEqual(r["ficha"]["nombre"], "Ana")
+        self.assertEqual(r["ficha"]["email"], "ana@x.com")
+
+    def test_K5_dos_fichas_con_el_numero_crean_una_nueva_con_el_bsuid(self):
+        self.ficha.reiniciar([dict(f) for f in BASE] + [{"Id": 9, "nombre": "Doble A", "telefono": "18095551234"},
+                                                         {"Id": 10, "nombre": "Doble B", "telefono_2": "18095551234"}])
+        c, r = pn.contacto({"id": None, "identidad": "US.B3", "telefono": "809-555-1234", "bsuid": "US.B3",
+                            "nombre": "Ana", "email": ""})
+        self.assertEqual((c, r["accion"]), (200, "creada"))                 # g5: crea, no `duplicada`
+        self.assertEqual(r["ajenas"], 2)                                    # las dos que ya tenían el número
+        self.assertEqual(r["ficha"]["bsuid"], "US.B3")
+        self.assertEqual(r["ficha"]["telefono"], "18095551234")
+
+    def test_K5b_dos_fichas_con_ese_bsuid_dan_duplicada_y_no_crean(self):
+        self.ficha.reiniciar([dict(f) for f in BASE] + [{"Id": 9, "bsuid": "US.DUP"}, {"Id": 10, "bsuid": "US.DUP"}])
+        c, r = pn.contacto({"id": None, "identidad": "US.DUP", "telefono": "", "bsuid": "US.DUP", "nombre": "", "email": ""})
+        self.assertEqual((r["accion"], r["encontrada_por"], r["ficha"]), ("duplicada", "duplicada", None))
+        self.assertEqual(len(_fichas_con_bsuid("US.DUP")), 2, "no debió crear una tercera")
+
+
+class EncontradaPorTest(_Base):
+    def test_E1_contacto_dice_como_encontro_la_ficha(self):
+        casos = [
+            (2, "US.NUEVO", "18097770002", "", "telefono"),            # la ficha 2 tiene el número y no lleva BSUID
+            (3, "DO.0000000000000003", "", "", "bsuid"),                # la ficha 3 ya lleva ese BSUID
+            (3, "US.OTRO", "18097770003", "", "telefono_confirmado"),   # la ficha 3 tiene otro BSUID: el cliente confirmó
+            (2, "US.X", "18297770009", "", "telefono"),                 # el número está en telefono_2 de la 2
+            (6, "US.CORREO", "", "fito@ejemplo.test", "correo"),        # sin número: el correo es el de la 6
+            (7, "US.NADA", "", "", None),                               # nada coincide
+        ]
+        for fid, ident, tel, correo, esperado in casos:
+            with self.subTest(fid=fid, ident=ident, esperado=esperado):
+                self.ficha.reiniciar([dict(f) for f in BASE])
+                c, r = pn.contacto({"id": fid, "identidad": ident, "telefono": tel, "bsuid": ident, "nombre": "", "email": correo})
+                self.assertEqual((c, r["accion"]), (200, "actualizada"), r)
+                self.assertEqual(r["encontrada_por"], esperado)
+
+    def test_E3_numero_que_ya_es_el_segundo_no_cambia_de_casilla(self):
+        """g7/g8: el número dictado está en `telefono_2` de la ficha. Natalia no lo pasa a `telefono` (no pisa el principal)."""
+        c, r = pn.contacto({"id": 2, "identidad": "US.G7", "telefono": "829-777-0009", "bsuid": "US.G7", "nombre": "", "email": ""})
+        self.assertEqual(r["encontrada_por"], "telefono")
+        self.assertNotIn("telefono", r["escrito"])
+        self.assertEqual((r["ficha"]["telefono"], r["ficha"]["telefono_2"], r["ficha"]["bsuid"]),
+                         ("18097770002", "18297770009", "US.G7"))
+
+    def test_E2_asegurar_dice_como_encontro_la_ficha(self):
+        c, r = pn.asegurar({"identidad": "18097770001"})
+        self.assertEqual(r["encontrada_por"], "telefono")
+        c, r = pn.asegurar({"identidad": "DO.0000000000000001"})
+        self.assertEqual((r["accion"], r["encontrada_por"]), ("existia", "bsuid"))
+        c, r = pn.asegurar({"identidad": "8095559988"})
+        self.assertEqual((r["accion"], r["encontrada_por"]), ("creada", None))
+        self.ficha.reiniciar([dict(f) for f in BASE] + [{"Id": 9, "telefono": "18095550077"}, {"Id": 10, "telefono_2": "18095550077"}])
+        c, r = pn.asegurar({"identidad": "18095550077"})
+        self.assertEqual((r["accion"], r["encontrada_por"]), ("duplicada", "duplicada"))
+
+
+class ActualizarTest(_Base):
+    def test_U1_editar_deja_updated_by_personas(self):
+        c, r = pn.completar({"id": 7, "campos": {"telefono": "8095550007"}})
+        self.assertEqual(r["escrito"], ["telefono"])
+        self.assertEqual(_updated_by(7), "personas")
+        c, r = pn.contacto({"id": 8, "identidad": "18097770008", "telefono": "", "bsuid": "", "nombre": "", "email": "hugo@ejemplo.test"})
+        self.assertEqual(r["ficha"]["email"], "hugo@ejemplo.test")
+        self.assertEqual(_updated_by(8), "personas")
+
+
+class BandejaColumnasTest(_Base):
+    def test_B2_la_bandeja_solo_recibe_sus_casillas(self):
+        c, r = pn.bandeja_crear({"clave": "wa:x2", "updated_by": "intruso"})
+        self.assertEqual(c, 400)
+        c, r = pn.bandeja_crear({"clave": "wa:x2", "Id": 99})
+        self.assertEqual(c, 400)
+        c, r = pn.bandeja_buscar({"clave": "wa:x2"})
+        self.assertIsNone(r["Id"])                                           # nada se escribió
+        c, r = pn.bandeja_crear(dict({k: "v" for k in pn.CASILLAS_BANDEJA}, clave="wa:x3"))
+        self.assertEqual((c, r["creada"]), (200, True))
+
+
+class CandadosTest(_Base):
+    """Los dos candados de la puerta (`personas.py`): la ruta los toma; la puerta, los mismos."""
+
+    def test_P1_la_ruta_de_telefono_toma_el_candado_de_la_puerta(self):
+        leido, soltar, resultado, tomado = threading.Event(), threading.Event(), {}, {}
+        original = pn._vivas_por_telefono
+
+        def leer_y_esperar(cur, tel, visibles):
+            r = original(cur, tel, visibles)
+            if not leido.is_set():
+                leido.set()
+                soltar.wait(3)
+            return r
+
+        def ruta():
+            resultado["r"] = pn.asegurar({"identidad": "8095557777"})
+
+        def puerta():
+            leido.wait(5)
+            tomado["ok"] = personas._FICHA_TELEFONO_LOCK.acquire(timeout=1)
+            if tomado["ok"]:
+                personas._FICHA_TELEFONO_LOCK.release()
+            soltar.set()
+
+        with mock.patch.object(pn, "_vivas_por_telefono", leer_y_esperar):
+            hilos = [threading.Thread(target=ruta), threading.Thread(target=puerta)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(30)
+        self.assertFalse(tomado.get("ok"), "la puerta entró mientras la ruta leía el número: no comparten candado")
+        self.assertEqual(resultado["r"][1]["accion"], "creada")
+
+    def _la_union_no_entra_mientras_se_escribe(self, llamar):
+        """Mientras la ruta lee la ficha y escribe, la unión (que toma `_candado_de_ficha`) no puede entrar."""
+        leido, soltar, resultado, tomado = threading.Event(), threading.Event(), {}, {}
+        original = pn._fila
+
+        def fila_y_esperar(cur, rid, visibles):
+            r = original(cur, rid, visibles)
+            if rid == 7 and not leido.is_set():
+                leido.set()
+                soltar.wait(3)
+            return r
+
+        def union():
+            leido.wait(5)
+            tomado["ok"] = personas._candado_de_ficha(7).acquire(timeout=1)
+            if tomado["ok"]:
+                personas._candado_de_ficha(7).release()
+            soltar.set()
+
+        with mock.patch.object(pn, "_fila", fila_y_esperar):
+            hilos = [threading.Thread(target=lambda: resultado.__setitem__("r", llamar())), threading.Thread(target=union)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(30)
+        return resultado["r"], tomado
+
+    def test_F1_completar_toma_el_candado_de_la_ficha_hasta_escribir(self):
+        r, tomado = self._la_union_no_entra_mientras_se_escribe(
+            lambda: pn.completar({"id": 7, "campos": {"telefono": "8095550007"}}))
+        self.assertFalse(tomado.get("ok"), "la unión entró a la ficha mientras completar la leía y escribía")
+        self.assertEqual(r[0], 200)
+
+    def test_F2_contacto_con_id_toma_el_candado_de_la_ficha_hasta_escribir(self):
+        r, tomado = self._la_union_no_entra_mientras_se_escribe(
+            lambda: pn.contacto({"id": 7, "identidad": "US.F2", "telefono": "", "bsuid": "US.F2", "nombre": "", "email": ""}))
+        self.assertFalse(tomado.get("ok"), "la unión entró a la ficha mientras contacto la leía y escribía")
+        self.assertEqual(r[0], 200)
+
+    def test_G1_la_ruta_y_la_union_no_se_traban(self):
+        def rutas():
+            for _ in range(15):
+                pn.completar({"id": 1, "campos": {"nombre": "X"}})
+                pn.contacto({"id": 2, "identidad": "US.G1", "telefono": "", "bsuid": "US.G1", "nombre": "", "email": ""})
+                pn.asegurar({"identidad": "8095556666"})
+
+        def union_como_la_puerta():
+            for _ in range(60):
+                with personas._FICHA_TELEFONO_LOCK:
+                    with personas._candado_de_ficha(1), personas._candado_de_ficha(2):
+                        pass
+
+        hilos = [threading.Thread(target=rutas), threading.Thread(target=rutas), threading.Thread(target=union_como_la_puerta)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join(60)
+        self.assertFalse(any(h.is_alive() for h in hilos), "la ruta o la unión no terminaron: se trabaron")
+
+
 class LecturaTest(_Base):
     def test_L1_lote(self):
         c, r = personas_lectura.identidad(None, {"identidades": ["18297770009", "DO.0000000000000001", "ig:17841400000000003",
@@ -218,9 +424,13 @@ class LecturaTest(_Base):
         self.assertEqual(res["12"], [])
 
     def test_L2_correo_exacto(self):
-        c, r = personas_lectura.identidad(None, {"correo": "  ANA@ejemplo.test "})
+        c, r = personas_lectura.identidad(None, {"correo": "ana@ejemplo.test"})
         self.assertEqual([f["Id"] for f in r["fichas"]], [1])
         c, r = personas_lectura.identidad(None, {"correo": "ana"})
+        self.assertEqual(r["fichas"], [])
+        c, r = personas_lectura.identidad(None, {"correo": "ANA@ejemplo.test"})          # NocoDB distingue mayúsculas: no sale
+        self.assertEqual(r["fichas"], [])
+        c, r = personas_lectura.identidad(None, {"correo": "  ana@ejemplo.test "})       # ni con espacios
         self.assertEqual(r["fichas"], [])
 
 

@@ -4,14 +4,25 @@
 Rutas (cabecera `X-Personas-Natalia-Escritura-Llave`, variable `PERSONAS_NATALIA_ESCRITURA_LLAVE`; la llave se mira ANTES del cuerpo):
   POST /api/servicio/personas/natalia/asegurar   {"identidad": "<teléfono o BSUID>"}
        Que la persona tenga ficha. Si hay una viva, la devuelve; si hay dos o más, no crea y avisa con `duplicada`; si no hay,
-       la crea SOLO con su llave (`{telefono}` o `{bsuid}`), con el candado de la base por esa llave.
+       la crea SOLO con su llave (`{telefono}` o `{bsuid}`).
   POST /api/servicio/personas/natalia/completar  {"id": n, "campos": {telefono|bsuid|email|nombre: valor}}
        Escribe solo lo que la ficha tiene vacío. Lo que ya tiene otro valor no se toca (`distinto`). Ficha unida o quitada: no escribe.
   POST /api/servicio/personas/natalia/contacto   {"id": n|null, "identidad", "telefono", "bsuid", "nombre", "email"}
-       Guarda el contacto en la ficha que Natalia escoge. `telefono` y `bsuid` se PISAN (regla de Tiziano, decisión ya tomada);
-       `nombre` y `email` solo si faltan (el correo con `parche_de_correo`). Con `id` null crea la ficha por la misma puerta.
+       Guarda el contacto en la ficha que Natalia escoge. `telefono` es el número DICTADO (la ruta decide si lo escribe: no si ya
+       es el `telefono_2` de esa ficha) y `bsuid` se PISAN (regla de Tiziano, decisión ya tomada);
+       `nombre` y `email` solo si faltan (el correo con `parche_de_correo`). Con `id` null crea la ficha como Natalia la crea
+       hoy: por su identidad (BSUID o teléfono) y luego con el número dictado; si hay dos o más fichas con el número pero ninguna
+       con ese BSUID, crea una nueva.
   POST /api/servicio/personas/natalia/bandeja/buscar  {"clave": "..."}      -> el Id de la fila de la bandeja con esa clave, o null.
   POST /api/servicio/personas/natalia/bandeja/crear   {casillas de Natalia} -> el Id de la fila nueva.
+
+Cada respuesta de asegurar y de contacto trae `encontrada_por` (`telefono` | `telefono_confirmado` | `correo` | `bsuid` |
+`duplicada` | null): Natalia la usa para mandar los mismos avisos de hoy. `ajenas` (solo al crear por contacto) cuenta las
+fichas que ya tenían el número dictado.
+
+Candados (los mismos que la puerta de `personas.py`, en este orden: primero el de teléfono, luego el de la ficha): asegurar
+y contacto toman `_FICHA_TELEFONO_LOCK`; completar y contacto con `id` toman además `_candado_de_ficha(id)`. Así una ficha
+no se duplica por la ruta y la puerta a la vez, y la ruta no escribe sobre una ficha que la unión marca en ese momento.
 
 Las reglas del teléfono (`normalizar_tel`, `es_valido`, `es_bsuid`, `es_identidad_de_canal`, `email_valido`, `parche_de_correo`)
 son copias de `natalia/natalia/telefono.py` y `natalia/natalia/fichas.py` (6c6820d). Lo compara `tests/test_natalia_escritura.py`
@@ -24,6 +35,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import base as _base
+import personas as _personas   # los candados de la puerta: `_FICHA_TELEFONO_LOCK` y `_candado_de_ficha`
 
 LLAVE_ENV = "PERSONAS_NATALIA_ESCRITURA_LLAVE"
 CABECERA_LLAVE = "X-Personas-Natalia-Escritura-Llave"
@@ -119,8 +131,9 @@ def _transaccion():
         con.close()
 
 
-def _candado(cur, clave):
-    """El candado de la base por la llave de la ficha (teléfono o BSUID). Dura lo que la transacción."""
+def _candado_de_bandeja(cur, clave):
+    """El candado de la base por la clave de la fila de la bandeja. Dura lo que la transacción. (Las fichas no usan este:
+    usan los candados de la puerta, en `personas.py`, para que la ruta y la puerta se excluyan entre sí.)"""
     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (clave,))
 
 
@@ -190,33 +203,33 @@ def _identidad(ident):
     return None
 
 
-def _no_nada(cuerpo, *claves):
-    return isinstance(cuerpo, dict) and set(cuerpo) <= set(claves)
-
-
 # ── Rutas ───────────────────────────────────────────────────────────────────────────────────
+def _buscar_por(columna):
+    return _vivas_por_telefono if columna == "telefono" else _vivas_por_bsuid
+
+
 def asegurar(cuerpo):
     if not (isinstance(cuerpo, dict) and set(cuerpo) == {"identidad"} and isinstance(cuerpo["identidad"], str)):
         return 400, {"ok": False, "error": "el pedido es {\"identidad\": \"...\"}"}
     llave = _identidad(cuerpo["identidad"])
     if llave is None:
-        return 200, {"accion": "error", "ficha": None}
-    clave, columna, valor = llave
+        return 200, {"accion": "error", "ficha": None, "encontrada_por": None}
+    _clave, columna, valor = llave
+    por = columna                                   # «telefono» o «bsuid»: cómo se encontró
     try:
-        with _transaccion() as con:
+        with _personas._FICHA_TELEFONO_LOCK, _transaccion() as con:
             with con.cursor() as cur:
-                _candado(cur, clave)
                 visibles = _columnas_visibles(cur)
-                vivas = (_vivas_por_telefono if columna == "telefono" else _vivas_por_bsuid)(cur, valor, visibles)
+                vivas = _buscar_por(columna)(cur, valor, visibles)
                 if len(vivas) == 1:
-                    return 200, {"accion": "existia", "ficha": vivas[0]}
+                    return 200, {"accion": "existia", "ficha": vivas[0], "encontrada_por": por}
                 if len(vivas) > 1:
-                    return 200, {"accion": "duplicada", "ficha": None}
+                    return 200, {"accion": "duplicada", "ficha": None, "encontrada_por": "duplicada"}
                 rid = _insertar(cur, {columna: valor}, visibles)
-                despues = (_vivas_por_telefono if columna == "telefono" else _vivas_por_bsuid)(cur, valor, visibles)
+                despues = _buscar_por(columna)(cur, valor, visibles)
                 if len(despues) > 1:
-                    return 200, {"accion": "duplicada", "ficha": None}
-                return 200, {"accion": "creada", "ficha": _fila(cur, rid, visibles)}
+                    return 200, {"accion": "duplicada", "ficha": None, "encontrada_por": "duplicada"}
+                return 200, {"accion": "creada", "ficha": _fila(cur, rid, visibles), "encontrada_por": None}
     except _SinBase as e:
         return 503, {"ok": False, "error": "Personas: %s" % e}
     except Exception as e:  # noqa: BLE001 — el texto puede traer datos de la base: no sale
@@ -284,9 +297,8 @@ def completar(cuerpo):
         return 400, {"ok": False, "error": "el pedido es {\"id\": n, \"campos\": {telefono|bsuid|email|nombre}}"}
     rid = cuerpo["id"]
     try:
-        with _transaccion() as con:
+        with _personas._FICHA_TELEFONO_LOCK, _personas._candado_de_ficha(rid), _transaccion() as con:
             with con.cursor() as cur:
-                _candado(cur, "ficha:%d" % rid)
                 visibles = _columnas_visibles(cur)
                 fila = _fila(cur, rid, visibles)
                 if fila is None or fila.get("Id") is None:
@@ -307,6 +319,20 @@ def completar(cuerpo):
 CAMPOS_CONTACTO = ("id", "identidad", "telefono", "bsuid", "nombre", "email")
 
 
+def _encontrada_por(fila, ident_bsuid, tel, correo):
+    """Cómo encontró Natalia la ficha, con el mismo orden de `tools.guardar_contacto` (de ahí salen sus avisos): «bsuid» (la ficha ya
+    lleva ese BSUID), «telefono» (el número dictado está en `telefono` o `telefono_2`), «telefono_confirmado» (ese número está en
+    una ficha que ya lleva OTRO BSUID), «correo» (el correo es el de la ficha) o None."""
+    if ident_bsuid and str(fila.get("bsuid") or "").strip() == ident_bsuid:
+        return "bsuid"
+    if tel and tel in (normalizar_tel(fila.get("telefono")), normalizar_tel(fila.get("telefono_2"))):
+        otro = str(fila.get("bsuid") or "").strip()
+        return "telefono_confirmado" if otro and otro != ident_bsuid else "telefono"
+    if correo and str(fila.get("email") or "") == correo:
+        return "correo"
+    return None
+
+
 def contacto(cuerpo):
     if not (isinstance(cuerpo, dict) and set(cuerpo) == set(CAMPOS_CONTACTO)):
         return 400, {"ok": False, "error": "el pedido trae exactamente: id, identidad, telefono, bsuid, nombre, email"}
@@ -315,59 +341,67 @@ def contacto(cuerpo):
         return 400, {"ok": False, "error": "id: entero mayor que 0, o null"}
     llave = _identidad(cuerpo["identidad"])
     if llave is None:
-        return 200, {"accion": "error", "ficha": None, "escrito": []}
-    clave, columna, _valor = llave
+        return 200, {"accion": "error", "ficha": None, "escrito": [], "encontrada_por": None}
+    _clave, columna, ident = llave
+    ident_bsuid = ident if columna == "bsuid" else ""
     tel = normalizar_tel(cuerpo["telefono"]) if es_valido(cuerpo["telefono"]) else ""
     bsuid = str(cuerpo["bsuid"]).strip() if cuerpo["bsuid"] and es_bsuid(cuerpo["bsuid"]) else ""
+    correo = email_valido(cuerpo["email"]).lower()
     try:
-        with _transaccion() as con:
+        candado_ficha = _personas._candado_de_ficha(rid) if rid is not None else contextlib.nullcontext()
+        with _personas._FICHA_TELEFONO_LOCK, candado_ficha, _transaccion() as con:
             with con.cursor() as cur:
-                _candado(cur, clave)
                 visibles = _columnas_visibles(cur)
                 if rid is None:
-                    return _contacto_nueva(cur, visibles, cuerpo, tel, bsuid)
-                _candado(cur, "ficha:%d" % rid)
+                    return _contacto_nueva(cur, visibles, cuerpo, columna, ident, tel)
                 fila = _fila(cur, rid, visibles)
                 if fila is None:
                     return 404, {"ok": False, "error": "no existe la ficha"}
                 if fila.get("unida_a") or fila.get("quitada_el"):
                     return 409, {"ok": False, "estado": "no_viva", "viva": _ficha_viva_de(cur, fila, visibles)}
+                encontrada = _encontrada_por(fila, ident_bsuid, tel, correo)
                 datos = {}
                 if bsuid:
                     datos["bsuid"] = bsuid                       # se pisa (regla de Tiziano)
-                if tel:
-                    datos["telefono"] = tel                      # se pisa (regla de Tiziano)
+                # El número dictado se escribe (se pisa, regla de Tiziano), salvo que ya sea el `telefono_2` de esa ficha: igual que
+                # `guardar_contacto` (`numero_ya_es_su_segundo`), una escritura de Natalia nunca cambia de casilla un número.
+                es_segundo = encontrada in ("telefono", "telefono_confirmado") and normalizar_tel(fila.get("telefono")) != tel
+                if tel and not es_segundo:
+                    datos["telefono"] = tel
                 res, patch = _aplicar_completar(cur, fila, {k: v for k, v in (("nombre", cuerpo["nombre"]), ("email", cuerpo["email"])) if v},
                                                 visibles)
                 datos.update(patch)
                 if datos:
                     _actualizar(cur, rid, datos)
                 return 200, {"accion": "actualizada", "ficha": _fila(cur, rid, visibles),
-                             "escrito": sorted(set(datos) | set(res["escrito"]))}
+                             "escrito": sorted(set(datos) | set(res["escrito"])), "encontrada_por": encontrada}
     except _SinBase as e:
         return 503, {"ok": False, "error": "Personas: %s" % e}
     except Exception as e:  # noqa: BLE001
         return 503, {"ok": False, "error": "Personas: no se pudo guardar el contacto (%s)" % type(e).__name__}
 
 
-def _contacto_nueva(cur, visibles, cuerpo, tel, bsuid):
-    """`id` null: crea la ficha con lo que Natalia manda (la misma puerta que `asegurar`); si ya hay ficha viva con esa llave, no crea."""
-    columna, valor = ("telefono", tel) if tel else ("bsuid", bsuid)
-    if not valor:
-        return 200, {"accion": "error", "ficha": None, "escrito": []}
-    vivas = (_vivas_por_telefono if columna == "telefono" else _vivas_por_bsuid)(cur, valor, visibles)
+def _contacto_nueva(cur, visibles, cuerpo, columna, ident, tel):
+    """`id` null: crea la ficha como Natalia la crea hoy (`fichas.asegurar` con su identidad y luego `completar`). La llave es la
+    IDENTIDAD (BSUID o teléfono), no el número dictado: con dos o más fichas que tengan el número pero ninguna con ese BSUID, se crea
+    una nueva (lo que hace `guardar_contacto`). Dos o más fichas con esa identidad: `duplicada`, y no crea."""
+    vivas = _buscar_por(columna)(cur, ident, visibles)
     if len(vivas) > 1:
-        return 200, {"accion": "duplicada", "ficha": None, "escrito": []}
+        return 200, {"accion": "duplicada", "ficha": None, "escrito": [], "encontrada_por": "duplicada"}
     if vivas:
-        return 200, {"accion": "existia", "ficha": vivas[0], "escrito": []}
-    datos = {columna: valor}
+        return 200, {"accion": "existia", "ficha": vivas[0], "escrito": [], "encontrada_por": columna}
+    ajenas = len(_vivas_por_telefono(cur, tel, visibles)) if tel else 0
+    datos = {columna: ident}
+    if tel and columna == "bsuid":
+        datos["telefono"] = tel                  # Natalia completa el número dictado después de crear con el BSUID
     for campo, crudo in (("nombre", cuerpo["nombre"]), ("email", cuerpo["email"])):
         if str(crudo or "").strip():
             valor_c = _valor_para(campo, crudo)
             if valor_c:
                 datos[campo] = valor_c
     rid = _insertar(cur, datos, visibles)
-    return 200, {"accion": "creada", "ficha": _fila(cur, rid, visibles), "escrito": sorted(datos)}
+    return 200, {"accion": "creada", "ficha": _fila(cur, rid, visibles), "escrito": sorted(datos),
+                 "encontrada_por": None, "ajenas": ajenas}
 
 
 # ── Bandeja (la tabla propia `bandeja_personas`) ─────────────────────────────────────────────
@@ -399,7 +433,7 @@ def bandeja_crear(cuerpo):
         from psycopg import sql
         with _transaccion() as con:
             with con.cursor() as cur:
-                _candado(cur, "bandeja:" + str(cuerpo["clave"]))
+                _candado_de_bandeja(cur, "bandeja:" + str(cuerpo["clave"]))
                 cur.execute(sql.SQL("SELECT id FROM {} WHERE clave = %s AND __nc_deleted IS NOT TRUE ORDER BY id LIMIT 1").format(
                     _base._tabla_sql(TABLA_BANDEJA)), (cuerpo["clave"],))
                 ya = cur.fetchone()
@@ -478,8 +512,9 @@ def leer_identidades(cuerpo):
 
 
 def leer_correo(cuerpo):
-    """`POST /identidad` con `{"correo": "..."}`: las fichas VIVAS cuyo correo es ese (sin distinguir mayúsculas ni espacios), como
-    `tools._fichas_con_ese_correo` y `correos_por_encargo._ficha_unida` de Natalia."""
+    """`POST /identidad` con `{"correo": "..."}`: las fichas VIVAS cuyo correo es EXACTAMENTE ese (distingue mayúsculas y no
+    quita espacios), como el `eq` de NocoDB que usa `tools._fichas_con_ese_correo` de Natalia (su `where` es `(email,eq,C)`).
+    Las unidas no salen (`sin_marcadas`)."""
     correo = cuerpo.get("correo") if isinstance(cuerpo, dict) else None
     if not isinstance(correo, str) or not correo.strip():
         return 400, {"ok": False, "error": "el pedido es {\"correo\": \"...\"}"}
@@ -487,7 +522,7 @@ def leer_correo(cuerpo):
         with _transaccion() as con:
             with con.cursor() as cur:
                 visibles = _columnas_visibles(cur)
-                filas = _vivas(cur, "lower(trim(email)) = lower(trim(%s))", (correo,), visibles)
+                filas = _vivas(cur, "email = %s", (correo,), visibles)
                 return 200, {"fichas": filas}
     except _SinBase as e:
         return 503, {"ok": False, "error": "Personas: %s" % e}
