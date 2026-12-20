@@ -7,12 +7,14 @@ Rutas (cabecera `X-Personas-Natalia-Escritura-Llave`, variable `PERSONAS_NATALIA
        la crea SOLO con su llave (`{telefono}` o `{bsuid}`).
   POST /api/servicio/personas/natalia/completar  {"id": n, "campos": {telefono|bsuid|email|nombre: valor}}
        Escribe solo lo que la ficha tiene vacío. Lo que ya tiene otro valor no se toca (`distinto`). Ficha unida o quitada: no escribe.
-  POST /api/servicio/personas/natalia/contacto   {"id": n|null, "identidad", "telefono", "bsuid", "nombre", "email"}
+  POST /api/servicio/personas/natalia/contacto   {"id": n|null, "identidad", "telefono", "bsuid", "nombre", "email", "numero_confirmado": true|false}
        Guarda el contacto en la ficha que Natalia escoge. `telefono` es el número DICTADO (la ruta decide si lo escribe: no si ya
        es el `telefono_2` de esa ficha) y `bsuid` se PISAN (regla de Tiziano, decisión ya tomada);
-       `nombre` y `email` solo si faltan (el correo con `parche_de_correo`). Con `id` null crea la ficha como Natalia la crea
-       hoy: por su identidad (BSUID o teléfono) y luego con el número dictado; si hay dos o más fichas con el número pero ninguna
-       con ese BSUID, crea una nueva.
+       `nombre` y `email` solo si faltan (el correo con `parche_de_correo`). Con `id` la ficha que ya lleva OTRO `bsuid` no se
+       toca sin `numero_confirmado: true`: contesta `rechazado` (motivo `numero_de_otro_usuario`) y no escribe.
+       Con `id` null crea la ficha como Natalia la crea hoy: por su identidad (BSUID o teléfono) y luego con el número dictado.
+       Con BSUID y sin ficha con ese BSUID: si el número está en exactamente una ficha viva, contesta `existia` con esa ficha y no
+       escribe; con dos o más, crea una nueva.
   POST /api/servicio/personas/natalia/bandeja/buscar  {"clave": "..."}      -> el Id de la fila de la bandeja con esa clave, o null.
   POST /api/servicio/personas/natalia/bandeja/crear   {casillas de Natalia} -> el Id de la fila nueva.
 
@@ -316,7 +318,7 @@ def completar(cuerpo):
         return 503, {"ok": False, "error": "Personas: no se pudo completar la ficha (%s)" % type(e).__name__}
 
 
-CAMPOS_CONTACTO = ("id", "identidad", "telefono", "bsuid", "nombre", "email")
+CAMPOS_CONTACTO = ("id", "identidad", "telefono", "bsuid", "nombre", "email", "numero_confirmado")
 
 
 def _encontrada_por(fila, ident_bsuid, tel, correo):
@@ -335,10 +337,12 @@ def _encontrada_por(fila, ident_bsuid, tel, correo):
 
 def contacto(cuerpo):
     if not (isinstance(cuerpo, dict) and set(cuerpo) == set(CAMPOS_CONTACTO)):
-        return 400, {"ok": False, "error": "el pedido trae exactamente: id, identidad, telefono, bsuid, nombre, email"}
+        return 400, {"ok": False, "error": "el pedido trae exactamente: id, identidad, telefono, bsuid, nombre, email, numero_confirmado"}
     rid = cuerpo["id"]
     if rid is not None and (not isinstance(rid, int) or isinstance(rid, bool) or rid < 1):
         return 400, {"ok": False, "error": "id: entero mayor que 0, o null"}
+    if not isinstance(cuerpo["numero_confirmado"], bool):
+        return 400, {"ok": False, "error": "numero_confirmado: true o false"}
     llave = _identidad(cuerpo["identidad"])
     if llave is None:
         return 200, {"accion": "error", "ficha": None, "escrito": [], "encontrada_por": None}
@@ -359,6 +363,12 @@ def contacto(cuerpo):
                     return 404, {"ok": False, "error": "no existe la ficha"}
                 if fila.get("unida_a") or fila.get("quitada_el"):
                     return 409, {"ok": False, "estado": "no_viva", "viva": _ficha_viva_de(cur, fila, visibles)}
+                # Decisión 4 (guardar_contacto): no se le quita el BSUID a otra cuenta sin que el cliente lo confirme. Se mira con la
+                # ficha recién leída, dentro del candado; sin confirmar no se escribe nada.
+                otro_bsuid = str(fila.get("bsuid") or "").strip()
+                if bsuid and otro_bsuid and otro_bsuid != bsuid and not cuerpo["numero_confirmado"]:
+                    return 200, {"accion": "rechazado", "motivo": "numero_de_otro_usuario", "ficha": None, "escrito": [],
+                                 "encontrada_por": None}
                 encontrada = _encontrada_por(fila, ident_bsuid, tel, correo)
                 datos = {}
                 if bsuid:
@@ -383,14 +393,19 @@ def contacto(cuerpo):
 
 def _contacto_nueva(cur, visibles, cuerpo, columna, ident, tel):
     """`id` null: crea la ficha como Natalia la crea hoy (`fichas.asegurar` con su identidad y luego `completar`). La llave es la
-    IDENTIDAD (BSUID o teléfono), no el número dictado: con dos o más fichas que tengan el número pero ninguna con ese BSUID, se crea
-    una nueva (lo que hace `guardar_contacto`). Dos o más fichas con esa identidad: `duplicada`, y no crea."""
+    IDENTIDAD (BSUID o teléfono). Dos o más fichas con esa identidad: `duplicada`, y no crea. Con identidad BSUID y sin ficha con ese
+    BSUID: si el número dictado está en EXACTAMENTE una ficha viva (`telefono` o `telefono_2`), no crea ni escribe: contesta `existia`
+    con esa ficha (`encontrada_por` telefono) para que Natalia decida. Con dos o más fichas con el número, crea una nueva (como
+    `guardar_contacto`). Con ninguna, crea. Todo esto bajo el candado de teléfono que ya toma `contacto`."""
     vivas = _buscar_por(columna)(cur, ident, visibles)
     if len(vivas) > 1:
         return 200, {"accion": "duplicada", "ficha": None, "escrito": [], "encontrada_por": "duplicada"}
     if vivas:
         return 200, {"accion": "existia", "ficha": vivas[0], "escrito": [], "encontrada_por": columna}
-    ajenas = len(_vivas_por_telefono(cur, tel, visibles)) if tel else 0
+    con_ese_numero = _vivas_por_telefono(cur, tel, visibles) if tel else []
+    if columna == "bsuid" and len(con_ese_numero) == 1:
+        return 200, {"accion": "existia", "ficha": con_ese_numero[0], "escrito": [], "encontrada_por": "telefono"}
+    ajenas = len(con_ese_numero)
     datos = {columna: ident}
     if tel and columna == "bsuid":
         datos["telefono"] = tel                  # Natalia completa el número dictado después de crear con el BSUID

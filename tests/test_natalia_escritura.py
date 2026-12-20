@@ -183,7 +183,7 @@ class CompletarTest(_Base):
 
 class ContactoTest(_Base):
     def test_K1_pisa_telefono_y_bsuid_completa_lo_vacio(self):
-        c, r = pn.contacto({"id": 1, "identidad": "US.1349120865530274", "telefono": "8095550001",
+        c, r = pn.contacto({"id": 1, "numero_confirmado": True, "identidad": "US.1349120865530274", "telefono": "8095550001",
                             "bsuid": "US.1349120865530274", "nombre": "Otro", "email": "x@ejemplo.test"})
         self.assertEqual((c, r["accion"]), (200, "actualizada"))
         self.assertEqual(r["ficha"]["bsuid"], "US.1349120865530274")       # pisado
@@ -192,17 +192,65 @@ class ContactoTest(_Base):
         self.assertEqual(r["ficha"]["email"], "ana@ejemplo.test")          # ya tenía correo válido
 
     def test_K2_sin_id_crea_o_devuelve_la_viva(self):
-        c, r = pn.contacto({"id": None, "identidad": "8095550222", "telefono": "8095550222", "bsuid": "",
+        c, r = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "8095550222", "telefono": "8095550222", "bsuid": "",
                             "nombre": "Nueva", "email": "nueva@ejemplo.test"})
         self.assertEqual(r["accion"], "creada")
         self.assertEqual(r["ficha"]["telefono"], "18095550222")
-        c, r = pn.contacto({"id": None, "identidad": "18097770001", "telefono": "18097770001", "bsuid": "",
+        c, r = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "18097770001", "telefono": "18097770001", "bsuid": "",
                             "nombre": "", "email": ""})
         self.assertEqual((r["accion"], r["ficha"]["Id"]), ("existia", 1))
 
     def test_K3_quitada_no_escribe(self):
-        c, r = pn.contacto({"id": 5, "identidad": "18097770005", "telefono": "8095550005", "bsuid": "", "nombre": "", "email": ""})
+        c, r = pn.contacto({"numero_confirmado": False, "id": 5, "identidad": "18097770005", "telefono": "8095550005", "bsuid": "", "nombre": "", "email": ""})
         self.assertEqual((c, r["estado"]), (409, "no_viva"))
+
+
+class ContactoBsuidTest(_Base):
+    """contacto con BSUID: sin ficha con ese BSUID y con el número en una sola ficha (B1: `existia`, no crea), y con `id` sobre una
+    ficha que ya lleva OTRO BSUID (decisión 4: sin `numero_confirmado` no escribe; con él, escribe como antes)."""
+
+    def test_B1_bsuid_nuevo_con_el_numero_de_una_ficha_devuelve_existia_y_no_crea(self):
+        c, r = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "US.B1NUEVO", "telefono": "18097770002",
+                            "bsuid": "US.B1NUEVO", "nombre": "", "email": ""})
+        self.assertEqual((c, r["accion"], r["encontrada_por"], r["ficha"]["Id"]), (200, "existia", "telefono", 2), r)
+        self.assertEqual(r["escrito"], [])
+        self.assertEqual(_fichas_con_bsuid("US.B1NUEVO"), [])
+        self.assertEqual(_filas_con_telefono("18097770002"), 1)   # solo la ficha 2: no nació otra
+
+    def test_D4_con_id_y_otro_bsuid_sin_confirmar_no_escribe(self):
+        c, r = pn.contacto({"numero_confirmado": False, "id": 3, "identidad": "US.D4", "telefono": "18097770003",
+                            "bsuid": "US.D4", "nombre": "", "email": ""})
+        self.assertEqual((c, r["accion"], r["motivo"], r["escrito"]), (200, "rechazado", "numero_de_otro_usuario", []), r)
+        self.assertEqual(_fichas_con_bsuid("US.D4"), [])
+        self.assertEqual(_fichas_con_bsuid("DO.0000000000000003"), [(3,)])
+
+    def test_D4b_con_id_y_otro_bsuid_confirmado_escribe_como_antes(self):
+        c, r = pn.contacto({"numero_confirmado": True, "id": 3, "identidad": "US.D4", "telefono": "18097770003",
+                            "bsuid": "US.D4", "nombre": "", "email": ""})
+        self.assertEqual((c, r["accion"], r["encontrada_por"]), (200, "actualizada", "telefono_confirmado"), r)
+        self.assertEqual(_fichas_con_bsuid("US.D4"), [(3,)])
+
+    def test_D4c_sin_otro_bsuid_o_con_el_mismo_no_pide_confirmacion(self):
+        c, r = pn.contacto({"numero_confirmado": False, "id": 3, "identidad": "DO.0000000000000003", "telefono": "18097770003",
+                            "bsuid": "DO.0000000000000003", "nombre": "", "email": ""})
+        self.assertEqual(r["accion"], "actualizada", r)
+        c, r = pn.contacto({"numero_confirmado": False, "id": 2, "identidad": "18097770002", "telefono": "18097770002",
+                            "bsuid": "", "nombre": "", "email": ""})
+        self.assertEqual(r["accion"], "actualizada", r)
+
+    def test_D4d_numero_confirmado_tiene_que_ser_booleano(self):
+        c, r = pn.contacto({"numero_confirmado": "si", "id": 3, "identidad": "US.D4", "telefono": "18097770003",
+                            "bsuid": "US.D4", "nombre": "", "email": ""})
+        self.assertEqual(c, 400)
+        self.assertEqual(_fichas_con_bsuid("US.D4"), [])
+
+
+def _filas_con_telefono(numero):
+    import psycopg
+    with psycopg.connect(pg_prueba.url(), connect_timeout=10) as c, c.cursor() as cur:
+        cur.execute('SELECT count(*) FROM "%s"."personas" WHERE telefono = %%s OR telefono_2 = %%s' % pn._base.PG_ESQUEMA,
+                    (numero, numero))
+        return cur.fetchone()[0]
 
 
 class BandejaTest(_Base):
@@ -234,7 +282,7 @@ def _updated_by(rid):
 
 class ContactoSinFichaTest(_Base):
     def test_K4_contacto_sin_ficha_con_bsuid_y_telefono_guarda_los_dos(self):
-        c, r = pn.contacto({"id": None, "identidad": "US.NEW1", "telefono": "809-555-1234", "bsuid": "US.NEW1",
+        c, r = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "US.NEW1", "telefono": "809-555-1234", "bsuid": "US.NEW1",
                             "nombre": "Ana", "email": "Ana@X.com"})
         self.assertEqual((c, r["accion"], r["encontrada_por"]), (200, "creada", None))
         self.assertEqual(r["ficha"]["bsuid"], "US.NEW1")
@@ -245,7 +293,7 @@ class ContactoSinFichaTest(_Base):
     def test_K5_dos_fichas_con_el_numero_crean_una_nueva_con_el_bsuid(self):
         self.ficha.reiniciar([dict(f) for f in BASE] + [{"Id": 9, "nombre": "Doble A", "telefono": "18095551234"},
                                                          {"Id": 10, "nombre": "Doble B", "telefono_2": "18095551234"}])
-        c, r = pn.contacto({"id": None, "identidad": "US.B3", "telefono": "809-555-1234", "bsuid": "US.B3",
+        c, r = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "US.B3", "telefono": "809-555-1234", "bsuid": "US.B3",
                             "nombre": "Ana", "email": ""})
         self.assertEqual((c, r["accion"]), (200, "creada"))                 # g5: crea, no `duplicada`
         self.assertEqual(r["ajenas"], 2)                                    # las dos que ya tenían el número
@@ -254,7 +302,7 @@ class ContactoSinFichaTest(_Base):
 
     def test_K5b_dos_fichas_con_ese_bsuid_dan_duplicada_y_no_crean(self):
         self.ficha.reiniciar([dict(f) for f in BASE] + [{"Id": 9, "bsuid": "US.DUP"}, {"Id": 10, "bsuid": "US.DUP"}])
-        c, r = pn.contacto({"id": None, "identidad": "US.DUP", "telefono": "", "bsuid": "US.DUP", "nombre": "", "email": ""})
+        c, r = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "US.DUP", "telefono": "", "bsuid": "US.DUP", "nombre": "", "email": ""})
         self.assertEqual((r["accion"], r["encontrada_por"], r["ficha"]), ("duplicada", "duplicada", None))
         self.assertEqual(len(_fichas_con_bsuid("US.DUP")), 2, "no debió crear una tercera")
 
@@ -272,13 +320,13 @@ class EncontradaPorTest(_Base):
         for fid, ident, tel, correo, esperado in casos:
             with self.subTest(fid=fid, ident=ident, esperado=esperado):
                 self.ficha.reiniciar([dict(f) for f in BASE])
-                c, r = pn.contacto({"id": fid, "identidad": ident, "telefono": tel, "bsuid": ident, "nombre": "", "email": correo})
+                c, r = pn.contacto({"numero_confirmado": esperado == "telefono_confirmado", "id": fid, "identidad": ident, "telefono": tel, "bsuid": ident, "nombre": "", "email": correo})
                 self.assertEqual((c, r["accion"]), (200, "actualizada"), r)
                 self.assertEqual(r["encontrada_por"], esperado)
 
     def test_E3_numero_que_ya_es_el_segundo_no_cambia_de_casilla(self):
         """g7/g8: el número dictado está en `telefono_2` de la ficha. Natalia no lo pasa a `telefono` (no pisa el principal)."""
-        c, r = pn.contacto({"id": 2, "identidad": "US.G7", "telefono": "829-777-0009", "bsuid": "US.G7", "nombre": "", "email": ""})
+        c, r = pn.contacto({"numero_confirmado": False, "id": 2, "identidad": "US.G7", "telefono": "829-777-0009", "bsuid": "US.G7", "nombre": "", "email": ""})
         self.assertEqual(r["encontrada_por"], "telefono")
         self.assertNotIn("telefono", r["escrito"])
         self.assertEqual((r["ficha"]["telefono"], r["ficha"]["telefono_2"], r["ficha"]["bsuid"]),
@@ -301,7 +349,7 @@ class ActualizarTest(_Base):
         c, r = pn.completar({"id": 7, "campos": {"telefono": "8095550007"}})
         self.assertEqual(r["escrito"], ["telefono"])
         self.assertEqual(_updated_by(7), "personas")
-        c, r = pn.contacto({"id": 8, "identidad": "18097770008", "telefono": "", "bsuid": "", "nombre": "", "email": "hugo@ejemplo.test"})
+        c, r = pn.contacto({"numero_confirmado": False, "id": 8, "identidad": "18097770008", "telefono": "", "bsuid": "", "nombre": "", "email": "hugo@ejemplo.test"})
         self.assertEqual(r["ficha"]["email"], "hugo@ejemplo.test")
         self.assertEqual(_updated_by(8), "personas")
 
@@ -351,6 +399,37 @@ class CandadosTest(_Base):
         self.assertFalse(tomado.get("ok"), "la puerta entró mientras la ruta leía el número: no comparten candado")
         self.assertEqual(resultado["r"][1]["accion"], "creada")
 
+    def test_P2_contacto_sin_id_toma_el_candado_de_la_puerta_al_leer_el_numero(self):
+        leido, soltar, resultado, tomado = threading.Event(), threading.Event(), {}, {}
+        original = pn._vivas_por_telefono
+
+        def leer_y_esperar(cur, tel, visibles):
+            r = original(cur, tel, visibles)
+            if not leido.is_set():
+                leido.set()
+                soltar.wait(3)
+            return r
+
+        def ruta():
+            resultado["r"] = pn.contacto({"numero_confirmado": False, "id": None, "identidad": "US.P2", "telefono": "8095557788",
+                                          "bsuid": "US.P2", "nombre": "", "email": ""})
+
+        def puerta():
+            leido.wait(5)
+            tomado["ok"] = personas._FICHA_TELEFONO_LOCK.acquire(timeout=1)
+            if tomado["ok"]:
+                personas._FICHA_TELEFONO_LOCK.release()
+            soltar.set()
+
+        with mock.patch.object(pn, "_vivas_por_telefono", leer_y_esperar):
+            hilos = [threading.Thread(target=ruta), threading.Thread(target=puerta)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(30)
+        self.assertFalse(tomado.get("ok"), "la puerta entró mientras contacto leía el número: no comparten candado")
+        self.assertEqual(resultado["r"][1]["accion"], "creada")
+
     def _la_union_no_entra_mientras_se_escribe(self, llamar):
         """Mientras la ruta lee la ficha y escribe, la unión (que toma `_candado_de_ficha`) no puede entrar."""
         leido, soltar, resultado, tomado = threading.Event(), threading.Event(), {}, {}
@@ -386,7 +465,7 @@ class CandadosTest(_Base):
 
     def test_F2_contacto_con_id_toma_el_candado_de_la_ficha_hasta_escribir(self):
         r, tomado = self._la_union_no_entra_mientras_se_escribe(
-            lambda: pn.contacto({"id": 7, "identidad": "US.F2", "telefono": "", "bsuid": "US.F2", "nombre": "", "email": ""}))
+            lambda: pn.contacto({"numero_confirmado": False, "id": 7, "identidad": "US.F2", "telefono": "", "bsuid": "US.F2", "nombre": "", "email": ""}))
         self.assertFalse(tomado.get("ok"), "la unión entró a la ficha mientras contacto la leía y escribía")
         self.assertEqual(r[0], 200)
 
@@ -394,7 +473,7 @@ class CandadosTest(_Base):
         def rutas():
             for _ in range(15):
                 pn.completar({"id": 1, "campos": {"nombre": "X"}})
-                pn.contacto({"id": 2, "identidad": "US.G1", "telefono": "", "bsuid": "US.G1", "nombre": "", "email": ""})
+                pn.contacto({"numero_confirmado": False, "id": 2, "identidad": "US.G1", "telefono": "", "bsuid": "US.G1", "nombre": "", "email": ""})
                 pn.asegurar({"identidad": "8095556666"})
 
         def union_como_la_puerta():
