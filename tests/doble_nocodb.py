@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 
 import pg_prueba
+import doble_natalia as _doble_natalia
 
 LLAVE_LECTURA = "llave-de-prueba-lectura-personas"
 TABLA_ANOTACIONES = "tabla-anotaciones-prueba"
@@ -290,6 +291,10 @@ class Doble:
                                                  "pageSize": limite, "isLastPage": desde + len(pagina) >= total}}
 
     def arrancar(self):
+        # El conteo de conversaciones lo pide Personas a Natalia (no a NocoDB): este doble apunta Personas a un Natalia sin filas,
+        # que cuenta lo mismo que la tabla vacía de antes.
+        self._natalia = _doble_natalia.DobleNatalia()
+        self._deshacer_natalia = _doble_natalia.activar_en_personas(self._natalia.arrancar())
         doble = self
 
         class Manejador(http.server.BaseHTTPRequestHandler):
@@ -346,6 +351,9 @@ class Doble:
         return url_doble
 
     def parar(self):
+        if getattr(self, "_deshacer_natalia", None):
+            self._deshacer_natalia()
+            self._natalia.parar()
         if self.servidor:
             self.servidor.shutdown()
             self.servidor.server_close()

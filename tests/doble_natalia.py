@@ -94,7 +94,8 @@ class DobleNatalia:
 
         self.servidor = _Servidor(("127.0.0.1", 0), Manejador)
         threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
-        return "http://127.0.0.1:%d" % self.servidor.server_address[1]
+        self.url = "http://127.0.0.1:%d" % self.servidor.server_address[1]
+        return self.url
 
     def parar(self):
         if self.servidor:
@@ -109,3 +110,24 @@ def puerto_cerrado():
     puerto = s.getsockname()[1]
     s.close()
     return "http://127.0.0.1:%d" % puerto
+
+
+def activar_en_personas(url):
+    """Apunta Personas a un doble de Natalia en `url`, con la llave de prueba: el módulo `base` (para las pruebas en el mismo
+    proceso) y las variables de entorno (para el servidor de Personas que las pruebas lanzan aparte). Devuelve la función que
+    lo deshace. Lo usan los dobles de NocoDB: el conteo de conversaciones ya no pasa por NocoDB."""
+    import os
+    import base
+    antes_mod = (base.NATALIA_BASE, base.PERSONAS_CONVERSACIONES_LLAVE)
+    antes_env = {k: os.environ.get(k) for k in ("NATALIA_BASE", "PERSONAS_CONVERSACIONES_LLAVE")}
+    base.NATALIA_BASE, base.PERSONAS_CONVERSACIONES_LLAVE = url, LLAVE
+    os.environ["NATALIA_BASE"], os.environ["PERSONAS_CONVERSACIONES_LLAVE"] = url, LLAVE
+
+    def deshacer():
+        base.NATALIA_BASE, base.PERSONAS_CONVERSACIONES_LLAVE = antes_mod
+        for k, v in antes_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return deshacer

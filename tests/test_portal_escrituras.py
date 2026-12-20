@@ -246,6 +246,16 @@ def _detalle_de_falla_de_postgres(real, foto):
     cortar = lambda texto: texto.split(MARCA_DETALLE, 1)[0] + MARCA_DETALLE
     return dict(real, error=cortar(real["error"])), dict(foto, error=cortar(foto["error"]))
 
+
+# Desde la pieza 7 (conteo de conversaciones por Natalia) Personas no lee `natalia_conversaciones` en NocoDB. La foto de la App (que sigue
+# leyéndola) tiene esos pedidos. Se quitan de los dos lados, y solo ellos: el conteo lo cubre `test_conteo_conversaciones.py`.
+TABLA_CONVERSACIONES_NOCODB = "mtfpik394m8r7ih"
+
+
+def _sin_conversaciones(pedidos):
+    return [q for q in pedidos if TABLA_CONVERSACIONES_NOCODB not in str(q.get("ruta", ""))]
+
+
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     @classmethod
@@ -294,7 +304,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                     self.assertEqual(r["status"], f["status"])
                     real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], f["respuesta"])
                     self.assertEqual(esc.normalizar(real_r), foto_r)
-                    self.assertEqual(esc.normalizar(r["pedidos"]), f["pedidos"])
+                    self.assertEqual(_sin_conversaciones(esc.normalizar(r["pedidos"])), _sin_conversaciones(f["pedidos"]))
 
     def test_E3_el_dia_no_entra_en_la_comparacion(self):
         """Prueba de que la foto no depende del día: un escenario que escribe la anotación de origen (`dicho_el`) corre con el día del

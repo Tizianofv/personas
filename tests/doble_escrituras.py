@@ -31,6 +31,7 @@ import urllib.parse
 
 import doble_nocodb
 import pg_prueba
+import doble_natalia as _doble_natalia
 
 SIRVE_PERSONAS = doble_nocodb.SIRVE_PERSONAS
 import os
@@ -281,6 +282,10 @@ class DobleEscrituras:
             return 405, {"msg": "doble: método no soportado"}
 
     def arrancar(self):
+        # El conteo de conversaciones lo pide Personas a Natalia (no a NocoDB): este doble apunta Personas a un Natalia sin filas,
+        # que cuenta lo mismo que la tabla vacía de antes.
+        self._natalia = _doble_natalia.DobleNatalia()
+        self._deshacer_natalia = _doble_natalia.activar_en_personas(self._natalia.arrancar())
         doble = self
 
         class Manejador(http.server.BaseHTTPRequestHandler):
@@ -334,6 +339,9 @@ class DobleEscrituras:
         return url_doble
 
     def parar(self):
+        if getattr(self, "_deshacer_natalia", None):
+            self._deshacer_natalia()
+            self._natalia.parar()
         """Apaga el servidor. `shutdown()` de socketserver espera SIN TOPE a que `serve_forever` termine: se corre en un hilo con tope de
         `TOPE_PARAR_S` segundos; si no termina, la prueba sale roja con un mensaje (no se queda esperando)."""
         for deshacer in self._al_parar:
