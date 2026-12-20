@@ -65,11 +65,10 @@ BANDEJA = [
      "resuelto_por": "Persona de prueba quien", "resuelto_en": "2026-10-07T12:00:00Z"},
 ]
 # Tablas que LEE «revisar un borrado» (parte 5: `personas.revisar_borrado`) y que el doble no tenía. Van VACÍAS a propósito: ninguna
-# ficha del doble tiene sesiones, conversaciones, envíos de Mercadeo ni uniones abiertas. Así la lectura de cada una contesta sin error
-# (una tabla que no se conoce da error en el doble, y el dorado lo rechaza). Sus ids son los de la App (`base.T_SESIONES`,
-# `base.T_CONVERSACIONES`) y los de prueba para las que van por variable de entorno (envíos y uniones).
+# ficha del doble tiene sesiones, envíos de Mercadeo ni uniones abiertas. Así la lectura de cada una contesta sin error
+# (una tabla que no se conoce da error en el doble, y el dorado lo rechaza). Sus ids son los de la App (`base.T_SESIONES`)
+# y los de prueba para las que van por variable de entorno (envíos y uniones). Las conversaciones no van aquí: las cuenta Natalia.
 T_SESIONES = "mja78x7qcagta8z"       # constante de base.py (la App la usa tal cual)
-T_CONVERSACIONES = "mtfpik394m8r7ih"  # constante de base.py
 T_MERCADEO_ENVIOS = "tabla-envios-prueba"  # va por NOCODB_T_MERCADEO_ENVIOS en el entorno de la foto y de la prueba
 T_UNIONES = "tabla-uniones-prueba"         # va por NOCODB_T_UNIONES_PERSONAS en el entorno de la foto y de la prueba
 # La tabla `personas` NO es una lista: es `pg_prueba.STORE`, la tabla de Postgres de prueba (lo que se siembra o se escribe por el doble
@@ -86,7 +85,7 @@ pg_prueba.registrar_tabla_propia(T_QUITADAS, "personas_quitadas", _personas_tipo
 pg_prueba.registrar_tabla_propia(T_UNIONES, "uniones_personas", _personas_tipos.UNION_REGISTRO_COLUMNAS)
 pg_prueba.registrar_tabla_propia(TABLA_ANOTACIONES, "personas_anotaciones", _personas_tipos.ANOTACIONES_COLUMNAS)
 for _tabla, _filas in {TABLA_ANOTACIONES: ANOTACIONES, T_ASISTENCIAS: ASISTENCIAS, T_QUITADAS: QUITADAS, T_BANDEJA: BANDEJA,
-                       T_SESIONES: [], T_CONVERSACIONES: [], T_MERCADEO_ENVIOS: [], T_UNIONES: []}.items():
+                       T_SESIONES: [], T_MERCADEO_ENVIOS: [], T_UNIONES: []}.items():
     dict.__setitem__(TABLAS, _tabla, _filas)
 dict.__setitem__(TABLAS, T_PERSONAS, pg_prueba.STORE)
 for _tabla in list(pg_prueba.PROPIAS_POR_ID):             # las filas de partida de cada tabla propia (lo que cada corrida vuelve a sembrar)

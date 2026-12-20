@@ -37,6 +37,11 @@ LEADS_CASILLAS_DE_TELEFONO = ("telefono", "telefono_2")
 NOCODB_BASE = os.environ.get("NOCODB_BASE", "").strip().rstrip("/")
 NOCODB_TOKEN = os.environ.get("NOCODB_TOKEN", "").strip()
 
+# Natalia es dueña de `natalia_conversaciones`: Personas le pide cuántas filas tiene un teléfono (`GET /personas/conversaciones/conteo`,
+# cabecera `X-Personas-Llave`). Por omisión, la misma dirección pública que usa Mercadeo. Sin llave, no se llama: el conteo es «no se pudo medir».
+NATALIA_BASE = os.environ.get("NATALIA_BASE", "https://natalia-py-production.up.railway.app").strip().rstrip("/")
+PERSONAS_CONVERSACIONES_LLAVE = os.environ.get("PERSONAS_CONVERSACIONES_LLAVE", "").strip()
+
 T_SESIONES = "mja78x7qcagta8z"
 
 T_PERSONAS = "mhh7qqeru2ez8q1"
@@ -112,8 +117,6 @@ L_PERSONA_PROYECTOS = "cknlb4k94rqjqhq"
 L_PERSONA_PAGOS = "cz8lk59aw92xg9p"
 
 L_PERSONA_INSCRIPCIONES = "c7ofb5a4o5qb1q2"
-
-T_CONVERSACIONES = "mtfpik394m8r7ih"
 
 ALQUILER_DESDE = "alquiler_desde"
 

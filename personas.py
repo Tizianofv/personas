@@ -23,6 +23,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.request
 from datetime import date, timedelta, timezone
 from datetime import datetime as _fecha_hora      # con alias: `datetime` es un nombre que las pruebas reasignan en el servidor y aquí se escribiría `_base.datetime`
 import base as _base   # la base de Personas (constantes y cliente de NocoDB); antes era `S.` de server.py
@@ -1377,12 +1378,42 @@ def _contar_filas(tabla, donde, campo):
     return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
+# `natalia_conversaciones` es de Natalia: Personas pide el conteo por HTTP a su ruta (natalia/natalia/main.py, `/personas/conversaciones/conteo`)
+# y no lee esa tabla en NocoDB. Un tope corto por llamada: Natalia lenta no puede dejar colgada la ficha.
+CONVERSACIONES_RUTA = "/personas/conversaciones/conteo"
+CONVERSACIONES_CABECERA_LLAVE = "X-Personas-Llave"
+CONVERSACIONES_CABECERA_IDENTIDAD = "X-Identidad"
+CONVERSACIONES_PLAZO = 4.0
+
+
+def _contar_conversaciones(identidad):
+    """Cuántas filas de `natalia_conversaciones` tiene esta identidad (teléfono en dígitos, o BSUID), contadas por Natalia.
+    `None` si no se pudo medir: sin llave, Natalia caída o sin contestar al plazo, conexión cortada, respuesta que no es un total.
+    Nunca 0 por defecto. El teléfono va en la cabecera `X-Identidad`, nunca en la dirección ni en un registro."""
+    llave = _base.PERSONAS_CONVERSACIONES_LLAVE
+    if not llave:
+        print("[warn] no se pudo medir las conversaciones: falta PERSONAS_CONVERSACIONES_LLAVE")
+        return None
+    cabeceras = {CONVERSACIONES_CABECERA_LLAVE: llave, CONVERSACIONES_CABECERA_IDENTIDAD: str(identidad)}
+    try:
+        req = urllib.request.Request(_base.NATALIA_BASE + CONVERSACIONES_RUTA, method="GET", headers=cabeceras)
+        with urllib.request.urlopen(req, timeout=CONVERSACIONES_PLAZO) as r:
+            cuerpo = json.loads(r.read().decode("utf-8"))
+    except Exception as e:                       # noqa: BLE001 — solo el tipo y el código: el mensaje puede traer el teléfono o la llave
+        codigo = getattr(e, "code", None)
+        marca = f"{type(e).__name__} {codigo}" if codigo else type(e).__name__
+        print(f"[warn] no se pudo medir las conversaciones ({marca})")
+        return None
+    n = cuerpo.get("total") if isinstance(cuerpo, dict) and cuerpo.get("ok") is True else None
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None
+
+
 def medir_atado_al_telefono(viejo, fila):
     """Qué hay HOY atado al número viejo de ESTA ficha, medido en el momento. Es lo que la pantalla le dice
     a la persona antes de confirmar. Cada cifra es un entero o `None` ("no se pudo medir"):
       · `reservas`: filas de `sesiones` con `telefono_cliente` = el número (de ahí cuelgan el crédito y los
         comprobantes de cada reserva: `estado_credito`, `comprobantes_de_telefono`);
-      · `mensajes`: filas de `conversaciones` con `telefono` = el número (`conversacion_mensajes`);
+      · `mensajes`: filas de `natalia_conversaciones` con `telefono` = el número, contadas por Natalia (`_contar_conversaciones`);
       · `credito`: el saldo de la columna `credito` de ESTA fila (se queda con la ficha; lo que se pierde es
         encontrarlo por el número viejo: `credito_de_cliente`);
       · `libro_en_natalia`: SIEMPRE `True` — el libro de movimientos vive en la base de Natalia y esta App no
@@ -1400,7 +1431,7 @@ def medir_atado_al_telefono(viejo, fila):
     # `where`: saldría mal armada y daría un conteo equivocado. Ahí la respuesta es «no se pudo medir».
     consultable = bool(re.fullmatch(r"\d+", str(viejo)))
     return {"reservas": (_contar_filas(_base.T_SESIONES, f"(telefono_cliente,eq,{viejo})", "Id") if consultable else None),
-            "mensajes": (_contar_filas(_base.T_CONVERSACIONES, f"(telefono,eq,{numero})", "id") if numero else None),
+            "mensajes": (_contar_conversaciones(numero) if numero else None),
             "credito": credito, "libro_en_natalia": True}
 
 
@@ -3664,7 +3695,7 @@ def _borrar_mensajes(fila, tels):
         # cuenta dos veces; si no hay número, la conversación va por el propio ID de WhatsApp.
         numero = numero_de_identidad(bsuid)
         if numero is None or numero not in tels:
-            n = _contar_filas(_base.T_CONVERSACIONES, f"(telefono,eq,{numero or bsuid})", "id")
+            n = _contar_conversaciones(numero or bsuid)
             if n is None:
                 return None
             total += n
