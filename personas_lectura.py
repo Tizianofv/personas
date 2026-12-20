@@ -41,6 +41,7 @@ sintaxis de NocoDB). Cualquier otra forma es 400 sin leer nada.
 import re
 
 import personas
+import personas_natalia
 
 OPERADORES = ("eq", "neq", "gt", "gte", "lt", "lte", "like")
 VALOR_MAX = 200
@@ -62,6 +63,11 @@ def _fichas_para_numero(s, where):
 
 
 def identidad(s, cuerpo):
+    # Dos formas nuevas para Natalia (`personas_natalia.py`): un lote de identidades o un correo. La forma de siempre no cambia.
+    if isinstance(cuerpo, dict) and set(cuerpo) == {"identidades"}:
+        return personas_natalia.leer_identidades(cuerpo)
+    if isinstance(cuerpo, dict) and set(cuerpo) == {"correo"}:
+        return personas_natalia.leer_correo(cuerpo)
     ident, error = _pedido_identidad(cuerpo)
     if error:
         return 400, {"ok": False, "error": error}

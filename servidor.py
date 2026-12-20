@@ -131,6 +131,7 @@ import personas_escrituras
 import personas_lectura
 import personas_memoria
 import personas_mercadeo
+import personas_natalia
 import personas_pagina
 import personas_portal_escritura
 import personas_portal_lectura
@@ -146,6 +147,15 @@ LLAVE_PERSONAS_PORTAL = os.environ.get("PERSONAS_PORTAL_LLAVE", "").strip()
 LLAVE_PERSONAS_BUSCAR = os.environ.get("PERSONAS_BUSCAR_LLAVE", "").strip()
 # La entrada de Natalia (`personas_entrada.py`): llave propia del grupo. Vacía, la ruta nace cerrada (401).
 LLAVE_PERSONAS_ENTRADA = os.environ.get("PERSONAS_ENTRADA_LLAVE", "").strip()
+# Las escrituras de Natalia sobre la ficha y la bandeja (`personas_natalia.py`): llave propia, convive con la de `/memoria`.
+LLAVE_PERSONAS_NATALIA_ESCRITURA = os.environ.get(personas_natalia.LLAVE_ENV, "").strip()
+NATALIA_ESCRITURA_RUTAS = {
+    personas_natalia.ACCIONES_SERVICIO["asegurar"]: personas_natalia.asegurar,
+    personas_natalia.ACCIONES_SERVICIO["completar"]: personas_natalia.completar,
+    personas_natalia.ACCIONES_SERVICIO["contacto"]: personas_natalia.contacto,
+    personas_natalia.ACCIONES_SERVICIO["bandeja_buscar"]: personas_natalia.bandeja_buscar,
+    personas_natalia.ACCIONES_SERVICIO["bandeja_crear"]: personas_natalia.bandeja_crear,
+}
 ENTRADA_RUTA = "/api/servicio/personas/entrada"
 # Mercadeo hacia Personas (P7, `personas_mercadeo.py`): llave propia del grupo, NO la de la App (`MERCADEO_LLAVE_SERVICIO`). Vacía, la ruta nace cerrada.
 LLAVE_PERSONAS_MERCADEO = os.environ.get("PERSONAS_MERCADEO_LLAVE", "").strip()
@@ -583,6 +593,13 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
                     personas_equipo.EQUIPO_ACCESO_RUTA):
             return self._equipo(ruta)
+        if ruta in NATALIA_ESCRITURA_RUTAS:
+            # Las escrituras de Natalia sobre la ficha y la bandeja (`personas_natalia.py`). La llave se mira ANTES del cuerpo y de la base;
+            # con la variable vacía la ruta nace cerrada (401). Ninguna otra llave las abre, ni esta abre las de Registro o Mercadeo.
+            if not lucy_llave_valida(self.headers.get(personas_natalia.CABECERA_LLAVE), LLAVE_PERSONAS_NATALIA_ESCRITURA):
+                return self._enviar(401, ERROR_LLAVE)
+            codigo, cuerpo = NATALIA_ESCRITURA_RUTAS[ruta](self._pedido())
+            return self._enviar(codigo, cuerpo)
         if ruta == ENTRADA_RUTA:
             # La llave de la entrada se mira ANTES de leer el cuerpo. Sin ella, con otra o con la variable vacía: 401 y no se escribe nada.
             if not lucy_llave_valida(self.headers.get("X-Personas-Entrada-Llave"), LLAVE_PERSONAS_ENTRADA):
