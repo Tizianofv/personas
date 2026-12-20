@@ -226,6 +226,41 @@ def nombres_para_lucy(s, cuerpo):
     return codigo, cuerpo_salida
 
 
+CAMPOS_FICHAS_TELEFONO = "Id,telefono,telefono_2,unida_a,quitada_el"
+
+
+def fichas_por_telefono(s, cuerpo):
+    """De quién es un teléfono (`POST /api/servicio/personas/proyectos/fichas-por-telefono`, llave de Proyectos). Pedido: `{"telefono": "<texto>"}`.
+    Respuesta: `{"fichas": [{"id", "estado"}, ...]}`, una entrada por ficha distinta, con `estado` «viva» o «quitada» (o «unida» si la cadena de
+    uniones no se resuelve). Compara con `personas.clave_telefono` contra `telefono` y `telefono_2` (la misma regla que la puerta). Una ficha
+    unida sale como la que quedó (`_dato_para_pedido`). Teléfono que no calza con ninguna ficha: `[]`. Fallo de lectura: 502 con el texto fijo."""
+    if not (isinstance(cuerpo, dict) and set(cuerpo) == {"telefono"} and isinstance(cuerpo["telefono"], str)):
+        return 400, {"ok": False, "error": "El pedido de fichas por teléfono es {\"telefono\": \"…\"}, en texto."}
+    clave = personas.clave_telefono(cuerpo["telefono"])
+    if clave is None:
+        return 200, {"fichas": []}
+    try:
+        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, CAMPOS_FICHAS_TELEFONO)
+        por_id, calzan = {}, []
+        for f in filas:
+            i = personas._anotaciones_entero(f.get("Id"))
+            if clave in (personas.clave_telefono(f.get("telefono")), personas.clave_telefono(f.get("telefono_2"))):
+                if i is None:
+                    raise ValueError("ficha que calza sin Id entero")
+                calzan.append(i)
+            if i is not None:
+                por_id[i] = f
+    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
+        return 502, dict(ERROR_FIJO_LECTURA)
+    salida, vistos = [], set()
+    for i in dict.fromkeys(calzan):
+        e = _dato_para_pedido(i, por_id)
+        if e["id"] not in vistos:
+            vistos.add(e["id"])
+            salida.append({"id": e["id"], "estado": e["estado"]})
+    return 200, {"fichas": salida}
+
+
 TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
 
 
