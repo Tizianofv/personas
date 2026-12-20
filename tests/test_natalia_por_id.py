@@ -24,7 +24,7 @@ import personas_lectura  # noqa: E402
 import personas_natalia as pn  # noqa: E402
 import test_natalia_escritura as tne  # noqa: E402  (la base de pruebas, `_Base`, y `_arrancar`)
 
-S = types.SimpleNamespace(T_PERSONAS=pn._base.T_PERSONAS)
+TABLAS = types.SimpleNamespace(T_PERSONAS=pn._base.T_PERSONAS)
 CABECERA_LECTURA = "X-Personas-Lectura-Llave"
 LLAVE_LECTURA = "lectura-de-prueba"
 
@@ -35,12 +35,12 @@ class _Base(tne._Base):
 
 class FichasPorIdTest(_Base):
     def test_F1_sin_ids_igual_que_antes(self):
-        c, filas = personas_lectura.fichas(S, {})
+        c, filas = personas_lectura.fichas(TABLAS, {})
         self.assertEqual(c, 200)
         self.assertEqual(sorted(f["Id"] for f in filas), list(range(1, 9)))
 
     def test_F2_ids_trae_solo_esas_con_unidas_y_quitadas(self):
-        c, filas = personas_lectura.fichas(S, {"ids": [4, 5, 1]})
+        c, filas = personas_lectura.fichas(TABLAS, {"ids": [4, 5, 1]})
         self.assertEqual(c, 200)
         self.assertEqual(sorted(f["Id"] for f in filas), [1, 4, 5])
         por_id = {f["Id"]: f for f in filas}
@@ -48,17 +48,18 @@ class FichasPorIdTest(_Base):
         self.assertTrue(por_id[5]["quitada_el"])
 
     def test_F3_id_inexistente_no_sale_y_repetidos_cuentan_una_vez(self):
-        c, filas = personas_lectura.fichas(S, {"ids": [1, 1, 999]})
+        c, filas = personas_lectura.fichas(TABLAS, {"ids": [1, 1, 999]})
         self.assertEqual(c, 200)
         self.assertEqual([f["Id"] for f in filas], [1])
-        c, filas = personas_lectura.fichas(S, {"ids": [999]})
+        c, filas = personas_lectura.fichas(TABLAS, {"ids": [999]})
         self.assertEqual((c, filas), (200, []))
+        self.assertEqual(personas_lectura.fichas(TABLAS, {"ids": []}), (200, []))   # una lista vacía nunca trae la tabla entera
 
     def test_F4_tope_de_100(self):
-        c, r = personas_lectura.fichas(S, {"ids": list(range(1, 102))})
+        c, r = personas_lectura.fichas(TABLAS, {"ids": list(range(1, 102))})
         self.assertEqual(c, 400)
         self.assertIn("100", r["error"])
-        c, filas = personas_lectura.fichas(S, {"ids": list(range(1, 101))})
+        c, filas = personas_lectura.fichas(TABLAS, {"ids": list(range(1, 101))})
         self.assertEqual(c, 200)
         self.assertEqual(sorted(f["Id"] for f in filas), list(range(1, 9)))
 
@@ -66,7 +67,7 @@ class FichasPorIdTest(_Base):
         malos = ["x", ["ids"], None, {"ids": "1"}, {"ids": [0]}, {"ids": [-3]}, {"ids": [True]}, {"ids": [1.0]},
                  {"ids": [1], "otra": 1}, {"otra": [1]}]
         for cuerpo in malos:
-            c, _r = personas_lectura.fichas(S, cuerpo)
+            c, _r = personas_lectura.fichas(TABLAS, cuerpo)
             self.assertEqual(c, 400, cuerpo)
 
 
