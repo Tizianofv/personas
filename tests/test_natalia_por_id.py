@@ -13,9 +13,11 @@ leer fichas por Id y escribir un campo de identidad aprobado. Contra Postgres de
   I4  campo: ficha unida o quitada → 409 `no_viva`, sin escribir; id que no existe → 404.
   I5  campo: forma mala (campo que no es de identidad, id, quien vacío, correo mal hecho, claves de más) → 400, sin escribir.
   I6  campo: el correo se guarda en minúsculas y casa sin importar mayúsculas (`ya_estaba`).
+  I6c campo: un correo que la ficha ya tiene con mayúsculas casa con el pedido en minúsculas (`ya_estaba`).
   I7  campo: dos escrituras a la vez en el mismo campo: una gana y la otra recibe `valor_antes_cambio`; la base queda con la ganadora.
   I8  campo: el registro de la escritura (`[NATALIA-CAMPO]`) dice quién y qué campo, no el valor; la bandeja de avisos no cambia.
   I9  campo: solo toca la columna pedida.
+  I10 campo: toma el candado de la ficha y espera a quien lo tenga (no solo el de teléfono).
   H1  HTTP campo: sin llave, con llave mala o con la de lectura: 401 y la ficha no cambia.
   H2  HTTP campo: con la llave buena: 200 y escribe.
   H3  HTTP campo: variable vacía: 401 aunque la cabecera venga vacía.
@@ -53,6 +55,13 @@ def _fila_pg(rid):
                     % pn._base.PG_ESQUEMA, (rid,))
         f = cur.fetchone()
     return {"nombre": f[0], "email": f[1], "nombre_whatsapp": f[2], "telefono": f[3], "updated_by": f[4], "updated_at": f[5]}
+
+
+def _poner(rid, columna, valor):
+    import psycopg
+    assert columna in ("email", "nombre"), columna
+    with psycopg.connect(pg_prueba.url(), connect_timeout=10) as c, c.cursor() as cur:
+        cur.execute('UPDATE "%s"."personas" SET "%s" = %%s WHERE id = %%s' % (pn._base.PG_ESQUEMA, columna), (valor, rid))
 
 
 def _filas_bandeja():
@@ -179,6 +188,28 @@ class CampoIdentidadTest(_Base):
         c, r = pn.campo_identidad(_pedido(id=3, campo="nombre_whatsapp", valor="Carla W", valor_antes=None))
         self.assertEqual((c, r["estado"]), (200, "guardado"))
         self.assertEqual(_fila_pg(3)["nombre_whatsapp"], "Carla W")
+
+    def test_I6c_correo_guardado_con_mayusculas_casa_con_el_pedido_en_minusculas(self):
+        _poner(2, "email", "Mayus@Ejemplo.test")
+        antes = _fila_pg(2)
+        c, r = pn.campo_identidad(_pedido(id=2, campo="email", valor="mayus@ejemplo.test", valor_antes="Mayus@Ejemplo.test"))
+        self.assertEqual((c, r["estado"]), (200, "ya_estaba"))
+        self.assertEqual(_fila_pg(2), antes)
+
+    def test_I10_espera_el_candado_de_la_ficha(self):
+        candado = pn._personas._candado_de_ficha(1)
+        resultado = []
+        hilo = threading.Thread(target=lambda: resultado.append(pn.campo_identidad(_pedido(valor="Ana Lock"))))
+        candado.acquire()
+        try:
+            hilo.start()
+            hilo.join(0.5)
+            self.assertTrue(hilo.is_alive(), "campo_identidad no esperó el candado de la ficha")
+            self.assertEqual(_fila_pg(1)["nombre"], "Ana Prueba")
+        finally:
+            candado.release()
+        hilo.join(10)
+        self.assertEqual(resultado[0][1]["estado"], "guardado")
 
     def test_I7_dos_escrituras_a_la_vez_una_gana_y_la_otra_da_409(self):
         resultados = []
