@@ -19,6 +19,9 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
+  POST /api/servicio/personas/proyectos/fichas-por-telefono  {"telefono": "<texto>"} misma llave (PERSONAS_PROYECTOS_LLAVE). De quién es
+       un teléfono: {"fichas": [{id, estado «viva»|«quitada»|«unida»}]}, una por ficha distinta; compara `telefono` y `telefono_2`
+       (`personas.clave_telefono`). Ver `fichas_por_telefono` en `personas_servicio_rutas.py`. Lectura directa de Postgres; 502 si falla.
   POST /api/servicio/personas/proyectos/nombres  {"ids": [...]} misma llave (PERSONAS_PROYECTOS_LLAVE). Lee nombres por id:
        {"personas": [...]}: UNA entrada por cada id pedido distinto, en el orden pedido: la ficha completa con `estado` («viva»,
        «quitada») o {id, estado «no_existe»}. Una ficha unida sale como la que quedó (`id`), con `unida_desde` = el id pedido (orden de
@@ -205,6 +208,7 @@ CONFIG_RUTA = "/api/servicio/personas/config"
 LLAVE_PERSONAS_PROYECTOS = os.environ.get("PERSONAS_PROYECTOS_LLAVE", "").strip()
 PROYECTOS_BUSCAR_RUTA = "/api/servicio/personas/proyectos/buscar"
 PROYECTOS_NOMBRES_RUTA = "/api/servicio/personas/proyectos/nombres"
+PROYECTOS_FICHAS_TELEFONO_RUTA = "/api/servicio/personas/proyectos/fichas-por-telefono"
 CABECERA_PROYECTOS_LLAVE = "X-Personas-Proyectos-Llave"
 ERROR_PROYECTOS_SIN_LLAVE = {"ok": False, "error": "llave de Proyectos sin configurar en Personas"}
 # Nombre para mostrar (plan «nombre-del-cliente», pieza 1, 9-dic-2026): usa la llave del PORTAL (`PERSONAS_PORTAL_LLAVE`, cabecera
@@ -503,6 +507,20 @@ class Manejador(BaseHTTPRequestHandler):
         print("[PROYECTOS-NOMBRES] codigo=%s ms=%d" % (codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _proyectos_fichas_telefono(self):
+        """`POST /api/servicio/personas/proyectos/fichas-por-telefono`. Misma puerta que `_proyectos_nombres`: la llave se mira ANTES del
+        cuerpo y de la base. Deja UNA línea `[PROYECTOS-FICHAS-TELEFONO]` por pedido, también cuando lo rechaza: sin el teléfono ni dígitos de ficha."""
+        inicio = time.monotonic()
+        if not str(LLAVE_PERSONAS_PROYECTOS).strip():
+            codigo, cuerpo = 503, ERROR_PROYECTOS_SIN_LLAVE
+        elif not lucy_llave_valida(self.headers.get(CABECERA_PROYECTOS_LLAVE), LLAVE_PERSONAS_PROYECTOS):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        else:
+            codigo, cuerpo = personas_servicio_rutas.fichas_por_telefono(base, self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[PROYECTOS-FICHAS-TELEFONO] codigo=%s ms=%d" % (codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def _textos(self):
         """`POST /api/servicio/personas/textos`. La llave se mira ANTES del cuerpo y de NocoDB (misma puerta que Proyectos, llave
         del portal). Deja UNA línea `[TEXTOS]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres ni teléfonos en la línea."""
@@ -597,6 +615,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:
             return self._proyectos_nombres()
+        if ruta == PROYECTOS_FICHAS_TELEFONO_RUTA:
+            return self._proyectos_fichas_telefono()
         if ruta == TEXTOS_RUTA:
             return self._textos()
         if ruta in POR_RESOLVER_RUTAS:
