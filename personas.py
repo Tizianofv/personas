@@ -2459,7 +2459,7 @@ CALCULO_FICHA_NUEVA = "<nueva>"
 
 
 def _puerta_escritura_personas(plan, E):
-    """`(metodo, cuerpo)` de la escritura de la tabla de personas: lo que `_puerta_recibir` manda a NocoDB (POST si nace, PATCH si no).
+    """`(metodo, cuerpo)` de la escritura de la tabla de personas: lo que `_puerta_recibir` manda a Postgres (POST si nace, PATCH si no).
     Lo usan la escritura y el cálculo: una sola forma del cuerpo."""
     cuerpo = dict(plan["escribir"], **E["otros"])
     if plan["crear"]:
@@ -2596,7 +2596,8 @@ def _puerta_recibir(E, solo_contar, antes_de_escribir, planeados=None):
         if planeados is not None:                    # P11-entrada-escribir: el cálculo del modo escribir no escribe; lo planea (ver `_puerta_planear_escritura`)
             return _puerta_planear_escritura(E, r, plan, metodo, cuerpo, planeados)
         try:
-            rec = _base.nc(metodo, f"/api/v2/tables/{_base.T_PERSONAS}/records", body=cuerpo)
+            # P4c: el alta y la edición de la ficha van directo a Postgres (`base.escribir_ficha_de_puerta`); ya no a NocoDB.
+            rec = _base.escribir_ficha_de_puerta(metodo, cuerpo)
         except _base.SoloLectura:
             raise
         except Exception as e:                       # noqa: BLE001

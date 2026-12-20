@@ -104,5 +104,23 @@ def _instalar():
 
     base.escribir_columnas_de_ficha = espia_ficha
 
+    # P4c: el alta (POST) y la edición (PATCH) de la ficha que escribe la puerta mandan directo a Postgres
+    # (`base.escribir_ficha_de_puerta`): avisan como el pedido que NocoDB recibía, con la misma ruta, método y cuerpo.
+    original_puerta = base.escribir_ficha_de_puerta
+
+    def espia_puerta(metodo, cuerpo):
+        verbo = str(metodo or "").strip().upper()
+        datos = {"metodo": verbo, "ruta": ruta_ficha, "query": {}, "cuerpo": cuerpo, "fallo": False}
+        accion = _decision(url, datos)
+        try:
+            if accion == "falla":
+                base._mi_pedido.escrituras = base.escrituras_mandadas_en_este_pedido() + 1     # salió y no contestó: cuenta
+                raise base.ErrorDeNocodb(503, "Personas: no se pudo guardar en personas (falla simulada por la prueba)")
+            return original_puerta(verbo, cuerpo)
+        finally:
+            _avisar(url, datos)
+
+    base.escribir_ficha_de_puerta = espia_puerta
+
 
 _instalar()

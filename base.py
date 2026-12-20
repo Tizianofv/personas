@@ -787,6 +787,28 @@ def escribir_columnas_de_ficha(cuerpo):
     return _escribir_tabla_pg("PATCH", PG_TABLA_PERSONAS, None, cuerpo, permitidas=PG_FICHA_DIRECTO)
 
 
+def escribir_ficha_de_puerta(metodo, cuerpo):
+    """P4c (`disenos/cerrar-nocodb`): el alta (POST) y la edición (PATCH) de la ficha que hace `personas._puerta_recibir`, directo a
+    Postgres, en la misma forma que daba NocoDB. POST: una fila nueva (el número lo da la secuencia `personas_id_seq`; las columnas que
+    no van toman su valor por omisión, como en NocoDB) y `created_at`/`updated_at` en UTC, `created_by`/`updated_by` = `ESCRITOR_PG`;
+    devuelve la fila como la daba NocoDB (`Id` incluido). PATCH: las columnas del cuerpo a la fila `Id` y `updated_at` en UTC, sin
+    `permitidas`: la puerta escribe lo que ya podía escribir por NocoDB (identidad y `otros`), ni más ni menos.
+    Una lista (una columna de opciones múltiples) se guarda como texto separado por comas: así lo supone la comparación de la puerta
+    (`_puerta_otro_coincide`). NO medido contra NocoDB en producción: es el supuesto de P4c, declarado en `hallazgos.txt`. Los errores son los de `_escribir_tabla_pg`: 503 sin conexión (no salió), 400 si la base
+    rechaza la fila, 503 si falla después de mandarla (cuenta como mandada, lo mira quien llama)."""
+    m = str(metodo or "").strip().upper()
+    if m not in ("POST", "PATCH"):
+        raise ErrorDeNocodb(400, "Personas: la escritura de la ficha no es POST ni PATCH (%s)" % metodo)
+    if not isinstance(cuerpo, dict):
+        raise ErrorDeNocodb(400, "Personas: el cuerpo de la ficha no es un objeto")
+    plano = {k: (",".join(str(x) for x in v) if isinstance(v, (list, tuple)) else v) for k, v in cuerpo.items()}
+    fila = _escribir_tabla_pg(m, PG_TABLA_PERSONAS, None, plano)
+    if m == "POST":
+        # Lo que contesta un alta es el cuerpo que se mandó con su `Id` (la forma de la foto de la App y del doble de NocoDB): no la fila.
+        return dict(cuerpo, Id=fila["Id"])
+    return fila
+
+
 class FichaUnida(Exception):
     """La ficha está marcada como unida a otra: no se le guarda una cara."""
 

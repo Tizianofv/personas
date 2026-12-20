@@ -41,8 +41,8 @@ DDL_COLUMNAS = """
  "Comportamiento_reserva" text, "Preferencias_operativas" text, "Sensibilidad_precio" text, "Riesgo_noshow" text, "Consumo" text,
  "Visitas" bigint, "Ultima_visita" date, "Monto_tipico" text, "Forma_pago" text, "Sala_preferida" text, "Fuentes" text,
  "Cumpleanos_ca17mkpi82kc5er_backup_miwv1b" date, credito numeric, bsuid text, caras text, telefono_2 varchar, email_2 varchar,
- unida_a bigint, "Posible_proveedor" text, "Precio_referencia" numeric, quitada_el text, equipo_miembro boolean,
- equipo_perfiles text, equipo_chat text, equipo_activo boolean, igsid text
+ unida_a bigint, "Posible_proveedor" text, "Precio_referencia" numeric, quitada_el text, equipo_miembro boolean DEFAULT false,
+ equipo_perfiles text, equipo_chat text, equipo_activo boolean DEFAULT false, igsid text
 """
 _BASE = ("id serial PRIMARY KEY, created_at timestamp, updated_at timestamp, created_by varchar, updated_by varchar, "
          "nc_order numeric, __nc_deleted boolean, nc_row_meta jsonb")
@@ -663,6 +663,46 @@ def espiar_ficha_directa(doble):
         base.escribir_columnas_de_ficha = espia
     _ESPIA_FICHA["doble"] = doble
     doble._al_parar.append(lambda: _ESPIA_FICHA.update(doble=None) if _ESPIA_FICHA["doble"] is doble else None)
+
+
+_ESPIA_PUERTA = {"original": None, "doble": None}
+
+
+def espiar_puerta_de_fichas(doble):
+    """P4c: anota en el doble el alta (POST) y la edición (PATCH) de la ficha que escribe la puerta (`personas._puerta_recibir`) con
+    `base.escribir_ficha_de_puerta`. Antes iban a NocoDB por HTTP y el doble las recibía; ahora van a Postgres. La forma que ven las
+    pruebas es la misma: ruta de la tabla de fichas, método y cuerpo, en `pedidos` y `escrituras`. El dato se escribe de verdad en
+    Postgres de prueba. Con una falla pedida por el doble (`caidas` con el método, o `decidir_escritura` «falla») no se escribe, la
+    escritura cuenta como mandada y levanta un 500, igual que el doble de NocoDB. Un solo espía por proceso (como `espiar_ficha_directa`)."""
+    import base
+    if _ESPIA_PUERTA["original"] is None:
+        _ESPIA_PUERTA["original"] = base.escribir_ficha_de_puerta
+
+        def espia(metodo, cuerpo):
+            doble_vigente = _ESPIA_PUERTA["doble"]
+            original = _ESPIA_PUERTA["original"]
+            if doble_vigente is None:
+                return original(metodo, cuerpo)
+            verbo = str(metodo or "").strip().upper()
+            ruta = "/api/v2/tables/%s/records" % base.T_PERSONAS
+            datos = {"metodo": verbo, "ruta": ruta, "query": {}, "cuerpo": copy.deepcopy(cuerpo)}
+            if hasattr(doble_vigente, "pedidos"):
+                doble_vigente.pedidos.append(dict(datos))
+            accion = "normal"
+            if verbo in set(getattr(doble_vigente, "caidas", ())):
+                accion = "falla"
+            elif hasattr(doble_vigente, "decidir_escritura"):
+                accion = doble_vigente.decidir_escritura(datos).get("accion", "normal")
+            if accion == "falla":
+                base._mi_pedido.escrituras = base.escrituras_mandadas_en_este_pedido() + 1     # salió y no contestó: cuenta
+                raise base.ErrorDeNocodb(503, "Personas: no se pudo guardar en personas (falla simulada por la prueba)")
+            salida = original(verbo, cuerpo)
+            if hasattr(doble_vigente, "escrituras"):
+                doble_vigente.escrituras.append(copy.deepcopy(cuerpo))
+            return salida
+        base.escribir_ficha_de_puerta = espia
+    _ESPIA_PUERTA["doble"] = doble
+    doble._al_parar.append(lambda: _ESPIA_PUERTA.update(doble=None) if _ESPIA_PUERTA["doble"] is doble else None)
 
 
 class Tablas(dict):

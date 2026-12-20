@@ -226,6 +226,26 @@ def _accion_de_la_foto(paso):
     return None
 
 
+
+MARCA_DETALLE = "Detalle técnico: "
+
+
+def _detalle_de_falla_de_postgres(real, foto):
+    """P4c (`disenos/cerrar-nocodb`): cuando una escritura de la FICHA falla, el «Detalle técnico» de la respuesta dice «Personas: …»
+    (Postgres), y la foto de la App dice «NocoDB …» (la misma falla en NocoDB). Solo ese texto se deja fuera de la comparación, y solo
+    si la foto dice NocoDB y la respuesta dice Postgres; el resto de la respuesta (el mensaje de la falla, el código y la marca de
+    «sin confirmar») se compara entero. Sin ese cambio la respuesta no se toca. Decidir si la foto cambia es de la sala."""
+    if not (isinstance(real, dict) and isinstance(foto, dict) and MARCA_DETALLE in str(real.get("error", ""))
+            and MARCA_DETALLE in str(foto.get("error", ""))):
+        return real, foto
+    detalle_foto = foto["error"].split(MARCA_DETALLE, 1)[1]
+    detalle_real = real["error"].split(MARCA_DETALLE, 1)[1]
+    if not detalle_foto.startswith("NocoDB "):
+        return real, foto
+    assert detalle_real.startswith("Personas: no se pudo guardar en "), "la falla de la ficha no dice Postgres: %r" % detalle_real
+    cortar = lambda texto: texto.split(MARCA_DETALLE, 1)[0] + MARCA_DETALLE
+    return dict(real, error=cortar(real["error"])), dict(foto, error=cortar(foto["error"]))
+
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     @classmethod
@@ -272,7 +292,8 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                         self.assertTrue(_cuandos_son_iso(q), "un «cuando» que no es fecha ISO con zona: %r" % q)
                 for r, f in zip(real, foto["pasos"]):
                     self.assertEqual(r["status"], f["status"])
-                    self.assertEqual(esc.normalizar(r["respuesta"]), f["respuesta"])
+                    real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], f["respuesta"])
+                    self.assertEqual(esc.normalizar(real_r), foto_r)
                     self.assertEqual(esc.normalizar(r["pedidos"]), f["pedidos"])
 
     def test_E3_el_dia_no_entra_en_la_comparacion(self):

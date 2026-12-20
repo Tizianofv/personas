@@ -165,6 +165,7 @@ class Doble:
         pg_prueba.espiar_lecturas(self)
         pg_prueba.espiar_tablas_propias(self)
         pg_prueba.espiar_ficha_directa(self)
+        pg_prueba.espiar_puerta_de_fichas(self)
 
     def responder_patch(self, ruta, cuerpo):
         if not self.escribe:
