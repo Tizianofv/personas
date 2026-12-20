@@ -63,6 +63,8 @@ FICHAS = [
     _f(6, "Marcada cero", "18097770006", "ana@correo.test", unida_a=0),
     _f(7, "Otra Marcada", "18097770007", "ana@correo.test", unida_a=1, telefono_2="18097779999"),
     _f(8, "O'Brien (Test)", "18097770008", "obrien@correo.test"),
+    _f(9, "Zulema Viva", "18096660009", telefono_2="18296661234", nombre_whatsapp="zorzalwa", bsuid="US.zorzalbsuid",
+       notas="zorzalnota"),
 ]
 # 25 fichas «Lote N» (para el límite de 20) con la 1 marcada.
 LOTE = [_f(100 + i, "Lote %02d" % i, "1809888%04d" % i) for i in range(1, 26)]
@@ -210,6 +212,12 @@ class TestBuscarTextoDeNatalia(_Lecturas):
         self.assertEqual(self.ids(self.texto("obrien@")[1]), [8])
         # Por telefono_2 de la 7 (marcada): el texto sale, pero la marcada se quita.
         self.assertEqual(self.ids(self.texto("18097779999")[1]), [])
+        # Los otros cuatro, uno por uno, con una ficha viva: nombre, nombre_whatsapp, telefono y telefono_2.
+        for q in ("Zulema", "zorzalwa", "18096660009", "18296661234"):
+            self.assertEqual(self.ids(self.texto(q)[1]), [9], q)
+        # Ni bsuid ni notas se buscan.
+        for q in ("zorzalbsuid", "zorzalnota"):
+            self.assertEqual(self.ids(self.texto(q)[1]), [], q)
 
     def test_T9_el_limite_se_toma_antes_de_quitar_las_marcadas(self):
         codigo, cuerpo = self.texto("Lote")

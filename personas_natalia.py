@@ -527,8 +527,8 @@ def leer_identidades(cuerpo):
 
 
 def _marcadas_por_correo(cur, correo, visibles):
-    """Las fichas MARCADAS (`unida_a` con número, distinto de 0) cuyo correo es EXACTAMENTE ese. Mismo criterio de «marcada» que
-    `personas.ficha_unida`. Una sola ida a la base."""
+    """Las fichas MARCADAS (`unida_a` con número, distinto de 0) cuyo correo es EXACTAMENTE ese. Mismo criterio que
+    `_vivas` y que `natalia/fichas.marcada`: el 0 es viva. Una sola ida a la base."""
     from psycopg import sql
     cur.execute(sql.SQL("SELECT {} FROM {} WHERE email = %s AND unida_a IS NOT NULL AND unida_a <> 0 AND __nc_deleted IS NOT TRUE "
                         "ORDER BY id").format(
