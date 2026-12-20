@@ -4,7 +4,8 @@ Contra Postgres de verdad (`pg_prueba`). La escritura es `base.escribir_columnas
 (`caras`, `google_id`, `equipo_miembro`, `equipo_activo`, `equipo_perfiles`, `equipo_chat`).
 
   F1  una columna por caso: cambia esa sola; el resto de la fila queda igual (sin `UpdatedAt`, que siempre se pone).
-  F2  `updated_at` se pone en UTC; `created_at`, `created_by` y `updated_by` no cambian.
+  F2  `updated_at` se pone en UTC y `updated_by` = personas; `created_at` y `created_by` no cambian.
+  F5  la ficha no acepta columnas de sistema en el cuerpo (400 y nada cambia).
   F3  devuelve la fila con los nombres de NocoDB y el valor escrito.
   F4  ficha que no existe o borrada (`__nc_deleted`): 404 y no crea nada.
   F5  vacío y nulo: `""` en `caras` queda `""`; `None` en `google_id` queda NULL; `""` en un booleano queda NULL.
@@ -99,9 +100,23 @@ class TestColumnaPorColumna(_Base):
         despues = _auditoria(1)
         self.assertEqual(antes[0], despues[0], "created_at no cambia")
         self.assertEqual(antes[2], despues[2], "created_by no cambia")
-        self.assertEqual(antes[3], despues[3], "updated_by no cambia (la ficha solo lleva su fecha)")
+        self.assertEqual(despues[3], base.ESCRITOR_PG, "updated_by = personas al editar (como lo ponía NocoDB: 938 de 938)")
         self.assertGreater(despues[1], antes[1], "updated_at se pone en la hora de la escritura")
         self.assertEqual(base.escrituras_mandadas_en_este_pedido(), 1)
+
+    def test_F5_la_ficha_no_acepta_columnas_de_sistema(self):
+        """Un alta o una edición de la ficha con una columna de sistema es 400 y no cambia nada: `updated_by`, `created_by`, `nc_order`
+        y `__nc_deleted` no se escriben desde el cuerpo (los pone la puerta)."""
+        antes = _auditoria(3)
+        for cuerpo in ({"Id": 3, "updated_by": "otro"}, {"Id": 3, "created_by": "otro"}, {"Id": 3, "nc_order": 1},
+                       {"Id": 3, "__nc_deleted": True}):
+            with self.assertRaises(base.ErrorDeNocodb) as ctx:
+                base.escribir_ficha_de_puerta("PATCH", cuerpo)
+            self.assertEqual(ctx.exception.status, 400, cuerpo)
+        with self.assertRaises(base.ErrorDeNocodb) as ctx:
+            base.escribir_ficha_de_puerta("POST", {"nombre": "x", "created_by": "otro"})
+        self.assertEqual(ctx.exception.status, 400)
+        self.assertEqual(_auditoria(3), antes, "ninguna de esas escrituras cambió la ficha")
 
     def test_F3_devuelve_la_fila_con_nombres_de_nocodb(self):
         fila = base.escribir_columnas_de_ficha({"Id": 2, "equipo_activo": False})

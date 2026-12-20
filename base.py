@@ -649,8 +649,9 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
                     rid = cur.fetchone()[0]
                 else:
                     datos.update(updated_at=ahora)
-                    if tabla != PG_TABLA_PERSONAS:      # la ficha: solo su fecha, como la ponía NocoDB (plan P4a); las tablas propias, también quién
-                        datos.update(updated_by=ESCRITOR_PG)
+                    # Quién edita queda en `updated_by` en TODAS las tablas, la ficha también: NocoDB lo ponía siempre (medido por la sala
+                    # el 19-dic-2026: 938 de 938 fichas editadas tienen `updated_by` = personas). Antes la ficha solo llevaba su fecha.
+                    datos.update(updated_by=ESCRITOR_PG)
                     cur.execute(sql.SQL("UPDATE {} SET {} WHERE id = %s AND __nc_deleted IS NOT TRUE RETURNING id").format(
                         _tabla_sql(tabla), sql.SQL(", ").join(sql.SQL("{} = %s").format(sql.Identifier(c)) for c in datos)),
                         tuple(datos.values()) + (rid,))

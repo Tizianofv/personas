@@ -8,7 +8,7 @@ Qué garantiza y con qué prueba (contra el Postgres de prueba: la fila se escri
   Q3  dos altas a la vez con el mismo teléfono dan UNA sola ficha (el candado `_FICHA_TELEFONO_LOCK`).
   Q4  si el proceso se corta justo después de crear, quien llamó reintenta y recibe la MISMA ficha, sin una segunda.
   Q5  si Postgres no guarda, la respuesta es la de falla de siempre (`sin_confirmar` / `base_fallo`), no queda fila y no se vuelve a NocoDB.
-  Q6  una edición por pantalla cambia solo sus columnas y `updated_at`; `updated_by` no se toca (como la ponía NocoDB en un PATCH).
+  Q6  una edición por pantalla cambia solo sus columnas y `updated_at`; `updated_by` = personas (como lo ponía NocoDB en un PATCH: 938 de 938).
   Q7  una lista de opciones (`instrumento`) se guarda como texto separado por comas.
   Q8  `solo_contar` dice lo que escribiría y no escribe ni una fila.
 """
@@ -105,7 +105,7 @@ class PuertaEnPostgres(unittest.TestCase):
         self.assertEqual(despues["instagram"], "@nuevo")
         for col in ("telefono", "email", "equipo_miembro", "credito", "unida_a"):
             self.assertEqual(despues.get(col), antes.get(col), "la edición tocó %s" % col)
-        self.assertEqual(sistema[1], sistema_antes[1], "updated_by no debe cambiar en un PATCH (como NocoDB)")
+        self.assertEqual(sistema[1], "personas", "updated_by = personas en un PATCH (como lo ponía NocoDB: 938 de 938)")
         self.assertTrue(sistema[3], "updated_at no quedó puesta")
         self.assertEqual(pedidos, [])
 
