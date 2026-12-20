@@ -9,7 +9,7 @@ Datos inventados. Cada caso corre el código de producción (`personas_natalia`)
   N4  asegurar: identidad que no es teléfono ni BSUID da `error` y no escribe nada.
   N5  asegurar: dos hilos a la vez con el mismo número dejan UNA ficha (el candado de la base).
   C1  completar: escribe solo lo vacío; el teléfono que ya tiene otro valor no se pisa (`distinto`).
-  C2  completar: un correo con forma de correo se escribe si la ficha no tiene uno válido; el viejo queda en `notas`.
+  C2  completar: un correo con forma de correo se escribe si la ficha no tiene uno válido; el viejo queda en `notas` (C2b).
   C3  completar sobre una ficha unida o quitada no escribe: 409 con la ficha viva si la hay.
   C4  completar con un id que no existe: 404; con un campo que no es de los cuatro: 400.
   K1  contacto con id: pisa `telefono` y `bsuid`; `nombre` y `email` solo si faltan.
@@ -50,6 +50,8 @@ BASE = [
      "email": "fito@ejemplo.test", "notas": "", "unida_a": None, "quitada_el": None},
     {"Id": 7, "nombre": "Gabi Prueba", "telefono": "", "telefono_2": "", "bsuid": None, "igsid": "", "email": "gabi@ejemplo.test",
      "notas": "", "unida_a": None, "quitada_el": None},
+    {"Id": 8, "nombre": "Hugo Prueba", "telefono": "18097770008", "telefono_2": "", "bsuid": None, "igsid": "", "email": "n/a",
+     "notas": "nota previa", "unida_a": None, "quitada_el": None},
 ]
 
 
@@ -144,6 +146,13 @@ class CompletarTest(_Base):
         self.assertEqual(r["ficha"]["email"], "bruno@ejemplo.test")
         c, r = pn.completar({"id": 3, "campos": {"email": "no-es-correo"}})
         self.assertEqual(r["rechazado"], ["email"])
+
+    def test_C2b_correo_viejo_no_valido_queda_en_notas(self):
+        c, r = pn.completar({"id": 8, "campos": {"email": "hugo@ejemplo.test"}})
+        self.assertEqual(r["escrito"], ["email"])
+        self.assertEqual(r["ficha"]["email"], "hugo@ejemplo.test")
+        self.assertIn("correo anterior (no válido): n/a", r["ficha"]["notas"])
+        self.assertIn("nota previa", r["ficha"]["notas"])                  # lo que ya había se conserva
 
     def test_C3_unida_y_quitada_no_escriben(self):
         c, r = pn.completar({"id": 4, "campos": {"nombre": "X"}})
