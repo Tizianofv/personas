@@ -106,11 +106,13 @@ class Fallas(ConteoConNatalia):
         self.assertIsNone(personas._contar_conversaciones(TELEFONO))
 
     def test_lenta_pasa_del_plazo_y_no_cuelga(self):
+        """Natalia tarda 7 s (valor fijo, no el plazo de Personas): con un plazo de 4 s corta a los 4 s y dice «no se pudo medir»."""
+        self.assertLessEqual(personas.CONVERSACIONES_PLAZO, 4.0)
         self.natalia.fallas = "lenta"
-        self.natalia.retardo = personas.CONVERSACIONES_PLAZO + 3.0
+        self.natalia.retardo = 7.0
         t0 = time.monotonic()
         self.assertIsNone(personas._contar_conversaciones(TELEFONO))
-        self.assertLess(time.monotonic() - t0, personas.CONVERSACIONES_PLAZO + 2.0)
+        self.assertLess(time.monotonic() - t0, 6.0)
 
     def test_dos_a_la_vez_20_pedidos_todos_con_su_total(self):
         with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
@@ -146,6 +148,11 @@ class DosSitios(ConteoConNatalia):
             self.assertEqual(self.natalia.pedidos[-1]["identidad"], esperado)
         else:
             self.assertEqual(self.natalia.pedidos, [])
+
+    def test_celda_con_espacios_se_cuenta_como_su_numero(self):
+        """La celda « 18097770001 » (con espacios) se cuenta como su número, igual que antes: sin espacios va a Natalia."""
+        self.assertEqual(personas.medir_atado_al_telefono(" 18097770001 ", FILA)["mensajes"], 3)
+        self.assertEqual(self.natalia.pedidos[-1]["identidad"], TELEFONO)
 
     def test_borrar_mensajes_suma_telefono_y_bsuid_sin_contar_dos_veces(self):
         fila = {"telefono": TELEFONO, "bsuid": BSUID}
