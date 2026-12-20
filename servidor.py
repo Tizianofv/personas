@@ -223,6 +223,10 @@ ERROR_LUCY_SIN_LLAVE = {"ok": False, "error": "llave de Lucy sin configurar en P
 LUCY_BUSCAR_RUTA = "/api/servicio/personas/lucy/buscar"
 LUCY_FICHAS_RUTA = "/api/servicio/personas/lucy/fichas-por-id"
 LUCY_SERVICIO_RUTAS = (LUCY_BUSCAR_RUTA, LUCY_FICHAS_RUTA)
+# La búsqueda de texto de la App de Natalia (`personas_natalia.buscar_texto`): llave de LECTURA, la misma de `identidad` y `fichas`.
+# Es la regla de hoy de `natalia/app_fichas.buscar` (seis campos `like`), no la de `/buscar` (Registro, con puntuación). Va fuera de
+# `LECTURA_POST` para no cambiar esa tabla ni sus llaves.
+BUSCAR_TEXTO_RUTA = "/api/servicio/personas/buscar-texto"
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -575,11 +579,20 @@ class Manejador(BaseHTTPRequestHandler):
         print("[EQUIPO] ruta=%s lector=%s codigo=%s ms=%d" % (ruta, lector or "-", codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _buscar_texto(self):
+        """`POST /api/servicio/personas/buscar-texto`. La llave de LECTURA se mira ANTES del cuerpo y de la base; sin ella, 401."""
+        if not lucy_llave_valida(self.headers.get("X-Personas-Lectura-Llave"), LLAVE_PERSONAS_LECTURA):
+            return self._enviar(401, ERROR_LLAVE)
+        codigo, cuerpo = personas_natalia.buscar_texto(self._pedido())
+        return self._enviar(codigo, cuerpo)
+
     def do_POST(self):
         base.estrenar_la_cuenta_de_escrituras()     # cada pedido empieza sin escrituras mandadas (como `estrenar_el_pedido` de la App)
         ruta = urllib.parse.urlsplit(self.path).path
         if ruta.startswith(personas_pagina.UI_API):
             return self._ui(ruta, {}, True)
+        if ruta == BUSCAR_TEXTO_RUTA:
+            return self._buscar_texto()
         if ruta == PROYECTOS_BUSCAR_RUTA:
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:

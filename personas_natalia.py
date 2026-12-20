@@ -526,19 +526,73 @@ def leer_identidades(cuerpo):
         return 503, {"ok": False, "error": "Personas: no se pudo leer (%s)" % type(e).__name__}
 
 
+def _marcadas_por_correo(cur, correo, visibles):
+    """Las fichas MARCADAS (`unida_a` con número, distinto de 0) cuyo correo es EXACTAMENTE ese. Mismo criterio de «marcada» que
+    `personas.ficha_unida`. Una sola ida a la base."""
+    from psycopg import sql
+    cur.execute(sql.SQL("SELECT {} FROM {} WHERE email = %s AND unida_a IS NOT NULL AND unida_a <> 0 AND __nc_deleted IS NOT TRUE "
+                        "ORDER BY id").format(
+        sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS)), (correo,))
+    return [_como_fila(visibles, v) for v in cur.fetchall()]
+
+
+# La búsqueda de texto de la App de Natalia (`POST /api/servicio/personas/buscar-texto`, llave de LECTURA). Es la regla que hoy hace
+# `natalia/app_fichas.buscar` por NocoDB: `like` en seis campos, unidos con `~or`; `like` es ILIKE (sin quitar acentos) y `%` y `_`
+# del texto son comodines. Se toman las primeras 20 que casan (incluidas las marcadas y las quitadas, como hoy) y de esas se sacan
+# las marcadas: el mismo orden de sus pasos. El texto va como parámetro, nunca dentro del SQL.
+BUSCAR_TEXTO_CAMPOS = ("nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "instagram")
+BUSCAR_TEXTO_MINIMO = 3
+BUSCAR_TEXTO_LIMITE = 20
+
+
+def buscar_texto(cuerpo):
+    """`{"q": "..."}` (3 caracteres o más, sin contar espacios de los extremos). Devuelve `{"personas": [...]}` con las mismas filas
+    que daba la lectura de NocoDB de la App, sin las columnas del equipo. Un error de la base sale 503, no una lista corta."""
+    if not (isinstance(cuerpo, dict) and set(cuerpo) == {"q"} and isinstance(cuerpo["q"], str)):
+        return 400, {"ok": False, "error": "el pedido es {\"q\": \"...\"}"}
+    texto = cuerpo["q"].strip()
+    if len(texto) < BUSCAR_TEXTO_MINIMO:
+        return 400, {"ok": False, "error": "escribe al menos %d caracteres" % BUSCAR_TEXTO_MINIMO}
+    try:
+        from psycopg import sql
+        patron = "%" + texto + "%"
+        with _transaccion() as con:
+            with con.cursor() as cur:
+                visibles = _columnas_visibles(cur)
+                cond = sql.SQL(" OR ").join(sql.SQL("{} ILIKE %s").format(sql.Identifier(c)) for c in BUSCAR_TEXTO_CAMPOS)
+                cur.execute(sql.SQL("SELECT {} FROM {} WHERE ({}) AND __nc_deleted IS NOT TRUE ORDER BY id LIMIT %s").format(
+                    sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS), cond),
+                    (patron,) * len(BUSCAR_TEXTO_CAMPOS) + (BUSCAR_TEXTO_LIMITE,))
+                filas = [_como_fila(visibles, v) for v in cur.fetchall()]
+        # «Marcada» como `natalia/fichas.marcada`: `unida_a` vacío, 0 o "0" es una ficha viva.
+        vivas = [_personas.sin_columnas_del_equipo(f) for f in filas if f.get("unida_a") in (None, "", 0, "0", False)]
+        return 200, {"personas": vivas}
+    except _SinBase as e:
+        return 503, {"ok": False, "error": "Personas: %s" % e}
+    except Exception as e:  # noqa: BLE001
+        return 503, {"ok": False, "error": "Personas: no se pudo leer (%s)" % type(e).__name__}
+
+
 def leer_correo(cuerpo):
     """`POST /identidad` con `{"correo": "..."}`: las fichas VIVAS cuyo correo es EXACTAMENTE ese (distingue mayúsculas y no
     quita espacios), como el `eq` de NocoDB que usa `tools._fichas_con_ese_correo` de Natalia (su `where` es `(email,eq,C)`).
-    Las unidas no salen (`sin_marcadas`)."""
+    Las unidas no salen (`sin_marcadas`).
+    Con `{"correo": "...", "unidas": true}` la respuesta trae además `unidas`: las fichas MARCADAS con ese mismo correo (las que
+    `correos_por_encargo._ficha_unida` necesita). Sin `unidas`, la respuesta es la de siempre, byte a byte."""
     correo = cuerpo.get("correo") if isinstance(cuerpo, dict) else None
     if not isinstance(correo, str) or not correo.strip():
         return 400, {"ok": False, "error": "el pedido es {\"correo\": \"...\"}"}
+    if isinstance(cuerpo, dict) and "unidas" in cuerpo and not isinstance(cuerpo["unidas"], bool):
+        return 400, {"ok": False, "error": "el pedido es {\"correo\": \"...\", \"unidas\": true o false}"}
+    con_unidas = isinstance(cuerpo, dict) and cuerpo.get("unidas") is True
     try:
         with _transaccion() as con:
             with con.cursor() as cur:
                 visibles = _columnas_visibles(cur)
                 filas = _vivas(cur, "email = %s", (correo,), visibles)
-                return 200, {"fichas": filas}
+                if not con_unidas:
+                    return 200, {"fichas": filas}
+                return 200, {"fichas": filas, "unidas": _marcadas_por_correo(cur, correo, visibles)}
     except _SinBase as e:
         return 503, {"ok": False, "error": "Personas: %s" % e}
     except Exception as e:  # noqa: BLE001

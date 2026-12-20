@@ -66,7 +66,7 @@ def identidad(s, cuerpo):
     # Dos formas nuevas para Natalia (`personas_natalia.py`): un lote de identidades o un correo. La forma de siempre no cambia.
     if isinstance(cuerpo, dict) and set(cuerpo) == {"identidades"}:
         return personas_natalia.leer_identidades(cuerpo)
-    if isinstance(cuerpo, dict) and set(cuerpo) == {"correo"}:
+    if isinstance(cuerpo, dict) and set(cuerpo) in ({"correo"}, {"correo", "unidas"}):
         return personas_natalia.leer_correo(cuerpo)
     ident, error = _pedido_identidad(cuerpo)
     if error:
