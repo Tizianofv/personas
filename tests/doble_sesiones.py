@@ -231,7 +231,10 @@ class DobleSesiones:
             def do_DELETE(self):
                 self._atender("DELETE")
 
-        self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
+        class _Servidor(http.server.ThreadingHTTPServer):
+            request_queue_size = 64      # cola de conexiones: con 20 pedidos a la vez, la del sistema (5) las resetea (como en doble_duenos)
+
+        self.servidor = _Servidor(("127.0.0.1", 0), Manejador)
         self.servidor.daemon_threads = True
         self.hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
         self.hilo.start()

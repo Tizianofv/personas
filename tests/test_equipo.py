@@ -45,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import pg_prueba
+import doble_duenos  # noqa: E402
 import doble_nocodb as doble_mod  # noqa: E402
 import base  # noqa: E402
 import personas  # noqa: E402
@@ -106,6 +107,11 @@ class _Servidor:
     def __init__(self, llaves):
         self.doble = doble_mod.Doble()
         url_doble = self.doble.arrancar()
+        # Los dueños (P7): las asistencias de TODAS las fichas (la lectura estricta de /pagina) salen de Sesiones, no de NocoDB.
+        self.duenos = doble_duenos.DobleDuenos(doble_mod.TABLAS[doble_mod.T_SESIONES], doble_mod.TABLAS[doble_mod.T_MERCADEO_ENVIOS],
+                                               asistencias=doble_mod.TABLAS[doble_mod.T_ASISTENCIAS],
+                                               llave_sesiones=doble_mod.LLAVE_LECTURA).start()
+        self.doble.duenos = self.duenos
         self.puerto = _puerto_libre()
         self.registro = tempfile.NamedTemporaryFile("w+", encoding="utf-8", delete=False)
         entorno = {
@@ -115,6 +121,9 @@ class _Servidor:
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
             "PERSONAS_REGISTRO_LLAVE": LLAVE_REGISTRO_PERSONAS,
             "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
+            "SESIONES_BASE": self.duenos.direccion, "MERCADEO_URL": self.duenos.direccion,
+            "MERCADEO_ENVIOS_PERSONAS_LLAVE": doble_duenos.LLAVE_MERCADEO,
+            "NOCODB_T_MERCADEO_ENVIOS": doble_mod.T_MERCADEO_ENVIOS,
         }
         for lector, valor in llaves.items():
             entorno["PERSONAS_EQUIPO_LLAVE_" + lector.upper()] = valor
@@ -155,6 +164,7 @@ class _Servidor:
         except subprocess.TimeoutExpired:
             self.proceso.kill()
         self.doble.parar()
+        self.duenos.stop()
         self.registro.close()
         os.unlink(self.registro.name)
 

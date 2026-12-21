@@ -48,7 +48,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import pg_prueba
+import doble_duenos  # noqa: E402
 import doble_escrituras  # noqa: E402
+import doble_nocodb  # noqa: E402
 import doble_sesiones  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402
 import personas_pagina  # noqa: E402
@@ -151,6 +153,14 @@ class Mundo:
         self.doble.tablas.setdefault(doble_sesiones.T_ASISTENCIAS, [])
         self.sesiones_asistencias = doble_sesiones.DobleSesiones(self.doble.tablas[doble_sesiones.T_ASISTENCIAS], self._anotar_asistencias)
         url_sesiones_asistencias = self.sesiones_asistencias.arrancar()
+        # Los dueños (P7): sesiones y envíos de Mercadeo (`revisar_borrado`) salen de sus rutas. Van en el mismo servidor que las asistencias
+        # (el doble de Sesiones reenvía `/api/servicio/…` a los dueños), y comparten las tablas del doble de NocoDB por referencia.
+        self.doble.tablas.setdefault(doble_nocodb.T_SESIONES, [])
+        self.doble.tablas.setdefault(doble_nocodb.T_MERCADEO_ENVIOS, [])
+        self.duenos = doble_duenos.DobleDuenos(self.doble.tablas[doble_nocodb.T_SESIONES], self.doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
+                                               asistencias=self.doble.tablas[doble_sesiones.T_ASISTENCIAS],
+                                               llave_sesiones=doble_sesiones.LLAVE_LECTURA)
+        self.sesiones_asistencias.duenos = self.duenos
         self.puerto = _libre()
         entorno = dict(esc.ENTORNO_MINIMO)
         entorno.update(esc.ENTORNO_BASE)
@@ -158,6 +168,8 @@ class Mundo:
                         "APP_PIN": "pin-de-prueba", "PYTHONUNBUFFERED": "1", "CREDENCIALES_CANJE_URL": self.sesiones.url if con_sesiones else "",
                         "CREDENCIALES_LLAVE_SERVICIO": LLAVE_CANJE, "PERSONAS_LLAVE_SESION": LLAVE_SESION,
                         "SESIONES_BASE": url_sesiones_asistencias, "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
+                        "MERCADEO_URL": url_sesiones_asistencias, "MERCADEO_ENVIOS_PERSONAS_LLAVE": doble_duenos.LLAVE_MERCADEO,
+                        "NOCODB_T_MERCADEO_ENVIOS": doble_nocodb.T_MERCADEO_ENVIOS,
                         "PERSONAS_REGISTRO_ESCRITURA_LLAVE": doble_sesiones.LLAVE_ESCRITURA})
         entorno.update(entorno_extra or {})
         self.registro = tempfile.TemporaryFile()           # lo que el servidor imprime (`[PORTAL-PERSONA-EDITADA] … quien=…`)
@@ -192,6 +204,7 @@ class Mundo:
         self.doble.parar()
         self.sesiones.parar()
         self.sesiones_asistencias.parar()
+        self.duenos.stop()
 
     def entrar(self, boleto):
         """Entra de verdad por `/entrar-personas` y devuelve la cabecera `Cookie` lista, o None si no hubo cookie."""
