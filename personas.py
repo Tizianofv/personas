@@ -4357,7 +4357,7 @@ def _union_asistencias_de(ficha_id):
 def _union_lo_de_sobra(ficha_id):
     """Lo que cuelga de la ficha: sus asistencias y los `Id` de sus sesiones, proyectos, pagos e inscripciones."""
     return {"asistencias": _union_asistencias_de(ficha_id),
-            "sesiones": _union_leer_enlace(_base.T_PERSONAS, _base.L_PERSONA_SESIONES, ficha_id),
+            "sesiones": _base.sesiones_de_persona(ficha_id),
             "proyectos": _union_leer_enlace(_base.T_PERSONAS, _base.L_PERSONA_PROYECTOS, ficha_id),
             "pagos": _union_leer_enlace(_base.T_PERSONAS, _base.L_PERSONA_PAGOS, ficha_id),
             "inscripciones": _union_leer_enlace(_base.T_PERSONAS, _base.L_PERSONA_INSCRIPCIONES, ficha_id)}
@@ -4400,8 +4400,15 @@ def _union_completar_plan(plan, lo, asistencias_de_la_que_queda, enlaces_de_la_q
 
 def _union_enlaces_de(ficha_id):
     """`enlaces_de_la_que_queda` para `_union_completar_plan`: lee el enlace de la ficha según la clave."""
-    enlaces = {"sesiones": _base.L_PERSONA_SESIONES, "proyectos": _base.L_PERSONA_PROYECTOS, "pagos": _base.L_PERSONA_PAGOS}
-    return lambda clave: _union_leer_enlace(_base.T_PERSONAS, enlaces[clave], ficha_id)
+    return lambda clave: _union_de_enlace(clave, ficha_id)
+
+
+def _union_de_enlace(clave, ficha_id):
+    """Los `Id` ligados a la ficha por el enlace de `clave`. Las sesiones van por Postgres (P5); proyectos y pagos, por NocoDB."""
+    if clave == "sesiones":
+        return _base.sesiones_de_persona(ficha_id)
+    enlaces = {"proyectos": _base.L_PERSONA_PROYECTOS, "pagos": _base.L_PERSONA_PAGOS}
+    return _union_leer_enlace(_base.T_PERSONAS, enlaces[clave], ficha_id)
 
 
 # --- el registro ---
@@ -4549,9 +4556,34 @@ def _union_mover_enlaces(plan_ids, tabla, enlace_del_registro, enlace_de_la_fich
             _union_desligar(tabla, enlace_del_registro, r, [sid], solo_contar, planeados)
 
 
+def _union_ligar_sesion(persona_id, sesion_id, solo_contar=False, planeados=None):
+    """P5: liga la sesión con la ficha en el puente de Postgres (no por NocoDB). Con `solo_contar` queda en `planeados` con el mismo
+    registro que ya usa el cálculo de `unir` (el enlace lógico no cambia; cambia el medio)."""
+    if solo_contar:
+        _union_ligar(_base.T_SESIONES, _base.L_MUSICOS, sesion_id, [persona_id], True, planeados)
+        return
+    _base.escribir_enlace_sesion(True, persona_id, sesion_id)
+
+
+def _union_desligar_sesion(persona_id, sesion_id, solo_contar=False, planeados=None):
+    """P5: quita el enlace de la sesión con la ficha, en Postgres."""
+    if solo_contar:
+        _union_desligar(_base.T_SESIONES, _base.L_MUSICOS, sesion_id, [persona_id], True, planeados)
+        return
+    _base.escribir_enlace_sesion(False, persona_id, sesion_id)
+
+
 def _union_mover_sesiones(plan, qid, sid, solo_contar=False, planeados=None):
-    _union_mover_enlaces(_union_ids(plan, "sesiones"), _base.T_SESIONES, _base.L_MUSICOS, _base.L_PERSONA_SESIONES, qid, sid,
-                         solo_contar, planeados)
+    """Paso 3 (P5). Cada sesión del plan se liga a `qid` y se quita de `sid`, en el puente de Postgres. Sin fila repetida: el alta no duplica."""
+    ids = _union_ids(plan, "sesiones")
+    if not ids:
+        return
+    de_s, de_q = set(_base.sesiones_de_persona(sid)), set(_base.sesiones_de_persona(qid))
+    for r in ids:
+        if r not in de_q:
+            _union_ligar_sesion(qid, r, solo_contar, planeados)
+        if r in de_s:
+            _union_desligar_sesion(sid, r, solo_contar, planeados)
 
 
 def _union_mover_proyectos_y_pagos(plan, qid, sid, solo_contar=False, planeados=None):
@@ -4628,8 +4660,8 @@ def _union_verificar(plan, antes, qid, sid):
     de_q = {a["sesion_id"] for a in _union_asistencias_de(qid)}
     if any(e["sesion"] not in de_q for e in plan["asistencias"]):
         mal.append("asistencias_de_la_que_queda")
-    for clave, enlace in (("sesiones", _base.L_PERSONA_SESIONES), ("proyectos", _base.L_PERSONA_PROYECTOS), ("pagos", _base.L_PERSONA_PAGOS)):
-        if not set(_union_ids(plan, clave)) <= set(_union_leer_enlace(_base.T_PERSONAS, enlace, qid)):
+    for clave in ("sesiones", "proyectos", "pagos"):
+        if not set(_union_ids(plan, clave)) <= set(_union_de_enlace(clave, qid)):
             mal.append(clave + "_de_la_que_queda")
     return mal
 
@@ -4975,6 +5007,18 @@ def _deshacer_enlaces(entradas, tabla, enlace_del_registro, enlace_de_la_ficha, 
             _union_desligar(tabla, enlace_del_registro, e["id"], [qid], solo_contar, planeados)
 
 
+def _deshacer_sesiones(entradas, qid, sid, solo_contar=False, planeados=None):
+    """Paso d, sesiones (P5, en Postgres). Cada sesión del plan se liga otra vez a la que sobró y, si la unión la había traído, se quita de la que quedó."""
+    if not entradas:
+        return
+    de_s, de_q = set(_base.sesiones_de_persona(sid)), set(_base.sesiones_de_persona(qid))
+    for e in entradas:
+        if e["id"] not in de_s:
+            _union_ligar_sesion(sid, e["id"], solo_contar, planeados)
+        if e["accion"] == "mover" and e["id"] in de_q:
+            _union_desligar_sesion(qid, e["id"], solo_contar, planeados)
+
+
 def _deshacer_pagos(plan, qid, sid, solo_contar=False, planeados=None):
     """Paso d, pagos: se ligan a la que sobró y se desligan de la que quedó desde el lado de la ficha, una llamada cada uno.
     Con `solo_contar` (P11-6f) cada pedido queda en `planeados`."""
@@ -5010,9 +5054,9 @@ def _deshacer_verificar(plan, antes, qid, sid, no):
     de_q = {a["sesion_id"] for a in _union_asistencias_de(qid)}
     if any(e["sesion"] not in de_s or (e["accion"] == "mover" and e["sesion"] in de_q) for e in plan["asistencias"]):
         mal.append("asistencias")
-    for clave, enlace in (("sesiones", _base.L_PERSONA_SESIONES), ("proyectos", _base.L_PERSONA_PROYECTOS), ("pagos", _base.L_PERSONA_PAGOS)):
+    for clave in ("sesiones", "proyectos", "pagos"):
         if plan[clave]:
-            en_s, en_q = set(_union_leer_enlace(_base.T_PERSONAS, enlace, sid)), set(_union_leer_enlace(_base.T_PERSONAS, enlace, qid))
+            en_s, en_q = set(_union_de_enlace(clave, sid)), set(_union_de_enlace(clave, qid))
             if any(e["id"] not in en_s or (e["accion"] == "mover" and e["id"] in en_q) for e in plan[clave]):
                 mal.append(clave)
     return mal
@@ -5054,7 +5098,7 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
                     _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
         with _candado_de_ficha(min(qid, sid)), _candado_de_ficha(max(qid, sid)):
             _deshacer_asistencias(plan, qid, sid, solo_contar, planeados)
-            _deshacer_enlaces(plan["sesiones"], _base.T_SESIONES, _base.L_MUSICOS, _base.L_PERSONA_SESIONES, qid, sid, solo_contar, planeados)
+            _deshacer_sesiones(plan["sesiones"], qid, sid, solo_contar, planeados)
             _deshacer_enlaces(plan["proyectos"], _base.T_PROYECTOS, _base.L_PROY_MIEMBROS, _base.L_PERSONA_PROYECTOS, qid, sid, solo_contar, planeados)
             _deshacer_pagos(plan, qid, sid, solo_contar, planeados)
         if not solo_contar:           # (P11-6f) el cálculo no verifica: lo planeado se da por bueno (ver la nota de arriba)

@@ -678,6 +678,68 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
     finally:
         con.close()
 
+# P5 (`disenos/cerrar-nocodb`): el enlace persona↔sesión (`_nc_m2m_sesiones_personas`, `L_MUSICOS` en NocoDB) se lee y se escribe en
+# Postgres, con la misma clave que usa la App (`(personas_id, sesiones_id)`). Lo que cambia es el medio: la lógica de unir y deshacer no.
+PUENTE_SESIONES = "_nc_m2m_sesiones_personas"
+
+
+def _puente_sesiones_sql():
+    from psycopg import sql
+    return sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(PUENTE_SESIONES))
+
+
+def sesiones_de_persona(persona_id):
+    """Los `Id` de sesión ligados a la ficha `persona_id` en el puente, de menor a mayor. Solo lee."""
+    from psycopg import sql
+    try:
+        con = _pg_conexion()
+        with con.cursor() as cur:
+            cur.execute(sql.SQL("SELECT sesiones_id FROM {} WHERE personas_id = %s ORDER BY 1").format(_puente_sesiones_sql()),
+                        (int(persona_id),))
+            return [int(r[0]) for r in cur.fetchall()]
+    except ErrorDeLecturaPg:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise ErrorDeLecturaPg("no se pudo leer el enlace persona-sesión (%s)" % type(e).__name__) from e
+
+
+def escribir_enlace_sesion(ligar, persona_id, sesion_id):
+    """P5: liga (`ligar=True`, INSERT ... ON CONFLICT DO NOTHING: nunca duplica) o desliga (DELETE) la ficha `persona_id` con la sesión
+    `sesion_id` en el puente, en una transacción. Mismos errores que `_escribir_tabla_pg`: sin conexión no salió (503, no cuenta);
+    una falla después de mandar cuenta como mandada (503)."""
+    import psycopg
+    from psycopg import sql
+    url = os.environ.get("DATABASE_URL", "").strip()
+    _mi_pedido.escrituras = escrituras_mandadas_en_este_pedido() + 1
+
+    def _no_salio():
+        _mi_pedido.escrituras = max(0, escrituras_mandadas_en_este_pedido() - 1)
+
+    if not url:
+        _no_salio()
+        raise ErrorDeNocodb(503, "Personas: falta DATABASE_URL; el enlace persona-sesión no se guardó")
+    try:
+        con = psycopg.connect(url, connect_timeout=10)
+    except Exception as e:  # noqa: BLE001
+        _no_salio()
+        raise ErrorDeNocodb(503, "Personas: no se pudo conectar a Postgres para el enlace persona-sesión (%s)" % type(e).__name__) from e
+    try:
+        with con:
+            with con.cursor() as cur:
+                if ligar:
+                    cur.execute(sql.SQL("INSERT INTO {} (personas_id, sesiones_id) VALUES (%s, %s) ON CONFLICT DO NOTHING").format(
+                        _puente_sesiones_sql()), (int(persona_id), int(sesion_id)))
+                else:
+                    cur.execute(sql.SQL("DELETE FROM {} WHERE personas_id = %s AND sesiones_id = %s").format(
+                        _puente_sesiones_sql()), (int(persona_id), int(sesion_id)))
+    except (psycopg.DataError, psycopg.IntegrityError, psycopg.ProgrammingError) as e:
+        raise ErrorDeNocodb(400, "Personas: Postgres rechazó el enlace persona-sesión (%s)" % type(e).__name__) from e
+    except Exception as e:  # noqa: BLE001 — se mandó y no se sabe si quedó: cuenta como mandada
+        raise ErrorDeNocodb(503, "Personas: no se pudo guardar el enlace persona-sesión (%s)" % type(e).__name__) from e
+    finally:
+        con.close()
+
+
 # Copiado de mercadeo.py:1321 (en la App, server.py lo re-exporta).
 MERCADEO_ENVIO_ESTADOS = {"pendiente": "Sin decidir", "aprobado": "Aprobado", "quitado": "Quitado", "en_camino": "En camino", "aceptado": "Aceptado por WhatsApp", "no_salio": "No salió"}      # cómo se dice cada estado de un mensaje en la pantalla de Aprobaciones
 

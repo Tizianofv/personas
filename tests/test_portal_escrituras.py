@@ -256,6 +256,20 @@ def _sin_conversaciones(pedidos):
     return [q for q in pedidos if TABLA_CONVERSACIONES_NOCODB not in str(q.get("ruta", ""))]
 
 
+# P5 (`disenos/cerrar-nocodb`): el enlace persona↔sesión (`L_MUSICOS` y su espejo `L_PERSONA_SESIONES`) ya no se pide a NocoDB: va al puente
+# de Postgres. La foto de la App (que sigue escribiéndolo por NocoDB) tiene esos pedidos. Del lado de la foto se quitan; del lado real, la
+# prueba exige que NO haya ninguno (así quitarlos no tapa una escritura).
+ENLACES_SESIONES_NOCODB = ("/links/ctgr3ukg2fgp2ct/", "/links/c4bb25mgcv6ghak/")
+
+
+def _enlaces_de_sesiones(pedidos):
+    return [q for q in pedidos if any(e in str(q.get("ruta", "")) for e in ENLACES_SESIONES_NOCODB)]
+
+
+def _sin_enlaces_de_sesiones(pedidos):
+    return [q for q in pedidos if not any(e in str(q.get("ruta", "")) for e in ENLACES_SESIONES_NOCODB)]
+
+
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     @classmethod
@@ -304,7 +318,9 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                     self.assertEqual(r["status"], f["status"])
                     real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], f["respuesta"])
                     self.assertEqual(esc.normalizar(real_r), foto_r)
-                    self.assertEqual(_sin_conversaciones(esc.normalizar(r["pedidos"])), _sin_conversaciones(f["pedidos"]))
+                    self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")
+                    self.assertEqual(_sin_enlaces_de_sesiones(_sin_conversaciones(esc.normalizar(r["pedidos"]))),
+                                     _sin_enlaces_de_sesiones(_sin_conversaciones(f["pedidos"])))
 
     def test_E3_el_dia_no_entra_en_la_comparacion(self):
         """Prueba de que la foto no depende del día: un escenario que escribe la anotación de origen (`dicho_el`) corre con el día del

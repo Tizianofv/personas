@@ -259,6 +259,47 @@ class FilaPG(dict):
         return (dict, (dict(self),))
 
 
+# P5: el puente persona↔sesión (`_nc_m2m_sesiones_personas`, con la forma medida: `(personas_id, sesiones_id)`, clave compuesta). Vive en el
+# mismo esquema que `personas`; cuando se reinicia el esquema vuelve con las filas de `PUENTE_INICIAL` (las que puso el último doble).
+PUENTE_SESIONES = "_nc_m2m_sesiones_personas"
+PUENTE_INICIAL = []
+
+
+def poner_puente_inicial(pares):
+    """Lo que tendrá el puente tras el próximo reinicio del esquema: `pares` = [(personas_id, sesiones_id)]."""
+    PUENTE_INICIAL[:] = sorted({(int(p), int(s)) for p, s in pares})
+
+
+def reiniciar_puente():
+    """El puente vuelve a su estado de `PUENTE_INICIAL` ya (no al próximo reinicio de `personas`: esa tabla no se reinicia si ya está lista,
+    y el puente de la prueba anterior quedaba). Sin base de prueba no hace nada: la prueba se salta."""
+    from psycopg import sql
+    u = url()
+    if u is None:
+        return
+    with _candado:
+        c = _conexion(u)
+        with c.cursor() as cur:
+            cur.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(ESQUEMA)))
+            cur.execute(sql.SQL("DROP TABLE IF EXISTS {}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(PUENTE_SESIONES)))
+            cur.execute(sql.SQL("CREATE TABLE {}.{} (personas_id integer NOT NULL, sesiones_id integer NOT NULL, "
+                                "PRIMARY KEY (personas_id, sesiones_id))").format(sql.Identifier(ESQUEMA), sql.Identifier(PUENTE_SESIONES)))
+            for p, s_ in PUENTE_INICIAL:
+                cur.execute(sql.SQL("INSERT INTO {}.{} (personas_id, sesiones_id) VALUES (%s, %s)").format(
+                    sql.Identifier(ESQUEMA), sql.Identifier(PUENTE_SESIONES)), (p, s_))
+
+
+def puente():
+    """Las filas del puente en la base de prueba ahora, ordenadas: [(personas_id, sesiones_id)]."""
+    from psycopg import sql
+    with _candado:
+        c = _conexion(url())
+        with c.cursor() as cur:
+            cur.execute(sql.SQL("SELECT personas_id, sesiones_id FROM {}.{} ORDER BY 1, 2").format(
+                sql.Identifier(ESQUEMA), sql.Identifier(PUENTE_SESIONES)))
+            return [(int(a), int(b)) for a, b in cur.fetchall()]
+
+
 class FichasPG:
     """La tabla `personas` de prueba, con la forma de una lista de dicts (la que usan los dobles y sus pruebas)."""
 
@@ -307,6 +348,12 @@ class FichasPG:
                     cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(ESQUEMA)))
                     for propia in PROPIAS:              # el esquema se borró: sus tablas propias vuelven, vacías (como un esquema limpio)
                         propia.reiniciar([])
+                    cur.execute(sql.SQL("CREATE TABLE {}.{} (personas_id integer NOT NULL, sesiones_id integer NOT NULL, "
+                                        "PRIMARY KEY (personas_id, sesiones_id))").format(sql.Identifier(ESQUEMA),
+                                                                                         sql.Identifier(PUENTE_SESIONES)))
+                    for p, s_ in PUENTE_INICIAL:
+                        cur.execute(sql.SQL("INSERT INTO {}.{} (personas_id, sesiones_id) VALUES (%s, %s)").format(
+                            sql.Identifier(ESQUEMA), sql.Identifier(PUENTE_SESIONES)), (p, s_))
                 else:
                     cur.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(ESQUEMA)))
                     cur.execute(sql.SQL("DROP TABLE IF EXISTS {}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(self._nombre)))

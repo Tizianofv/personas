@@ -67,6 +67,17 @@ class DobleEscrituras:
         # `enlaces` (P11-6f, `unir`): {(tabla, enlace, registro): [Id ligados]} de partida. Un POST de enlace liga, un DELETE desliga, y el
         # GET los devuelve: así un movimiento de enlaces de la unión se ve de verdad. Sin `enlaces`, los enlaces salen vacíos como antes.
         self.enlaces = {tuple(k): set(v) for k, v in (enlaces or {}).items()}
+        # P5: el enlace persona↔sesión vive en el puente de Postgres (no en NocoDB): su estado de partida son los pares de `enlaces`
+        # (lado de la ficha o lado de la sesión, la misma relación). Se pone antes del reinicio del esquema, que lo crea.
+        import base  # noqa: E402
+        pares = set()
+        for (t, enl, reg), ids in self.enlaces.items():
+            if (t, enl) == (doble_nocodb.T_PERSONAS, base.L_PERSONA_SESIONES):
+                pares |= {(reg, i) for i in ids}
+            elif (t, enl) == (doble_nocodb.T_SESIONES, base.L_MUSICOS):
+                pares |= {(i, reg) for i in ids}
+        pg_prueba.poner_puente_inicial(pares)
+        pg_prueba.reiniciar_puente()
         # `parejas` (P11-6f): {(tabla, enlace): (tabla, enlace)} de los enlaces que NocoDB guarda en sus dos lados. Un POST o un DELETE
         # de uno también liga o desliga su pareja (el lado de la otra tabla). Eso es lo que NocoDB hace según se leyó, declarado: sin medir contra NocoDB real.
         self.parejas = dict(parejas or {})
