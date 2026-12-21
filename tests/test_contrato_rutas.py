@@ -35,6 +35,7 @@ sys.path.insert(0, str(RAIZ))
 
 import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
+import doble_duenos  # noqa: E402  (P7: sesiones, Mercadeo y asistencias por la ruta de cada dueño)
 
 CONTRATO = RAIZ / "contrato_dorado" / "contrato.json"
 LLAVE_REGISTRO = "llave-de-prueba-registro-personas"
@@ -57,6 +58,11 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
     usa `tests/servidor_con_google_falso.py`); por defecto, `servidor.py` sin argumentos."""
     doble = doble_mod.Doble(caidas=caidas)
     url_doble = doble.arrancar()
+    # Los dueños (P7): sesiones, envíos de Mercadeo y asistencias por su ruta. Comparten las tablas del doble de NocoDB por referencia.
+    duenos = doble_duenos.DobleDuenos(doble_mod.TABLAS[doble_mod.T_SESIONES], doble_mod.TABLAS[doble_mod.T_MERCADEO_ENVIOS],
+                                      asistencias=doble_mod.TABLAS[doble_mod.T_ASISTENCIAS],
+                                      llave_sesiones=doble_mod.LLAVE_LECTURA).start()
+    doble.duenos = duenos
     puerto = _puerto_libre()
     entorno = {
         "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
@@ -65,6 +71,9 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
         "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
         "PERSONAS_REGISTRO_LLAVE": LLAVE_REGISTRO,
         "NOCODB_T_PERSONAS_ANOTACIONES": doble_mod.TABLA_ANOTACIONES,
+        "SESIONES_BASE": duenos.direccion, "MERCADEO_URL": duenos.direccion,
+        "MERCADEO_ENVIOS_PERSONAS_LLAVE": doble_duenos.LLAVE_MERCADEO,
+        "NOCODB_T_MERCADEO_ENVIOS": doble_mod.T_MERCADEO_ENVIOS,
     }
     entorno.update(extra_entorno or {})
     programa = str(script or (RAIZ / "servidor.py"))
@@ -89,6 +98,8 @@ def _parar(proceso, doble):
     if proceso.poll() is None:
         proceso.terminate()
         proceso.wait(timeout=10)
+    if getattr(doble, "duenos", None) is not None:
+        doble.duenos.stop()
     doble.parar()
 
 

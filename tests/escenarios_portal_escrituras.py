@@ -31,7 +31,8 @@ import urllib.request
 import pg_prueba
 import doble_escrituras
 import doble_nocodb
-import doble_sesiones  # las asistencias de la unión: Sesiones (P6)
+import doble_sesiones
+import doble_duenos  # las asistencias de la unión: Sesiones (P6)
 import reloj  # el día de hoy fijado (`dicho_el`): ver tests/reloj.py
 
 RUTA_PORTAL = "/api/portal-personas"
@@ -560,19 +561,25 @@ def ejecutar(escenario, comando, cwd, entorno_extra=None):
     url_doble = doble.arrancar()
     # Las asistencias de la unión van por Sesiones (P6): un doble de Sesiones sobre la MISMA lista de asistencias que NocoDB ve.
     # Lo que contesta y lo que recibe queda en `doble.pedidos` (sin cabeceras), igual que los pedidos de NocoDB.
-    sesiones = None
-    entorno_sesiones = {}
-    if escenario.get("union"):
-        def _anotar_sesiones(metodo, ruta, cuerpo, codigo):
-            ruta_sola = urllib.parse.urlsplit(ruta)
-            doble.pedidos.append({"metodo": metodo, "ruta": ruta_sola.path,
-                                  "query": {k: v[0] for k, v in urllib.parse.parse_qs(ruta_sola.query).items()}, "cuerpo": cuerpo})
-        sesiones = doble_sesiones.DobleSesiones(doble.tablas[doble_nocodb.T_ASISTENCIAS], _anotar_sesiones,
-                                                caidas=tuple(m for m in escenario.get("caidas", ()) if m == "GET"))
-        url_sesiones = sesiones.arrancar()
-        entorno_sesiones = {"SESIONES_BASE": url_sesiones,
-                            "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
-                            "PERSONAS_REGISTRO_ESCRITURA_LLAVE": doble_sesiones.LLAVE_ESCRITURA}
+    # Los dueños (P7): Sesiones sirve también sus rutas (`/api/servicio/...`) con el doble de los dueños (sesiones y envíos de
+    # Mercadeo, en las MISMAS listas que NocoDB ve). Solo las de Sesiones que escriben quedan anotadas en `doble.pedidos`.
+    def _anotar_sesiones(metodo, ruta, cuerpo, codigo):
+        if not escenario.get("union"):
+            return
+        ruta_sola = urllib.parse.urlsplit(ruta)
+        doble.pedidos.append({"metodo": metodo, "ruta": ruta_sola.path,
+                              "query": {k: v[0] for k, v in urllib.parse.parse_qs(ruta_sola.query).items()}, "cuerpo": cuerpo})
+    sesiones = doble_sesiones.DobleSesiones(doble.tablas[doble_nocodb.T_ASISTENCIAS], _anotar_sesiones,
+                                            caidas=tuple(m for m in escenario.get("caidas", ()) if m == "GET"))
+    sesiones.duenos = doble_duenos.DobleDuenos(doble.tablas[doble_nocodb.T_SESIONES], doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
+                                               llave_sesiones=doble_sesiones.LLAVE_LECTURA)
+    url_sesiones = sesiones.arrancar()
+    entorno_sesiones = {"SESIONES_BASE": url_sesiones,
+                        "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
+                        "PERSONAS_REGISTRO_ESCRITURA_LLAVE": doble_sesiones.LLAVE_ESCRITURA,
+                        "MERCADEO_URL": url_sesiones,
+                        "MERCADEO_ENVIOS_PERSONAS_LLAVE": doble_duenos.LLAVE_MERCADEO,
+                        "NOCODB_T_MERCADEO_ENVIOS": doble_nocodb.T_MERCADEO_ENVIOS}
     puerto = _puerto_libre()
     entorno = dict(ENTORNO_MINIMO)
     entorno.update(ENTORNO_BASE)

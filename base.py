@@ -50,6 +50,12 @@ PERSONAS_LECTURA_LLAVE = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
 PERSONAS_REGISTRO_ESCRITURA_LLAVE = os.environ.get("PERSONAS_REGISTRO_ESCRITURA_LLAVE", "").strip()
 SESIONES_TOPE_SEG = 10
 
+# Mercadeo (P7, `lecturas_duenos.py`): los envíos por salir de una ficha los pide Personas a su ruta. La dirección es la misma
+# variable que usan Natalia y la App (`MERCADEO_URL`); sin valor, la ruta nace cerrada. La llave es la de Personas para esa
+# ruta (no `PERSONAS_MERCADEO_LLAVE`, que es la otra puerta de Mercadeo hacia Personas).
+MERCADEO_URL = os.environ.get("MERCADEO_URL", "").strip().rstrip("/")
+MERCADEO_ENVIOS_PERSONAS_LLAVE = os.environ.get("MERCADEO_ENVIOS_PERSONAS_LLAVE", "").strip()
+
 T_SESIONES = "mja78x7qcagta8z"
 
 T_PERSONAS = "mhh7qqeru2ez8q1"
@@ -975,16 +981,15 @@ def _clave_telefono_de_personas(celda):
     return personas.clave_telefono(celda)
 
 def _sesiones_por_telefono(tels):
-    """Las sesiones cuyo `telefono_cliente` es uno de esos teléfonos.
+    """Las sesiones cuyo `telefono_cliente` es uno de esos teléfonos, pedidas a Sesiones por su ruta
+    (`lecturas_duenos.sesiones_de_telefonos`, P7). Levanta si no se pudo leer: nunca una lista vacía por falla.
 
-    El `where` le pide a NocoDB, por igualdad exacta, el valor canónico de esos teléfonos —el
-    que `clave_telefono` saca de la ficha—; el filtro de abajo aplica `clave_telefono` a cada
-    fila devuelta y descarta las que no sean de la ficha.
+    El filtro aplica `clave_telefono` a cada fila devuelta y descarta las que no sean de la ficha.
     """
     if not tels:
         return []
-    where = "~or".join(f"(telefono_cliente,eq,{t})" for t in tels)
-    filas = nc_list_all(T_SESIONES, {"where": where, "fields": SESION_FIELDS_LUCY})
+    import lecturas_duenos                                   # perezoso: lecturas_duenos importa base
+    filas, _conteo = lecturas_duenos.sesiones_de_telefonos(tels)
     return [f for f in filas if _clave_telefono_de_personas(f.get("telefono_cliente")) in tels]
 
 _APRENDIZAJE_CAMPOS_NUNCA = ("caras", "bsuid", "credito")

@@ -38,7 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
-import doble_sesiones  # noqa: E402
+import doble_sesiones
+import doble_duenos  # noqa: E402
 import personas  # noqa: E402
 import personas_cuenta  # noqa: E402
 import personas_portal_escritura  # noqa: E402
@@ -122,10 +123,15 @@ class Corrida:
                                                      caidas=tuple(m for m in caidas if m == "GET"), **(sesiones_kw or {}))
         self.url_sesiones = self.sesiones.arrancar()
         self.doble.sesiones = self.sesiones      # `_con_falla` (las pruebas de cortes) apunta a Sesiones cuando la falla es de asistencias
+        # Los dueños (P7): Sesiones sirve también las rutas de sesiones por teléfono y de envíos de Mercadeo, sobre las mismas tablas.
+        self.sesiones.duenos = doble_duenos.DobleDuenos(self.doble.tablas[doble_nocodb.T_SESIONES], self.doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
+                                                        llave_sesiones=doble_sesiones.LLAVE_LECTURA)
         self.parches = [
             mock.patch.object(base, "NOCODB_BASE", self.url),
             mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
             mock.patch.object(base, "SESIONES_BASE", self.url_sesiones),
+            mock.patch.object(base, "MERCADEO_URL", self.url_sesiones),
+            mock.patch.object(base, "MERCADEO_ENVIOS_PERSONAS_LLAVE", doble_duenos.LLAVE_MERCADEO),
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
             mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", doble_sesiones.LLAVE_ESCRITURA),
             mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5),       # el tope de producción es 10 s; aquí, el del doble lento (1.5 s) lo pasa

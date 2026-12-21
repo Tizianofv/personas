@@ -63,6 +63,7 @@ class DobleSesiones:
         self.falla_en = None         # (metodo, cuál vez): esa vez responde 500 SIN guardar (la base no contesta), como `_con_falla`
         self.falla_escritura_503 = False   # las escrituras contestan 503 «no se guardó nada» (la base de Sesiones cae): como el real
         self._cuenta = 0
+        self.duenos = None           # el doble de los dueños (P7): las rutas /api/servicio/ las contesta él, en este mismo servidor
 
     # --- lo que contesta ---
 
@@ -165,6 +166,9 @@ class DobleSesiones:
 
             def _atender(self, metodo):
                 ruta = urllib.parse.urlsplit(self.path)
+                if ruta.path.startswith("/api/servicio/") and doble.duenos is not None:
+                    doble.pedidos_servidos += 1
+                    return doble.duenos.despachar(self, ruta.path, self._cuerpo())
                 id_ruta = None
                 if ruta.path.startswith(RUTA + "/"):
                     id_ruta = ruta.path[len(RUTA) + 1:]

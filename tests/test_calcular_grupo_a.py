@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
+import doble_duenos  # noqa: E402  (P7: sesiones, Mercadeo y asistencias por la ruta de cada dueño)
 import personas  # noqa: E402
 import personas_cuenta  # noqa: E402
 import personas_escrituras  # noqa: E402
@@ -48,9 +49,16 @@ class Corrida:
     def __init__(self, **kw):
         self.doble = doble_escrituras.DobleEscrituras(**kw)
         self.url = self.doble.arrancar()
+        # Los dueños (P7): sesiones, envíos de Mercadeo y asistencias por su ruta, sobre las mismas tablas que NocoDB ve.
+        self.duenos = doble_duenos.DobleDuenos(self.doble.tablas[doble_nocodb.T_SESIONES], self.doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
+                                               asistencias=self.doble.tablas[doble_nocodb.T_ASISTENCIAS]).start()
         self.parches = [
             mock.patch.object(base, "NOCODB_BASE", self.url),
             mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
+            mock.patch.object(base, "SESIONES_BASE", self.duenos.direccion),
+            mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_duenos.LLAVE_SESIONES),
+            mock.patch.object(base, "MERCADEO_URL", self.duenos.direccion),
+            mock.patch.object(base, "MERCADEO_ENVIOS_PERSONAS_LLAVE", doble_duenos.LLAVE_MERCADEO),
             mock.patch.object(base, "T_PERSONAS_ANOTACIONES", doble_nocodb.TABLA_ANOTACIONES),
             mock.patch.object(base, "T_BANDEJA_PERSONAS", doble_nocodb.T_BANDEJA),
             mock.patch.object(base, "hoy_str", lambda: FECHA),
@@ -68,6 +76,7 @@ class Corrida:
     def __exit__(self, *a):
         for p in reversed(self.parches):
             p.stop()
+        self.duenos.stop()
         self.doble.parar()
 
     def escrituras(self):

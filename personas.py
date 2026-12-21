@@ -27,6 +27,7 @@ import urllib.request
 from datetime import date, timedelta, timezone
 from datetime import datetime as _fecha_hora      # con alias: `datetime` es un nombre que las pruebas reasignan en el servidor y aquí se escribiría `_base.datetime`
 import asistencias_sesiones   # las asistencias: Sesiones (P6 de cerrar-nocodb)
+import lecturas_duenos        # lo que se lee de los dueños por su ruta: sesiones por teléfono y envíos de Mercadeo (P7)
 import base as _base   # la base de Personas (constantes y cliente de NocoDB); antes era `S.` de server.py
 
 
@@ -528,15 +529,18 @@ def _dia_de_checkin(v):
 
 
 def _portal_leer_asistencias(persona_id=None):
-    """LECTOR LAXO de producción: los check-ins (`persona_id`, `checkin_at`) de TODAS las fichas, o solo de una, página por página hasta la última.
+    """LECTOR LAXO de producción: los check-ins (`persona_id`, `checkin_at`) de TODAS las fichas (por NocoDB, página por página hasta la última),
+    o solo de una ficha (por Sesiones, `asistencias_sesiones.leer_de_persona`, P7: Sesiones no tiene la lista de todas).
     Estricta como `_portal_leer_todas` (una respuesta sin saber si hay más páginas, o con un total que no coincide, levanta), PERO SIN TOPE DE PÁGINAS:
     con un `isLastPage` que nunca llega, no termina. La usan la lista de producción (`portal_personas_con_actividad()` sin `leer_asistencias`) y la
     ficha abierta. La ruta de Mercadeo (`personas_lectura.pagina`) NO la usa: lee con `_portal_leer_asistencias_estricta`."""
+    if persona_id is not None:
+        # Una ficha: Sesiones la da por su ruta (P7). Un fallo sube, como antes con NocoDB: quien llama lo cuenta como no leído.
+        return asistencias_sesiones.leer_de_persona(int(persona_id))
+    # TODAS las fichas: Sesiones no tiene ruta para eso (su GET exige `persona_id`), así que esta lectura sigue por NocoDB (P7 sin cerrar).
     filas, desde = [], 0
     while True:
         q = {"fields": "persona_id,checkin_at", "limit": 200, "offset": desde}
-        if persona_id is not None:
-            q["where"] = f"(persona_id,eq,{int(persona_id)})"
         pag = _base.nc("GET", f"/api/v2/tables/{_base.T_ASISTENCIAS}/records", query=q)
         info = pag.get("pageInfo") if isinstance(pag, dict) else None
         if not isinstance(info, dict) or not isinstance(info.get("isLastPage"), bool):
@@ -1365,6 +1369,29 @@ def _celda_es_el_numero(celda, nuevo):
     return normalizar_telefono(celda) == nuevo
 
 
+def _reservas_de_telefonos(claves):
+    """`{clave: n}`: cuántas sesiones tiene cada teléfono (clave canónica de `clave_telefono`), contado por Sesiones en su ruta
+    (P7). Si no se pudo medir, `None` para todas: nunca 0 por defecto. Sin llave o sin dirección, también `None`."""
+    claves = list(dict.fromkeys(claves))
+    if not claves:
+        return {}
+    try:
+        _filas, conteo = lecturas_duenos.sesiones_de_telefonos(claves)
+        return {c: conteo[c] for c in claves}
+    except Exception as e:  # noqa: BLE001 — el tipo solo: el mensaje puede traer el teléfono
+        print(f"[warn] no se pudo medir las reservas ({type(e).__name__})")
+        return {c: None for c in claves}
+
+
+def _visitas_de_ficha(ficha_id):
+    """Cuántas asistencias tiene la ficha, por Sesiones (`GET /api/asistencias?persona_id=`, P7). `None` si no se pudo medir."""
+    try:
+        return len(asistencias_sesiones.leer_de_persona(int(ficha_id)))
+    except Exception as e:  # noqa: BLE001 — el tipo solo
+        print(f"[warn] no se pudieron medir las visitas ({type(e).__name__})")
+        return None
+
+
 def _contar_filas(tabla, donde, campo):
     """Cuántas filas de `tabla` cumplen `donde` (`pageInfo.totalRows`, que NocoDB trae siempre: medido en
     producción el 7-oct-2026 sobre `sesiones`, `conversaciones` y `personas`), o `None` si no se pudo medir."""
@@ -1431,7 +1458,8 @@ def medir_atado_al_telefono(viejo, fila):
     # 🔴 Una celda que no es un teléfono en dígitos (trae `)`, `,`, letras…) NO se mete en una consulta
     # `where`: saldría mal armada y daría un conteo equivocado. Ahí la respuesta es «no se pudo medir».
     consultable = bool(re.fullmatch(r"\d+", str(viejo)))
-    return {"reservas": (_contar_filas(_base.T_SESIONES, f"(telefono_cliente,eq,{viejo})", "Id") if consultable else None),
+    clave = clave_telefono(viejo) if consultable else None
+    return {"reservas": (_reservas_de_telefonos([clave])[clave] if clave else None),
             "mensajes": (_contar_conversaciones(numero) if numero else None),
             "credito": credito, "libro_en_natalia": True}
 
@@ -3488,8 +3516,9 @@ def _union_contacto(grupo, q, s):
     if len(vistos) > UNION_CAPACIDAD:
         opciones = [dict(e, clave=k) for k, e in vistos.items()]
         if grupo == "telefonos":
+            reservas = _reservas_de_telefonos([o["clave"] for o in opciones if o["clave"].isdigit()])
             for o in opciones:
-                o["reservas"] = _contar_filas(_base.T_SESIONES, f"(telefono_cliente,eq,{o['clave']})", "Id") if o["clave"].isdigit() else None
+                o["reservas"] = reservas.get(o["clave"]) if o["clave"].isdigit() else None
         for o in opciones:
             o.pop("clave")
         tq = _union_texto(q.get(cols[0]))
@@ -3626,7 +3655,7 @@ def _borrar_envios_vivos_de(ficha_id):
     """Los envíos de Mercadeo que todavía pueden salir y que llevan a esta ficha. `ficha_ids` se lee como enteros («8,9»): un
     `like` trae de más (un «18» para el 8) y aquí se filtra por valor exacto. Un estado que no está en la lista cuenta como vivo."""
     vivos = _borrar_envios_vivos()
-    filas = _base.nc_list_all(_base.T_MERCADEO_ENVIOS, {"where": f"(ficha_ids,like,%{int(ficha_id)}%)", "fields": "Id,ficha_ids,estado"})
+    filas = lecturas_duenos.envios_de_fichas([int(ficha_id)])          # Mercadeo, por su ruta (P7); levanta si no se pudo leer
     salida = []
     for e in filas:
         ids = {int(x) for x in re.split(r"[,\s]+", str(e.get("ficha_ids") or "").strip()) if x.isdigit()}
@@ -3741,20 +3770,17 @@ def revisar_borrado(ficha_id):
     except Exception:  # noqa: BLE001 — la puerta de abajo lo cuenta como no medido
         cuelga["reservas"] = cuelga["reservas_por_venir"] = None
 
-    cuelga["visitas"] = _contar_filas(_base.T_ASISTENCIAS, f"(persona_id,eq,{int(ficha_id)})", "Id")
+    cuelga["visitas"] = _visitas_de_ficha(ficha_id)
 
     cuelga["mensajes"] = _borrar_mensajes(fila, tels)
 
-    if not _base.T_MERCADEO_ENVIOS:
+    try:
+        vivos = _borrar_envios_vivos_de(ficha_id)
+        cuelga["envios_por_salir"] = len(vivos)
+        if vivos:
+            para("envio_por_salir", "Tiene un mensaje de Mercadeo por salir.")
+    except Exception:  # noqa: BLE001 — la puerta de abajo lo cuenta como no medido
         cuelga["envios_por_salir"] = None
-    else:
-        try:
-            vivos = _borrar_envios_vivos_de(ficha_id)
-            cuelga["envios_por_salir"] = len(vivos)
-            if vivos:
-                para("envio_por_salir", "Tiene un mensaje de Mercadeo por salir.")
-        except Exception:  # noqa: BLE001 — la puerta de abajo lo cuenta como no medido
-            cuelga["envios_por_salir"] = None
 
     permiso = _permiso_de_la_ficha_sin_levantar(ficha_id)
     if permiso is None:
