@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
+import doble_sesiones  # noqa: E402
 import personas  # noqa: E402
 import personas_cuenta  # noqa: E402
 import personas_portal_escritura  # noqa: E402
@@ -110,14 +111,23 @@ class Corrida:
     """Un doble de NocoDB en modo de unión, con el estado de partida del escenario, y el apuntado de la base hacia él. Reloj fijo y
     cachés limpias. Una corrida por lado (la unión y el cálculo), cada una con su doble."""
 
-    def __init__(self, enlaces=None, tablas=None, caidas=()):
+    def __init__(self, enlaces=None, tablas=None, caidas=(), sesiones_kw=None):
         self.doble = doble_escrituras.DobleEscrituras(union=True, enlaces=enlaces, caidas=caidas, parejas=PAREJAS)
         for tabla, filas in (tablas or {}).items():
             self.doble.tablas[tabla] = copy.deepcopy(filas)
         self.url = self.doble.arrancar()
+        # Las asistencias son de Sesiones (P6): su doble guarda en la MISMA lista que NocoDB usa para `asistencias`.
+        self.sesiones = doble_sesiones.DobleSesiones(self.doble.tablas[base.T_ASISTENCIAS], self._anotar_sesiones,
+                                                     caidas=tuple(m for m in caidas if m == "GET"), **(sesiones_kw or {}))
+        self.url_sesiones = self.sesiones.arrancar()
+        self.doble.sesiones = self.sesiones      # `_con_falla` (las pruebas de cortes) apunta a Sesiones cuando la falla es de asistencias
         self.parches = [
             mock.patch.object(base, "NOCODB_BASE", self.url),
             mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
+            mock.patch.object(base, "SESIONES_BASE", self.url_sesiones),
+            mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
+            mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", doble_sesiones.LLAVE_ESCRITURA),
+            mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5),       # el tope de producción es 10 s; aquí, el del doble lento (1.5 s) lo pasa
             mock.patch.object(base, "T_UNIONES_PERSONAS", T_U),
             mock.patch.object(base, "hoy_str", lambda: FECHA),
             mock.patch.object(personas, "_ahora_utc", lambda: AHORA),
@@ -132,9 +142,15 @@ class Corrida:
     def __exit__(self, *a):
         for p in reversed(self.parches):
             p.stop()
+        self.sesiones.parar()
         self.doble.parar()
         _limpiar_caches()
         return False
+
+    def _anotar_sesiones(self, metodo, ruta, cuerpo, codigo):
+        """Una escritura de Sesiones, en la forma de NocoDB que lee `escrituras()` (la tabla de asistencias, sin enlace)."""
+        self.doble.pedidos.append({"metodo": metodo, "ruta": "/api/v2/tables/%s/records" % base.T_ASISTENCIAS, "query": {},
+                                   "cuerpo": cuerpo, "origen": "sesiones", "codigo": codigo})
 
     def escrituras(self):
         """Lo que salió a NocoDB como escritura, en la forma de la App: una fila por registro (sin `Id`); un enlace, una fila por pedido
@@ -156,9 +172,9 @@ class Corrida:
         return filas
 
 
-def correr_union(cuerpo, enlaces=None, tablas=None, caidas=()):
+def correr_union(cuerpo, enlaces=None, tablas=None, caidas=(), sesiones_kw=None):
     """La unión de verdad (`responder` del portal, con la escritura), contra un doble. Devuelve `(código, cuerpo, corrida)`."""
-    with Corrida(enlaces=enlaces, tablas=tablas, caidas=caidas) as c:
+    with Corrida(enlaces=enlaces, tablas=tablas, caidas=caidas, sesiones_kw=sesiones_kw) as c:
         codigo, datos = personas_portal_escritura.responder("unir", RUTA, ("11",), json.dumps(cuerpo).encode(), QUIEN)
         return codigo, datos, c
 

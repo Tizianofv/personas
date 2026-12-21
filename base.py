@@ -42,6 +42,14 @@ NOCODB_TOKEN = os.environ.get("NOCODB_TOKEN", "").strip()
 NATALIA_BASE = os.environ.get("NATALIA_BASE", "https://natalia-py-production.up.railway.app").strip().rstrip("/")
 PERSONAS_CONVERSACIONES_LLAVE = os.environ.get("PERSONAS_CONVERSACIONES_LLAVE", "").strip()
 
+# Sesiones (la App de registro, `registro-cds`) es dueña de las asistencias (P6 de `cerrar-nocodb`): Personas las pide por ruta
+# (`asistencias_sesiones.py`). La dirección por omisión es la de producción; la variable la cambia. Sin llave, no se llama.
+# El tope de espera es un número de diseño, no medido.
+SESIONES_BASE = os.environ.get("SESIONES_BASE", "https://registro-cds-production.up.railway.app").strip().rstrip("/")
+PERSONAS_LECTURA_LLAVE = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
+PERSONAS_REGISTRO_ESCRITURA_LLAVE = os.environ.get("PERSONAS_REGISTRO_ESCRITURA_LLAVE", "").strip()
+SESIONES_TOPE_SEG = 10
+
 T_SESIONES = "mja78x7qcagta8z"
 
 T_PERSONAS = "mhh7qqeru2ez8q1"

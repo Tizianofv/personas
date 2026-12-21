@@ -26,6 +26,7 @@ import unicodedata
 import urllib.request
 from datetime import date, timedelta, timezone
 from datetime import datetime as _fecha_hora      # con alias: `datetime` es un nombre que las pruebas reasignan en el servidor y aquí se escribiría `_base.datetime`
+import asistencias_sesiones   # las asistencias: Sesiones (P6 de cerrar-nocodb)
 import base as _base   # la base de Personas (constantes y cliente de NocoDB); antes era `S.` de server.py
 
 
@@ -4343,9 +4344,8 @@ def _union_leer_enlace(tabla, enlace, registro):
 
 
 def _union_asistencias_de(ficha_id):
-    """Las asistencias de una ficha, por `persona_id`, de menor a mayor `Id`."""
-    filas = _base.nc_list_all(_base.T_ASISTENCIAS, {"where": f"(persona_id,eq,{int(ficha_id)})",
-                                            "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id"})
+    """Las asistencias de una ficha, por `persona_id`, de menor a mayor `Id`. Las pide a Sesiones (P6): solo lee."""
+    filas = asistencias_sesiones.leer_de_persona(int(ficha_id))
     for a in filas:
         if isinstance(a.get("Id"), bool) or not isinstance(a.get("Id"), int):
             raise ValueError("una asistencia no trae su Id")
@@ -4495,28 +4495,17 @@ def _union_desligar(tabla, enlace, registro, destinos, solo_contar=False, planea
     _base.nc_unlink(tabla, enlace, registro, destinos)
 
 
-def _union_asegurar_enlace(tabla, enlace, registro, destino, solo_contar=False, planeados=None):
-    if destino not in _union_leer_enlace(tabla, enlace, registro):
-        _union_ligar(tabla, enlace, registro, [destino], solo_contar, planeados)
-
-
 def _union_crear_asistencia(entrada, qid, titulo):
-    """Una asistencia de `qid` en la sesión de `entrada`, con el mismo `POST` y los mismos enlaces de `hacer_checkin`."""
-    rec = _base.nc("POST", f"/api/v2/tables/{_base.T_ASISTENCIAS}/records", body={
-        "titulo": titulo, "checkin_at": entrada["checkin_at"], "registrado_por": entrada["registrado_por"],
-        "persona_id": qid, "sesion_id": entrada["sesion"]})
-    aid = rec.get("Id") if isinstance(rec, dict) else None
-    if isinstance(aid, bool) or not isinstance(aid, int):
-        raise ValueError("la asistencia nueva no trajo su Id")
-    _union_ligar(_base.T_ASISTENCIAS, _base.L_ASIS_PERSONA, aid, [qid])
-    _union_ligar(_base.T_ASISTENCIAS, _base.L_ASIS_SESION, aid, [entrada["sesion"]])
+    """Una asistencia de `qid` en la sesión de `entrada`, con la fecha que tenía (P6: la pide a Sesiones, que la crea con sus dos
+    columnas de enlace). Si esa ficha ya tenía una en esa sesión, Sesiones no crea otra: devuelve su Id (`ya_estaba`)."""
+    aid, _ya_estaba = asistencias_sesiones.alta(entrada["sesion"], qid, entrada["checkin_at"], titulo or "", entrada["registrado_por"])
     return aid
 
 
 def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
-    """Paso 2. Por cada asistencia del plan: si la que queda no tiene una en esa sesión se le crea, y después se borra la de la que sobra.
-    Con `solo_contar` (P11-6f): crear una asistencia nueva no se predice (su `Id` lo asigna la base y es el registro de sus enlaces): se
-    levanta `SinCalculoDeUnion`. Lo demás queda en `planeados`."""
+    """Paso 2. Por cada asistencia del plan: si la que queda no tiene una en esa sesión se le pide a Sesiones (P6: `POST`, que no
+    duplica), y después se borra la de la que sobra, por NocoDB (Sesiones no tiene ruta de borrado con la llave de Personas: pendiente).
+    Con `solo_contar` (P11-6f): crear una asistencia nueva no se predice: se levanta `SinCalculoDeUnion`. Lo demás queda en `planeados`."""
     de_s = {}
     for a in _union_asistencias_de(sid):
         de_s.setdefault(a["sesion_id"], []).append(a)
@@ -4533,10 +4522,6 @@ def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
             if solo_contar:
                 raise SinCalculoDeUnion("asistencia_nueva")
             de_q[ses] = [{"Id": _union_crear_asistencia(e, qid, plan["titulo_q"])}]
-        elif e["accion"] == "mover":
-            aid = de_q[ses][0]["Id"]
-            _union_asegurar_enlace(_base.T_ASISTENCIAS, _base.L_ASIS_PERSONA, aid, qid, solo_contar, planeados)
-            _union_asegurar_enlace(_base.T_ASISTENCIAS, _base.L_ASIS_SESION, aid, ses, solo_contar, planeados)
         for a in de_s[ses]:
             _union_nc(solo_contar, planeados, "DELETE", _base.T_ASISTENCIAS, {"Id": a["Id"]})
         de_s[ses] = []
@@ -4947,11 +4932,10 @@ def _deshacer_sobra(antes, qid, sid, rechazadas, contactos_de_q, solo_contar=Fal
 
 
 def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
-    """Paso c. Por cada asistencia del plan: si la que sobró no tiene una en esa sesión se le crea, y después, si la unión se la había traído
-    (`mover`), se borra la de la que quedó.
-    Con `solo_contar` (P11-6f): crear una asistencia en la que sobró no se predice (su `Id` lo asigna la base y es el registro de sus enlaces):
-    se levanta `SinCalculoDeUnion("asistencia_nueva")`, el mismo motivo que `unir` usa para la asistencia nueva de la que queda. Lo demás
-    (los enlaces de una asistencia que ya está, y el `DELETE` de la que quedó) queda en `planeados`."""
+    """Paso c. Por cada asistencia del plan: si la que sobró no tiene una en esa sesión se le pide a Sesiones (P6, `POST`), y después, si la
+    unión se la había traído (`mover`), se borra la de la que quedó (NocoDB, pendiente de ruta de borrado en Sesiones).
+    Con `solo_contar` (P11-6f): crear una asistencia en la que sobró no se predice: se levanta `SinCalculoDeUnion("asistencia_nueva")`,
+    el mismo motivo que `unir` usa para la asistencia nueva de la que queda. Lo demás (el `DELETE` de la que quedó) queda en `planeados`."""
     de_s, de_q = {}, {}
     for destino, ficha in ((de_s, sid), (de_q, qid)):
         for a in _union_asistencias_de(ficha):
@@ -4962,10 +4946,6 @@ def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
             if solo_contar:
                 raise SinCalculoDeUnion("asistencia_nueva")
             de_s[ses] = [{"Id": _union_crear_asistencia(e, sid, e.get("titulo"))}]
-        else:
-            aid = de_s[ses][0]["Id"]
-            _union_asegurar_enlace(_base.T_ASISTENCIAS, _base.L_ASIS_PERSONA, aid, sid, solo_contar, planeados)
-            _union_asegurar_enlace(_base.T_ASISTENCIAS, _base.L_ASIS_SESION, aid, ses, solo_contar, planeados)
         if e["accion"] == "mover":
             for a in de_q.get(ses, []):
                 _union_nc(solo_contar, planeados, "DELETE", _base.T_ASISTENCIAS, {"Id": a["Id"]})

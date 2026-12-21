@@ -1,0 +1,198 @@
+# -*- coding: utf-8 -*-
+"""DOBLE DE SESIONES PARA LAS ASISTENCIAS (P6 de `cerrar-nocodb`): contesta las rutas `/api/asistencias` como las contesta la App de
+registro (`server.py` → `asistencias_servicio`, commit `abcbc2aa`). Solo en 127.0.0.1.
+
+Contrato que imita (lo comprueba `tests/test_doble_sesiones.py` contra el texto de la App, y el banco de Sesiones lo mide contra la
+App de verdad):
+  · GET  /api/asistencias?persona_id=N  cabecera X-Personas-Lectura-Llave       → 200 lista (de menor a mayor Id) | 401 | 400 sin N | 503 si la base cae
+  · POST /api/asistencias  cabecera X-Personas-Registro-Escritura-Llave            → 201 {ok, Id, ya_estaba: false} | 200 {ok, Id, ya_estaba: true} | 401 | 400
+  · la llave se mira ANTES de leer el cuerpo; sin llave o con otra, nada se lee ni se escribe.
+
+Las filas viven en `filas`, la MISMA lista que el doble de NocoDB usa para `asistencias` (`tablas[T_ASISTENCIAS]`): lo que escribe
+Sesiones lo ve NocoDB y al revés. Cada pedido se anota con `anotar(metodo, ruta, cuerpo, codigo)` en la corrida, para que `escrituras()` lo cuente.
+
+Fallas (lo que pide el encargo):
+  · `caida=True`: el puerto no escucha (conexión rechazada) → el cliente levanta `SesionesNoContesto`.
+  · `corte_tras_guardar=True`: el POST o el PATCH SÍ se guarda, y la conexión se corta antes de la respuesta.
+  · `lenta=True`: la respuesta a una ESCRITURA llega después del tope (`base.SESIONES_TOPE_SEG`, bajado en la prueba); ya quedó guardada.
+  · `caidas=("GET",)`: la lectura contesta 503 `lectura_fallida`.
+"""
+import http.server
+import json
+import threading
+import time
+import urllib.parse
+
+LLAVE_LECTURA = "llave-lectura-personas-prueba"
+LLAVE_ESCRITURA = "llave-escritura-personas-prueba"
+RUTA = "/api/asistencias"
+T_ASISTENCIAS = "mt5snh0plx7z0ga"
+
+
+def _fecha_valida(texto):
+    """Lo que acepta Sesiones (`sesiones_asistencias._fecha_utc`): ISO con o sin zona, con «Z» o con espacio."""
+    import datetime as _dt
+    t = texto.strip()
+    if not t:
+        return False
+    if t.endswith("Z"):
+        t = t[:-1] + "+00:00"
+    try:
+        _dt.datetime.fromisoformat(t.replace(" ", "T"))
+    except ValueError:
+        return False
+    return True
+
+
+class DobleSesiones:
+    def __init__(self, filas, anotar, caidas=(), corte_tras_guardar=False, lenta=False, pausa_lenta=1.5):
+        """`anotar(metodo, ruta, cuerpo, codigo)` recibe cada pedido que se contesta (no los cortados antes de guardar)."""
+        self.filas = filas
+        self.anotar = anotar
+        self.caidas = set(caidas)
+        self.corte_tras_guardar = corte_tras_guardar
+        self.lenta = lenta
+        self.pausa_lenta = pausa_lenta
+        self.servidor = None
+        self.hilo = None
+        self.pedidos_servidos = 0
+        self.peticiones = []         # el método de cada pedido que llegó (también los rechazados por llave)
+        self.cortes = 0
+        self.falla_en = None         # (metodo, cuál vez): esa vez responde 500 SIN guardar (la base no contesta), como `_con_falla`
+        self.falla_escritura_503 = False   # las escrituras contestan 503 «no se guardó nada» (la base de Sesiones cae): como el real
+        self._cuenta = 0
+
+    # --- lo que contesta ---
+
+    def _siguiente_id(self):
+        return max([int(f["Id"]) for f in self.filas] + [0]) + 1
+
+    def _leer(self, persona_id):
+        return sorted([dict(f) for f in self.filas if str(f.get("persona_id")) == str(persona_id)], key=lambda f: f["Id"])
+
+    def _alta(self, cuerpo):
+        titulo = cuerpo["titulo"]
+        for f in self.filas:
+            if str(f.get("persona_id")) == str(cuerpo["persona_id"]) and str(f.get("sesion_id")) == str(cuerpo["sesion_id"]):
+                return 200, {"ok": True, "Id": f["Id"], "ya_estaba": True}
+        nueva = {"Id": self._siguiente_id(), "titulo": titulo, "checkin_at": cuerpo["checkin_at"],
+                 "registrado_por": cuerpo.get("registrado_por") or "", "persona_id": cuerpo["persona_id"],
+                 "sesion_id": cuerpo["sesion_id"]}
+        self.filas.append(nueva)
+        return 201, {"ok": True, "Id": nueva["Id"], "ya_estaba": False}
+
+    def responder(self, metodo, query, cabeceras, cuerpo_crudo):
+        """(código, cuerpo, cortar). `cortar` = se guarda pero no se contesta."""
+        if metodo == "GET":
+            llave, cabecera = LLAVE_LECTURA, "X-Personas-Lectura-Llave"
+        else:
+            llave, cabecera = LLAVE_ESCRITURA, "X-Personas-Registro-Escritura-Llave"
+        if cabeceras.get(cabecera) != llave:
+            if metodo != "GET":
+                cuerpo_crudo()   # como la App: la llave se mira antes, y el cuerpo se lee igual para no descuadrar la conexión
+            return 401, {"error": "llave de servicio inválida"}, False
+        if metodo == "GET":
+            if "GET" in self.caidas:
+                return 503, {"error": "No se pudieron leer las asistencias ahora.", "lectura_fallida": True}, False
+            try:
+                persona = int(query.get("persona_id", [""])[0])
+            except ValueError:
+                return 400, {"error": "falta persona_id (un número)"}, False
+            return 200, self._leer(persona), False
+        cuerpo = cuerpo_crudo()
+        if self.falla_en and self.falla_en[0] == metodo:
+            self._cuenta += 1
+            if self._cuenta == self.falla_en[1]:
+                return 500, {"error": "doble: la base no contesta"}, False
+        if metodo == "POST":
+            if not isinstance(cuerpo, dict):
+                return 400, {"error": "El cuerpo tiene que ser un objeto JSON"}, False
+            if not isinstance(cuerpo.get("titulo"), str):
+                return 400, {"error": "titulo tiene que ser texto"}, False
+            for que in ("persona_id", "sesion_id"):
+                v = cuerpo.get(que)
+                if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+                    return 400, {"error": "%s tiene que ser un número entero positivo" % que}, False
+            if not isinstance(cuerpo.get("checkin_at"), str):
+                return 400, {"error": "checkin_at tiene que ser una fecha-hora"}, False
+            if not _fecha_valida(cuerpo["checkin_at"]):
+                return 400, {"error": "checkin_at no es una fecha-hora"}, False
+            if self.falla_escritura_503:
+                return 503, {"error": "Ahora mismo NO se puede guardar: la base de datos de Sesiones no está respondiendo.",
+                             "solo_lectura": True, "sin_confirmar": False}, False
+            codigo, datos = self._alta(cuerpo)
+            return codigo, datos, self.corte_tras_guardar
+        return 405, {"error": "doble: PATCH no lo usa Personas en P6"}, False
+
+    # --- el servidor ---
+
+    def arrancar(self):
+        doble = self
+
+        class Manejador(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *a):
+                pass
+
+            def _cuerpo(self):
+                """El cuerpo JSON, leído una sola vez (la llave se mira antes, y el cuerpo se anota igual)."""
+                if not hasattr(self, "_leido"):
+                    largo = int(self.headers.get("Content-Length") or 0)
+                    crudo = self.rfile.read(largo) if largo else b""
+                    try:
+                        self._leido = json.loads(crudo.decode("utf-8")) if crudo else None
+                    except ValueError:
+                        self._leido = None
+                return self._leido
+
+            def _atender(self, metodo):
+                ruta = urllib.parse.urlsplit(self.path)
+                if ruta.path != RUTA:
+                    return self._enviar(404, {"error": "doble: ruta no es de asistencias"})
+                doble.pedidos_servidos += 1
+                doble.peticiones.append(metodo)
+                if metodo in doble.caidas and metodo != "GET":
+                    self.close_connection = True      # se corta antes de guardar: nada queda escrito
+                    return
+                query = urllib.parse.parse_qs(ruta.query)
+                cabeceras = {k: v for k, v in self.headers.items()}
+                codigo, cuerpo, cortar = doble.responder(metodo, query, cabeceras, self._cuerpo)
+                if metodo != "GET":                   # lo que se anota son las escrituras (las lecturas no cambian nada)
+                    doble.anotar(metodo, RUTA, self._leido if hasattr(self, "_leido") else None, codigo)
+                if doble.lenta and metodo != "GET":   # lenta: la escritura ya se guardó, y la respuesta llega tarde
+                    time.sleep(doble.pausa_lenta)
+                if cortar:
+                    doble.cortes += 1                 # guardado, y la respuesta no llega
+                    self.close_connection = True
+                    return
+                return self._enviar(codigo, cuerpo)
+
+            def _enviar(self, codigo, cuerpo):
+                datos = json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
+                self.send_response(codigo)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+            def do_GET(self):
+                self._atender("GET")
+
+            def do_POST(self):
+                self._atender("POST")
+
+            def do_PATCH(self):
+                self._atender("PATCH")
+
+        self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
+        self.servidor.daemon_threads = True
+        self.hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
+        self.hilo.start()
+        return "http://127.0.0.1:%d" % self.servidor.server_address[1]
+
+    def parar(self):
+        if self.servidor:
+            self.servidor.shutdown()
+            self.servidor.server_close()
+            self.servidor = None

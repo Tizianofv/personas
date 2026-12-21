@@ -61,7 +61,11 @@ RUTA_PERSONAS = r"/api/v2/tables/%s/records" % re.escape(base.T_PERSONAS)
 
 
 def _con_falla(doble, metodo, patron, cuantas):
-    """La `cuantas`-ésima vez que llega `metodo` a una ruta que casa con `patron`, la base no contesta (500). El pedido queda apuntado."""
+    """La `cuantas`-ésima vez que llega `metodo` a una ruta que casa con `patron`, la base no contesta (500). El pedido queda apuntado.
+    Las asistencias son de Sesiones (P6): su falla de escritura va a ese doble."""
+    if metodo in ("POST", "PATCH") and re.search(patron, "/api/v2/tables/%s/records" % base.T_ASISTENCIAS) and getattr(doble, "sesiones", None):
+        doble.sesiones.falla_en = (metodo, cuantas)
+        return
     original = doble.responder
     cuenta = [0]
     # La lectura de Personas ya no pasa por el doble: su falla es la de la puerta de Postgres (`base.leer_personas_pg`), con la misma cuenta.

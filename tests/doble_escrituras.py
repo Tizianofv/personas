@@ -276,7 +276,8 @@ class DobleEscrituras:
             if metodo == "DELETE" and id_ruta is None:
                 # P11-6f: la unión quita asistencias de la ficha que sobra (un DELETE de filas por su Id, en una lista o una sola fila; que NocoDB real acepte una lista de {Id} es declarado, sin medir contra NocoDB)
                 ids = {f.get("Id") for f in (cuerpo if isinstance(cuerpo, list) else [cuerpo]) if isinstance(f, dict)}
-                self.tablas[tabla] = [f for f in self.tablas[tabla] if f.get("Id") not in ids]
+                # En el mismo objeto de la lista (no una lista nueva): el doble de Sesiones (P6) guarda las asistencias en esa misma lista.
+                self.tablas[tabla][:] = [f for f in self.tablas[tabla] if f.get("Id") not in ids]
                 return 200, {}
             self.errores.append("método no soportado en el doble de escrituras: %s %s" % (metodo, ruta))
             return 405, {"msg": "doble: método no soportado"}

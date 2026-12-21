@@ -49,6 +49,7 @@ sys.path.insert(0, str(RAIZ))
 
 import pg_prueba
 import doble_escrituras  # noqa: E402
+import doble_sesiones  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402
 import personas_pagina  # noqa: E402
 import servidor  # noqa: E402
@@ -146,12 +147,18 @@ class Mundo:
         self.doble = doble_escrituras.DobleEscrituras(**(doble_kwargs or {}))     # `doble_kwargs`: p. ej. {"union": True} (pieza 3c)
         url_doble = self.doble.arrancar()
         self.sesiones = SesionesFalso()
+        # Las asistencias son de Sesiones (P6): su doble guarda en la lista que el doble de NocoDB usa para `asistencias`.
+        self.doble.tablas.setdefault(doble_sesiones.T_ASISTENCIAS, [])
+        self.sesiones_asistencias = doble_sesiones.DobleSesiones(self.doble.tablas[doble_sesiones.T_ASISTENCIAS], self._anotar_asistencias)
+        url_sesiones_asistencias = self.sesiones_asistencias.arrancar()
         self.puerto = _libre()
         entorno = dict(esc.ENTORNO_MINIMO)
         entorno.update(esc.ENTORNO_BASE)
         entorno.update({"HOST": "127.0.0.1", "PORT": str(self.puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
                         "APP_PIN": "pin-de-prueba", "PYTHONUNBUFFERED": "1", "CREDENCIALES_CANJE_URL": self.sesiones.url if con_sesiones else "",
-                        "CREDENCIALES_LLAVE_SERVICIO": LLAVE_CANJE, "PERSONAS_LLAVE_SESION": LLAVE_SESION})
+                        "CREDENCIALES_LLAVE_SERVICIO": LLAVE_CANJE, "PERSONAS_LLAVE_SESION": LLAVE_SESION,
+                        "SESIONES_BASE": url_sesiones_asistencias, "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
+                        "PERSONAS_REGISTRO_ESCRITURA_LLAVE": doble_sesiones.LLAVE_ESCRITURA})
         entorno.update(entorno_extra or {})
         self.registro = tempfile.TemporaryFile()           # lo que el servidor imprime (`[PORTAL-PERSONA-EDITADA] … quien=…`)
         entorno = pg_prueba.con_url(entorno)
@@ -167,6 +174,11 @@ class Mundo:
                 time.sleep(0.2)
         raise RuntimeError("el servidor no levantó")
 
+    def _anotar_asistencias(self, metodo, ruta, cuerpo, codigo):
+        """Una escritura de asistencias de Sesiones, en la forma de NocoDB que lee `_escrituras` (así las pruebas la cuentan igual)."""
+        self.doble.pedidos.append({"metodo": metodo, "ruta": "/api/v2/tables/%s/records" % doble_sesiones.T_ASISTENCIAS, "query": {},
+                                   "cuerpo": cuerpo, "origen": "sesiones", "codigo": codigo})
+
     def salida(self):
         self.registro.flush()
         self.registro.seek(0)
@@ -179,6 +191,7 @@ class Mundo:
         self.registro.close()
         self.doble.parar()
         self.sesiones.parar()
+        self.sesiones_asistencias.parar()
 
     def entrar(self, boleto):
         """Entra de verdad por `/entrar-personas` y devuelve la cabecera `Cookie` lista, o None si no hubo cookie."""
