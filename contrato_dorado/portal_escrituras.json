@@ -88,17 +88,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,5)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -557,17 +546,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/6"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,6)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -1033,17 +1011,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/7"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,7)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -1896,17 +1863,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,8)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -2640,17 +2596,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -3496,17 +3441,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -3966,17 +3900,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -5267,16 +5190,6 @@
                 "offset": "0"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             }
           ],
           "quien": "Ana Pérez",
@@ -5329,16 +5242,6 @@
                 "offset": "0"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             }
           ],
           "quien": "Ana Pérez",
@@ -5560,17 +5463,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -6109,17 +6001,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,5)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -6587,17 +6468,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -7449,17 +7319,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -7894,17 +7753,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -8632,17 +8480,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/5"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,5)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -9686,17 +9523,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -10161,17 +9987,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -10657,17 +10472,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,5)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -11129,17 +10933,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/6"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,6)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -11614,17 +11407,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,5)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -12082,17 +11864,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -14661,37 +14432,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -14708,17 +14448,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -14830,37 +14559,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -14877,17 +14575,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -15229,53 +14916,11 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770002)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770002)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770002)"
               },
               "ruta": "/api/v2/tables/mtfpik394m8r7ih/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%2%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -15399,53 +15044,11 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770003)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,3)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770003)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770003)"
               },
               "ruta": "/api/v2/tables/mtfpik394m8r7ih/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%3%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -15569,53 +15172,11 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,4)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
               },
               "ruta": "/api/v2/tables/mtfpik394m8r7ih/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%4%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -15909,37 +15470,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -15956,17 +15486,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -16109,37 +15628,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -16156,17 +15644,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -16278,37 +15755,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -16325,17 +15771,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -16474,37 +15909,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -16521,17 +15925,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -16643,37 +16036,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -16690,17 +16052,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -16828,37 +16179,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -16875,17 +16195,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -17049,37 +16358,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -17096,17 +16374,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -17218,37 +16485,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -17265,17 +16501,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -17467,37 +16692,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -17514,17 +16708,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -17636,37 +16819,6 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,duracion_horas,cantidad_personas,personas_real,horas_alquiler,monto_total,total_real,descuento,descuento_motivo,proyecto,adicionales,instrumentacion,equipamiento_extra,atendio,asignado_a,codigo,event_id,telefono_cliente,paquetes,paquetes_id,cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,alquiler_desde,alquiler_hasta,alquiler_deposito,visita_feedback",
-                "limit": "200",
-                "offset": "0",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(persona_id,eq,1)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id",
-                "limit": "1",
-                "where": "(telefono_cliente,eq,18097770001)"
-              },
-              "ruta": "/api/v2/tables/mja78x7qcagta8z/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
                 "fields": "id",
                 "limit": "1",
                 "where": "(telefono,eq,18097770001)"
@@ -17683,17 +16835,6 @@
                 "where": "(bsuid,eq,DO.0000000000000001)"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "Id,ficha_ids,estado",
-                "limit": "200",
-                "offset": "0",
-                "where": "(ficha_ids,like,%1%)"
-              },
-              "ruta": "/api/v2/tables/tabla-envios-prueba/records"
             },
             {
               "cuerpo": null,
@@ -19221,17 +18362,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -19669,17 +18799,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -20231,17 +19350,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -20708,17 +19816,6 @@
             {
               "cuerpo": null,
               "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
               "query": {},
               "ruta": "/api/v2/meta/tables/mhh7qqeru2ez8q1"
             },
@@ -21156,17 +20253,6 @@
                 "fields": "Id,nombre,telefono,telefono_2,nombre_whatsapp,email,email_2,instagram,Cumpleanos,instrumento,genero,Tono,Clave,Preferencias_operativas,Comportamiento_reserva,Resumen,notas,Sensibilidad_precio,Riesgo_noshow,Consumo,Visitas,Ultima_visita,credito,Monto_tipico,Forma_pago,Sala_preferida,Fuentes,Agendo,Maestro_id,Posible_proveedor,Precio_referencia,unida_a,quitada_el"
               },
               "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records/2"
-            },
-            {
-              "cuerpo": null,
-              "metodo": "GET",
-              "query": {
-                "fields": "persona_id,checkin_at",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,2)"
-              },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
             },
             {
               "cuerpo": null,
@@ -21658,7 +20744,7 @@
     "portal-persona-crear": "r[0] == 201 and r[1].get('estado') == 'creada'",
     "portal-persona-editar": "r[0] == 200 and r[1].get('estado') == 'guardado'"
   },
-  "fuente": "Regenerada el 19-dic-2026 con el código de c0840e4 (la versión anterior de Personas, que lee NocoDB) contra el doble de NocoDB corregido (null en las vacías y columnas de producción). No sale del código nuevo. Cambio del 20-dic-2026 (P6 de cerrar-nocodb, rama trabajo/asistencias-por-sesiones): las lecturas de asistencias de la unión van a Sesiones (GET /api/asistencias?persona_id=N, con la llave de lectura); respuestas y códigos no cambian, y en estos escenarios no hay escrituras de asistencias.",
+  "fuente": "Programa Personas, regenerada con tools/regenerar_fotos_personas.py tras P7 (Personas sin NocoDB: sin los GET a NocoDB de asistencias, sesiones y envíos de Mercadeo). Antes: versión c0840e4 del programa (la anterior a la lectura de Personas por Postgres), con el doble de NocoDB corregido (null en los campos vacíos, columnas de producción). Antes salía de la App de registro (commit 4e2ad20 o feb87a5): esa App ya no tiene las escrituras del portal ni la ruta de contactos de Google.",
   "rutas_checkin_de_la_app": [
     {
       "exacta": false,

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""DOBLE DE LOS DUEÑOS PARA LO QUE PERSONAS LEE POR RUTA (P7): Sesiones (`/api/servicio/personas/sesiones`) y Mercadeo
+"""DOBLE DE LOS DUEÑOS PARA LO QUE PERSONAS LEE POR RUTA (P7): Sesiones (`/api/servicio/personas/sesiones`, y `GET /api/asistencias`,
+con o sin `persona_id`) y Mercadeo
 (`/api/servicio/mercadeo/personas/envios`). Solo en 127.0.0.1.
 
 Contrato que imita (el de las notas de cada programa: `scratchpad/sesiones-para-personas/notas.txt` y
@@ -63,6 +64,7 @@ class DobleDuenos:
         self.llave_sesiones = llave_sesiones       # la misma variable que Personas manda: el que la monta la pasa
         self.modo_sesiones = "ok"
         self.modo_envios = "ok"
+        self.modo_asistencias = "ok"   # ok | 503 | cortada | lenta | forma_mala (la lectura de TODAS las asistencias, P7)
         self.pausa = pausa
         self.pedidos = []
         self._candado = threading.Lock()
@@ -134,6 +136,19 @@ class DobleDuenos:
         self.anotar("/api/asistencias", llave_ok, None)
         if not llave_ok:
             return h._enviar(401, {"error": "llave de servicio inválida"})
+        modo = self.modo_asistencias
+        if modo == "cortada":
+            h.close_connection = True
+            return                                   # sin respuesta: la conexión se corta
+        if modo == "lenta":
+            time.sleep(self.pausa)
+        if modo == "503":
+            return h._enviar(503, {"error": "No se pudieron leer las asistencias ahora.", "lectura_fallida": True})
+        if "persona_id" not in _up.parse_qs(q):      # P7: TODAS, en una sola respuesta (sin persona_id)
+            todas = sorted((dict(a) for a in self.asistencias), key=lambda a: int(a["Id"]))
+            if modo == "forma_mala":
+                return h._enviar(200, {"asistencias": todas})
+            return h._enviar(200, todas)
         try:
             persona = int(_up.parse_qs(q).get("persona_id", [""])[0])
         except ValueError:

@@ -6,6 +6,8 @@ rutas que Sesiones publicó (commit `abcbc2aa`, `server.py` → `asistencias_ser
 
   · `GET  /api/asistencias?persona_id=N`   cabecera `X-Personas-Lectura-Llave`   → 200 lista de `{Id, titulo, checkin_at,
     registrado_por, persona_id, sesion_id}`. Solo lee.
+  · `GET  /api/asistencias` (sin `persona_id`)   misma cabecera   → 200 lista de TODAS las asistencias vivas, en una respuesta
+    (`leer_todas`, P7); 503 `lectura_fallida` si la base cae.
   · `POST /api/asistencias` `{persona_id, sesion_id, checkin_at, titulo, registrado_por}`  cabecera
     `X-Personas-Registro-Escritura-Llave`  → 201 `{Id, ya_estaba: false}`, o 200 `{Id, ya_estaba: true}` si la persona ya tenía
     asistencia en esa sesión (no crea otra).
@@ -88,6 +90,17 @@ def leer_de_persona(persona_id):
                             query={"persona_id": int(persona_id)})
     if not isinstance(datos, list):
         raise SesionesNoContesto("Sesiones no mandó la lista de asistencias")
+    return datos
+
+
+def leer_todas():
+    """TODAS las asistencias vivas (de menor a mayor `Id`), en UNA respuesta: `GET /api/asistencias` sin `persona_id`
+    (P7, `cerrar-nocodb` / «Personas sin NocoDB»; la ruta la publica Sesiones). Solo lee. Mismas filas que `leer_de_persona`.
+    Nunca una lista por una falla: un 503 (`lectura_fallida`), un 401, un corte o una respuesta que no es lista levantan.
+    Quien llama decide qué hacer con el fallo: la lectura estricta lo vuelve «no se pudo leer»."""
+    _codigo, datos = _pedir("GET", "X-Personas-Lectura-Llave", _base.PERSONAS_LECTURA_LLAVE)
+    if not isinstance(datos, list) or not all(isinstance(f, dict) for f in datos):
+        raise SesionesNoContesto("Sesiones no mandó la lista completa de asistencias")
     return datos
 
 

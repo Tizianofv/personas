@@ -30,9 +30,10 @@ Qué sale por cada una (campos exactos):
 
 Errores de lectura: `identidad`, `fichas`, `anotaciones` y `pagina` contestan 502 con `ERROR_FIJO_LECTURA` cuando el lector estricto no puede
 dar la tabla COMPLETA (respuesta sin `pageInfo`, total que no cuadra o que no es entero, fila ilegible, páginas que no terminan, error de
-NocoDB): nunca 200 con una lista corta. `pagina` lee también `asistencias` con el lector ESTRICTO (`_portal_leer_asistencias_estricta`, con tope
-de páginas): si no las puede dar completas, 502 con el mismo mensaje fijo; nunca 200 con `actividad_vieja`. El lector laxo de asistencias
-(`_portal_leer_asistencias`, sin tope) sigue en la lista de producción y en la ficha abierta, y esta ruta no lo usa.
+NocoDB): nunca 200 con una lista corta. `pagina` lee también `asistencias` con el lector ESTRICTO (`_portal_leer_asistencias_estricta`):
+las da Sesiones en una sola respuesta (P7); si Sesiones no contesta, corta, da 503 o 401, o no manda una lista de filas, el lector levanta
+`PortalNoCargo` y la ruta contesta 502 con el mismo mensaje fijo; nunca 200 con `actividad_vieja` ni con una lista vacía. El lector laxo de
+asistencias (`_portal_leer_asistencias`) es el de la lista de producción y de la ficha abierta, y esta ruta no lo usa.
 
 `where` de anotaciones: lista de tripletas `[campo, operador, valor]`, unidas con `~and`. El campo es un identificador; el operador
 es uno de `OPERADORES`; el valor es texto de hasta `VALOR_MAX` caracteres SIN `(`, `)`, `,` ni `~` (esos caracteres romperían la

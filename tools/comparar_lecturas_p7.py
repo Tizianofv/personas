@@ -8,6 +8,8 @@ Lo que compara (cada uno con los mismos teléfonos, fichas o personas que le pas
   · envíos de Mercadeo por ficha: NocoDB (`mercadeo_envios`, `like` y filtro exacto por valor) contra
     `POST /api/servicio/mercadeo/personas/envios` (Mercadeo); filas por `Id` y campo por campo.
   · asistencias por ficha: NocoDB (`asistencias`, `persona_id` eq, todas las páginas) contra `GET /api/asistencias?persona_id=` (Sesiones).
+  · TODAS las asistencias: NocoDB (`asistencias`, la tabla entera, todas las páginas) contra `GET /api/asistencias` sin `persona_id`
+    (Sesiones, `asistencias_sesiones.leer_todas`, una sola respuesta): filas por `Id` y campo por campo, y el número de filas.
 
 Solo LEE: GET a NocoDB y las llamadas de lectura a las rutas. No escribe nada. No imprime teléfonos, nombres ni valores de campos:
 imprime ids, nombres de campo, cifras y un veredicto por lectura. Sale con 0 si todo IGUAL, con 1 si hay diferencias o un
@@ -19,7 +21,8 @@ Uso (la sala lo corre con las variables de producción):
 Variables que lee (nombres, no valores): NOCODB_BASE, NOCODB_TOKEN, NOCODB_T_MERCADEO_ENVIOS (la tabla de NocoDB, para la lectura vieja),
 SESIONES_BASE (por omisión la de producción), PERSONAS_LECTURA_LLAVE, MERCADEO_URL, MERCADEO_ENVIOS_PERSONAS_LLAVE.
 
-Frontera: compara lo que le pasas; no recorre todas las fichas. Un «IGUAL» vale para esos teléfonos, fichas y personas.
+Frontera: compara lo que le pasas (teléfonos, fichas y personas); la lista de TODAS las asistencias se compara entera, siempre.
+Un «IGUAL» vale para esos teléfonos, fichas y personas, y para la lista completa de asistencias en ese momento.
 """
 import argparse
 import os
@@ -76,6 +79,17 @@ def comparar(nombre, nocodb, ruta):
     return igual, [cabecera] + lineas
 
 
+def comparar_todas_asistencias(nocodb, ruta):
+    """La lista COMPLETA de asistencias: NocoDB (la tabla entera) contra la ruta de Sesiones sin `persona_id`. `nocodb` y `ruta`
+    son listas de filas. Si la ruta trae un número de filas distinto, es diferencia aunque las filas coincidan en lo que se ve.
+    Devuelve `(igual, lineas)`."""
+    igual, lineas = comparar("asistencias (todas)", nocodb, ruta)
+    if len(nocodb) != len(ruta):
+        igual = False
+        lineas.append("  asistencias (todas): el número de filas difiere: NocoDB %d, ruta %d" % (len(nocodb), len(ruta)))
+    return igual, lineas
+
+
 def comparar_conteo(nombre, nocodb_n, ruta_n):
     """Compara un conteo (NocoDB `totalRows` contra el conteo de la ruta). Devuelve `(igual, linea)`."""
     igual = nocodb_n == ruta_n
@@ -86,8 +100,9 @@ def _faltan_variables():
     return [v for v in VARIABLES_NECESARIAS if not os.environ.get(v, "").strip()]
 
 
-def correr(telefonos, fichas, personas_ids):
-    """Corre las lecturas de los dos lados y devuelve `(codigo, lineas)`. Errores de lectura cuentan como diferencia, con su tipo."""
+def correr(telefonos, fichas, personas_ids, todas_asistencias=True):
+    """Corre las lecturas de los dos lados y devuelve `(codigo, lineas)`. Errores de lectura cuentan como diferencia, con su tipo.
+    `todas_asistencias`: compara también la lista completa de asistencias (por defecto, siempre)."""
     import base as _base
     import lecturas_duenos
     import asistencias_sesiones
@@ -144,6 +159,25 @@ def correr(telefonos, fichas, personas_ids):
         if nocodb is not None and ruta is not None:
             # La ruta trae TODAS las filas que llevan la ficha; NocoDB se compara con el mismo filtro exacto.
             igual, ls = comparar(f"envios (ficha {ficha})", nocodb, ruta)
+            todo_igual &= igual
+            lineas += ls
+
+    # ----- TODAS las asistencias -----
+    if todas_asistencias:
+        try:
+            nocodb = _base.nc_list_all(_base.T_ASISTENCIAS, {})
+        except Exception as e:  # noqa: BLE001
+            nocodb = None
+            lineas.append(f"ERROR  asistencias NocoDB (todas): {type(e).__name__}")
+            todo_igual = False
+        try:
+            ruta = asistencias_sesiones.leer_todas()
+        except Exception as e:  # noqa: BLE001
+            ruta = None
+            lineas.append(f"ERROR  asistencias ruta (todas): {type(e).__name__}")
+            todo_igual = False
+        if nocodb is not None and ruta is not None:
+            igual, ls = comparar_todas_asistencias(nocodb, ruta)
             todo_igual &= igual
             lineas += ls
 

@@ -6,6 +6,9 @@
   G4  la ruta trae un campo que NocoDB no da: no cuenta como diferencia.   G5  vacío y None son lo mismo.
   G6  correr() con el doble de los dueños y NocoDB simulado: IGUAL (código 0); NocoDB distinta (código 1); la ruta con 503 (código 1, con ERROR).
   G7  sin variables: sale con 2 y dice solo los nombres.
+  G8  la lista completa de asistencias (NocoDB entera contra GET /api/asistencias sin persona_id): IGUAL si coinciden.
+  G9  una asistencia que NocoDB tiene y la ruta no (o al revés): DIFERENCIA; número de filas distinto: DIFERENCIA.
+  G10 la ruta de TODAS con 503, cortada, lenta o con forma mala: ERROR y código 1; nunca una lista vacía que cuadre con NocoDB vacía.
 """
 import io
 import sys
@@ -63,21 +66,29 @@ class Comparacion(unittest.TestCase):
 
 class CorrerContraElDoble(unittest.TestCase):
     def setUp(self):
-        self.doble = DobleDuenos([dict(SESION_1, telefono_cliente="18095550001")], []).start()
+        self.doble = DobleDuenos([dict(SESION_1, telefono_cliente="18095550001")], [], asistencias=[]).start()
         self.addCleanup(self.doble.stop)
         self.nocodb = [dict(SESION_1)]
+        self.asistencias_nocodb = []
         parches = [
             mock.patch.object(base, "SESIONES_BASE", self.doble.direccion),
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", LLAVE_SESIONES),
             mock.patch.object(base, "MERCADEO_URL", self.doble.direccion),
             mock.patch.object(base, "MERCADEO_ENVIOS_PERSONAS_LLAVE", LLAVE_MERCADEO),
-            mock.patch.object(base, "nc_list_all", side_effect=lambda tabla, q=None: list(self.nocodb) if tabla == base.T_SESIONES else []),
+            mock.patch.object(base, "nc_list_all", side_effect=self._nc_list_all),
             mock.patch.object(base, "nc", side_effect=lambda *a, **k: {"pageInfo": {"totalRows": len(self.nocodb)}, "list": []}),
             mock.patch.object(lecturas_duenos, "TOPE_SEG", 5),
         ]
         for p in parches:
             p.start()
             self.addCleanup(p.stop)
+
+    def _nc_list_all(self, tabla, q=None):
+        if tabla == base.T_SESIONES:
+            return list(self.nocodb)
+        if tabla == base.T_ASISTENCIAS:
+            return list(self.asistencias_nocodb)
+        return []
 
     def correr(self):
         return guion.correr(["8095550001"], [], [])
@@ -98,6 +109,63 @@ class CorrerContraElDoble(unittest.TestCase):
         codigo, lineas = self.correr()
         self.assertEqual(codigo, 1)
         self.assertTrue(any(l.startswith("ERROR  sesiones ruta") for l in lineas))
+
+
+ASISTENCIA_1 = {"Id": 901, "titulo": "Clase", "checkin_at": "2026-12-01T14:00:00Z", "registrado_por": "x", "persona_id": 12, "sesion_id": 7}
+ASISTENCIA_2 = {"Id": 902, "titulo": "Clase 2", "checkin_at": "2026-12-02T14:00:00Z", "registrado_por": "x", "persona_id": 11, "sesion_id": 7}
+
+
+class TodasLasAsistencias(CorrerContraElDoble):
+    """La lista completa de asistencias: NocoDB entera contra la ruta de Sesiones sin persona_id (P7)."""
+
+    def setUp(self):
+        super().setUp()
+        self.asistencias_nocodb = [dict(ASISTENCIA_1), dict(ASISTENCIA_2)]
+        self.doble.asistencias[:] = [dict(ASISTENCIA_1), dict(ASISTENCIA_2)]
+
+    def test_G8_todas_iguales(self):
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 0, "\n".join(lineas))
+        self.assertTrue(any(l.startswith("IGUAL  asistencias (todas): NocoDB 2 filas, ruta 2 filas") for l in lineas), lineas)
+
+    def test_G9_falta_una_en_la_ruta_da_uno(self):
+        self.doble.asistencias[:] = [dict(ASISTENCIA_1)]
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any("asistencias (todas)" in l and "902" in l for l in lineas), lineas)
+
+    def test_G9_sobra_una_en_la_ruta_da_uno(self):
+        self.asistencias_nocodb = [dict(ASISTENCIA_1)]
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any("asistencias (todas)" in l and "902" in l for l in lineas), lineas)
+
+    def test_G10_503_da_error_y_uno(self):
+        self.doble.modo_asistencias = "503"
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any(l.startswith("ERROR  asistencias ruta (todas)") for l in lineas), lineas)
+
+    def test_G10_cortada_da_error_y_uno(self):
+        self.doble.modo_asistencias = "cortada"
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any(l.startswith("ERROR  asistencias ruta (todas)") for l in lineas), lineas)
+
+    def test_G10_forma_mala_da_error_y_uno(self):
+        self.doble.modo_asistencias = "forma_mala"
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any(l.startswith("ERROR  asistencias ruta (todas)") for l in lineas), lineas)
+
+    def test_G10_503_con_nocodb_vacia_no_es_igual(self):
+        # La trampa: la ruta caída no puede pasar por «0 filas» igual a NocoDB vacía.
+        self.asistencias_nocodb = []
+        self.doble.asistencias[:] = []
+        self.doble.modo_asistencias = "503"
+        codigo, lineas = self.correr()
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any(l.startswith("ERROR  asistencias ruta (todas)") for l in lineas), lineas)
 
 
 class Variables(unittest.TestCase):

@@ -5,6 +5,7 @@ registro (`server.py` → `asistencias_servicio`, commit `abcbc2aa`). Solo en 12
 Contrato que imita (lo comprueba `tests/test_doble_sesiones.py` contra el texto de la App, y el banco de Sesiones lo mide contra la
 App de verdad):
   · GET  /api/asistencias?persona_id=N  cabecera X-Personas-Lectura-Llave       → 200 lista (de menor a mayor Id) | 401 | 400 sin N | 503 si la base cae
+  · GET  /api/asistencias (SIN persona_id) misma cabecera → 200 lista de TODAS las vivas, en una respuesta (P7) | 401 | 503 si la base cae
   · POST /api/asistencias  cabecera X-Personas-Registro-Escritura-Llave            → 201 {ok, Id, ya_estaba: false} | 200 {ok, Id, ya_estaba: true} | 401 | 400
   · DELETE /api/asistencias/<Id> (sin cuerpo) cabecera X-Personas-Registro-Escritura-Llave SIEMPRE → 200 {ok: true} | 404 {error:
     "Esa asistencia ya no existe."} | 401 | 503 solo_lectura. Borra la fila (y su enlace, que aquí no existe).
@@ -18,6 +19,9 @@ Fallas (lo que pide el encargo):
   · `corte_tras_guardar=True`: el POST o el PATCH SÍ se guarda, y la conexión se corta antes de la respuesta.
   · `lenta=True`: la respuesta a una ESCRITURA llega después del tope (`base.SESIONES_TOPE_SEG`, bajado en la prueba); ya quedó guardada.
   · `caidas=("GET",)`: la lectura contesta 503 `lectura_fallida`.
+  · `lectura_cortada=True`: la lectura (GET) se lee y la conexión se corta sin respuesta (nada se guarda: no hay escritura).
+  · `lectura_lenta=True`: la lectura (GET) contesta después de `pausa_lenta` segundos (más que `base.SESIONES_TOPE_SEG` en la prueba).
+  · `forma_mala=True`: la lectura de TODAS contesta 200 con algo que no es una lista (un objeto), para probar que no se toma como lista vacía.
 """
 import http.server
 import json
@@ -47,13 +51,17 @@ def _fecha_valida(texto):
 
 
 class DobleSesiones:
-    def __init__(self, filas, anotar, caidas=(), corte_tras_guardar=False, lenta=False, pausa_lenta=1.5):
+    def __init__(self, filas, anotar, caidas=(), corte_tras_guardar=False, lenta=False, pausa_lenta=1.5,
+                 lectura_cortada=False, lectura_lenta=False, forma_mala=False):
         """`anotar(metodo, ruta, cuerpo, codigo)` recibe cada pedido que se contesta (no los cortados antes de guardar)."""
         self.filas = filas
         self.anotar = anotar
         self.caidas = set(caidas)
         self.corte_tras_guardar = corte_tras_guardar
         self.lenta = lenta
+        self.lectura_cortada = lectura_cortada
+        self.lectura_lenta = lectura_lenta
+        self.forma_mala = forma_mala
         self.pausa_lenta = pausa_lenta
         self.servidor = None
         self.hilo = None
@@ -69,6 +77,9 @@ class DobleSesiones:
 
     def _siguiente_id(self):
         return max([int(f["Id"]) for f in self.filas] + [0]) + 1
+
+    def _todas(self):
+        return sorted([dict(f) for f in self.filas], key=lambda f: f["Id"])
 
     def _leer(self, persona_id):
         return sorted([dict(f) for f in self.filas if str(f.get("persona_id")) == str(persona_id)], key=lambda f: f["Id"])
@@ -104,6 +115,10 @@ class DobleSesiones:
         if metodo == "GET":
             if "GET" in self.caidas:
                 return 503, {"error": "No se pudieron leer las asistencias ahora.", "lectura_fallida": True}, False
+            if "persona_id" not in query:                       # P7: TODAS las asistencias, en una respuesta
+                if self.forma_mala:
+                    return 200, {"asistencias": self._todas()}, False
+                return 200, self._todas(), False
             try:
                 persona = int(query.get("persona_id", [""])[0])
             except ValueError:
@@ -185,6 +200,11 @@ class DobleSesiones:
                 doble.anotar(metodo, self.path, self._leido if hasattr(self, "_leido") else None, codigo)   # lecturas y escrituras, con su query
                 if doble.lenta and metodo != "GET":   # lenta: la escritura ya se guardó, y la respuesta llega tarde
                     time.sleep(doble.pausa_lenta)
+                if metodo == "GET" and doble.lectura_lenta:
+                    time.sleep(doble.pausa_lenta)
+                if metodo == "GET" and doble.lectura_cortada:
+                    self.close_connection = True      # se leyó, y la respuesta no llega
+                    return
                 if cortar:
                     doble.cortes += 1                 # guardado, y la respuesta no llega
                     self.close_connection = True

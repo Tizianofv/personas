@@ -529,69 +529,25 @@ def _dia_de_checkin(v):
 
 
 def _portal_leer_asistencias(persona_id=None):
-    """LECTOR LAXO de producción: los check-ins (`persona_id`, `checkin_at`) de TODAS las fichas (por NocoDB, página por página hasta la última),
-    o solo de una ficha (por Sesiones, `asistencias_sesiones.leer_de_persona`, P7: Sesiones no tiene la lista de todas).
-    Estricta como `_portal_leer_todas` (una respuesta sin saber si hay más páginas, o con un total que no coincide, levanta), PERO SIN TOPE DE PÁGINAS:
-    con un `isLastPage` que nunca llega, no termina. La usan la lista de producción (`portal_personas_con_actividad()` sin `leer_asistencias`) y la
-    ficha abierta. La ruta de Mercadeo (`personas_lectura.pagina`) NO la usa: lee con `_portal_leer_asistencias_estricta`."""
+    """LECTOR LAXO de producción: los check-ins (`persona_id`, `checkin_at`) de TODAS las fichas, o solo de una ficha. Las dos por Sesiones
+    (P7 de «Personas sin NocoDB»): de una ficha, `asistencias_sesiones.leer_de_persona`; de todas, `asistencias_sesiones.leer_todas` (una
+    sola respuesta). Un fallo sube (quien llama lo cuenta como no leído). La usan la lista de producción (`portal_personas_con_actividad()`
+    sin `leer_asistencias`) y la ficha abierta. La ruta de Mercadeo (`personas_lectura.pagina`) NO la usa: lee con
+    `_portal_leer_asistencias_estricta`."""
     if persona_id is not None:
-        # Una ficha: Sesiones la da por su ruta (P7). Un fallo sube, como antes con NocoDB: quien llama lo cuenta como no leído.
         return asistencias_sesiones.leer_de_persona(int(persona_id))
-    # TODAS las fichas: Sesiones no tiene ruta para eso (su GET exige `persona_id`), así que esta lectura sigue por NocoDB (P7 sin cerrar).
-    filas, desde = [], 0
-    while True:
-        q = {"fields": "persona_id,checkin_at", "limit": 200, "offset": desde}
-        pag = _base.nc("GET", f"/api/v2/tables/{_base.T_ASISTENCIAS}/records", query=q)
-        info = pag.get("pageInfo") if isinstance(pag, dict) else None
-        if not isinstance(info, dict) or not isinstance(info.get("isLastPage"), bool):
-            raise PortalNoCargo("NocoDB no dijo si había más páginas de asistencias.")
-        trozo = [x for x in pag.get("list", []) if isinstance(x, dict)]
-        filas.extend(trozo)
-        if info["isLastPage"]:
-            total = info.get("totalRows")
-            if isinstance(total, int) and not isinstance(total, bool) and total != len(filas):
-                raise PortalNoCargo(f"La lista de asistencias llegó incompleta ({len(filas)} de {total}).")
-            return filas
-        if not trozo:
-            raise PortalNoCargo("NocoDB dijo que había más asistencias y no mandó ninguna.")
-        desde += len(trozo)
-
-
-# Mismo número que `ANOTACIONES_PAGINAS_MAX` (el estricto de fichas, más abajo en este archivo); `test_personas_lectura` exige que sean iguales.
-ASISTENCIAS_PAGINAS_MAX = 500
+    return asistencias_sesiones.leer_todas()
 
 
 def _portal_leer_asistencias_estricta():
-    """LECTOR ESTRICTO de asistencias (el que usa la ruta de Mercadeo, `personas_lectura.pagina`): TODOS los check-ins de todas las fichas, página por
-    página hasta la última, o levanta `PortalNoCargo`. Levanta ante: la respuesta no es un objeto con lista (`list`) y `pageInfo.isLastPage` booleano;
-    un renglón de la lista que no es objeto; `totalRows` que falta, no es un entero (texto, None, booleano, decimal) o cambia entre páginas; el total de
-    la última página que no cuadra con lo recibido; una página intermedia vacía; o `isLastPage` que no llega dentro de `ASISTENCIAS_PAGINAS_MAX` páginas
-    (no hay bucle sin fin). Un error de NocoDB no se traga: sube a quien llama. Solo `GET`. Si no levanta, devuelve lo mismo que el laxo sin fichas."""
-    filas, desde, total = [], 0, None
-    for _ in range(ASISTENCIAS_PAGINAS_MAX):
-        pag = _base.nc("GET", f"/api/v2/tables/{_base.T_ASISTENCIAS}/records",
-                   query={"fields": "persona_id,checkin_at", "limit": 200, "offset": desde})
-        info = pag.get("pageInfo") if isinstance(pag, dict) else None
-        trozo = pag.get("list") if isinstance(pag, dict) else None
-        if not isinstance(trozo, list) or not isinstance(info, dict) or not isinstance(info.get("isLastPage"), bool):
-            raise PortalNoCargo("NocoDB no dijo si había más páginas de asistencias.")
-        if not all(isinstance(x, dict) for x in trozo):
-            raise PortalNoCargo("NocoDB mandó una asistencia que no es una fila.")
-        visto = info.get("totalRows")
-        if isinstance(visto, bool) or not isinstance(visto, int):
-            raise PortalNoCargo("NocoDB no dijo cuántas asistencias había.")
-        if total is not None and visto != total:
-            raise PortalNoCargo("El total de asistencias cambió mientras se leía.")
-        total = visto
-        filas.extend(trozo)
-        if info["isLastPage"]:
-            if total != len(filas):
-                raise PortalNoCargo(f"La lista de asistencias llegó incompleta ({len(filas)} de {total}).")
-            return filas
-        if not trozo:
-            raise PortalNoCargo("NocoDB dijo que había más asistencias y no mandó ninguna.")
-        desde += len(trozo)
-    raise PortalNoCargo("La lista de asistencias no terminó dentro del tope de páginas.")
+    """LECTOR ESTRICTO de asistencias (el que usa la ruta de Mercadeo, `personas_lectura.pagina`): TODOS los check-ins de todas las fichas, de
+    Sesiones, en una sola respuesta (`asistencias_sesiones.leer_todas`), o levanta `PortalNoCargo`. Nunca una lista vacía ni a medias: si Sesiones
+    no contesta, corta, da 503 (`lectura_fallida`), 401, o una respuesta que no es lista de filas, levanta `PortalNoCargo`."""
+    try:
+        filas = asistencias_sesiones.leer_todas()
+    except (asistencias_sesiones.SesionesNoContesto, asistencias_sesiones.SesionesRechazo, asistencias_sesiones.SesionesSinLlave) as e:
+        raise PortalNoCargo("No se pudieron leer las asistencias de Sesiones (%s)." % type(e).__name__) from None
+    return filas
 
 
 def _portal_dias_de_visita(asistencias):
