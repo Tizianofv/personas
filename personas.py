@@ -1348,18 +1348,6 @@ def _visitas_de_ficha(ficha_id):
         return None
 
 
-def _contar_filas(tabla, donde, campo):
-    """Cuántas filas de `tabla` cumplen `donde` (`pageInfo.totalRows`, que NocoDB trae siempre: medido en
-    producción el 7-oct-2026 sobre `sesiones`, `conversaciones` y `personas`), o `None` si no se pudo medir."""
-    try:
-        r = _base.nc("GET", f"/api/v2/tables/{tabla}/records", query={"where": donde, "limit": 1, "fields": campo})
-        n = (r.get("pageInfo") or {}).get("totalRows")
-    except _base.SoloLectura:
-        raise
-    except Exception as e:                       # noqa: BLE001
-        print(f"[warn] no se pudo medir lo atado al teléfono ({type(e).__name__})")
-        return None
-    return n if isinstance(n, int) and not isinstance(n, bool) else None
 
 
 # `natalia_conversaciones` es de Natalia: Personas pide el conteo por HTTP a su ruta (natalia/natalia/main.py, `/personas/conversaciones/conteo`)
