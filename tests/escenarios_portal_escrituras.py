@@ -589,6 +589,7 @@ def ejecutar(escenario, comando, cwd, entorno_extra=None):
     entorno.update(escenario.get("entorno", {}))
     entorno.update(entorno_extra or {})
     with tempfile.TemporaryFile() as errores_de_arranque:
+        entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
@@ -599,7 +600,7 @@ def ejecutar(escenario, comando, cwd, entorno_extra=None):
             for paso in escenario["pasos"]:
                 antes = len(doble.pedidos)
                 codigo, cuerpo = _pedir(puerto, paso)
-                registro = {"ruta": paso["ruta"], "status": codigo, "respuesta": cuerpo, "pedidos": doble.pedidos[antes:]}
+                registro = {"ruta": paso["ruta"], "status": codigo, "respuesta": cuerpo, "pedidos": doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:])}
                 if "crudo" in paso:
                     registro["crudo"] = paso["crudo"]
                 else:

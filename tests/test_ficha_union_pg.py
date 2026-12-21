@@ -50,7 +50,6 @@ def corrida(**kw):
     """La corrida de la unión con las tablas del borrado y de la revisión (como `test_calcular_grupo_e`)."""
     with contextlib.ExitStack() as st:
         st.enter_context(mock.patch.object(base, "T_PERSONAS_QUITADAS", doble_nocodb.T_QUITADAS))
-        st.enter_context(mock.patch.object(base, "T_MERCADEO_ENVIOS", doble_nocodb.T_MERCADEO_ENVIOS))
         st.enter_context(mock.patch.object(base, "T_UNIONES_PERSONAS", doble_nocodb.T_UNIONES))
         st.enter_context(mock.patch.object(base, "T_PERSONAS_ANOTACIONES", doble_nocodb.TABLA_ANOTACIONES))
         c = st.enter_context(td.CorridaDeshacer(tablas={base.T_ASISTENCIAS: []}, **kw))

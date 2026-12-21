@@ -20,7 +20,7 @@ import pg_prueba
 import doble_natalia as _doble_natalia
 
 LLAVE_LECTURA = "llave-de-prueba-lectura-personas"
-TABLA_ANOTACIONES = "tabla-anotaciones-prueba"
+TABLA_ANOTACIONES = "mvwveewawqnzjb6"      # = base.T_PERSONAS_ANOTACIONES (id fijo de producción)
 T_PERSONAS = "mhh7qqeru2ez8q1"        # constante de server.py (la App la usa tal cual)
 T_ASISTENCIAS = "mt5snh0plx7z0ga"    # constante de server.py
 
@@ -49,7 +49,7 @@ ASISTENCIAS = [
 # El registro de fichas quitadas (`personas_quitadas`, paso 5c). Su id va en `NOCODB_T_PERSONAS_QUITADAS` tanto en las pruebas del repo
 # como en la copia de la App que saca el dorado de `servidor.py` (ruta «borradas»). Dos filas: una «quitada» (sale en la lista) y una
 # «devuelta» (no sale: la prueba mira que el filtro por estado funcione). Datos ficticios.
-T_QUITADAS = "tabla-quitadas-prueba"
+T_QUITADAS = "mmq4jcvsoluyeiz"                # = base.T_PERSONAS_QUITADAS (id fijo de producción)
 _ANTES_DE_PRUEBA = {"nombre": "Persona de prueba 3", "nombre_whatsapp": "", "telefono": "18097770003", "telefono_2": "",
                     "email": "", "email_2": "", "bsuid": None, "igsid": None, "caras": None, "quitada_el": "2026-10-05T00:00:00Z"}
 QUITADAS = [
@@ -60,7 +60,7 @@ QUITADAS = [
 ]
 # La bandeja de «Por resolver» (`NOCODB_T_BANDEJA_PERSONAS`, paso 5c parte 2). Una marca de prueba que no coincide con ningún grupo real:
 # la lista de «resueltos» de la pantalla queda vacía. Eso NO prueba la rama de «resueltos» (declarado en el mapa).
-T_BANDEJA = "tabla-bandeja-prueba"
+T_BANDEJA = "m7nvyimvxky528o"                 # = base.T_BANDEJA_PERSONAS (id fijo de producción)
 BANDEJA = [
     {"Id": 1, "origen": "por-resolver", "clave": "resuelto-" + "0" * 40, "estado": "resuelto",
      "resuelto_por": "Persona de prueba quien", "resuelto_en": "2026-10-07T12:00:00Z"},
@@ -70,8 +70,50 @@ BANDEJA = [
 # (una tabla que no se conoce da error en el doble, y el dorado lo rechaza). Sus ids son los de la App (`base.T_SESIONES`)
 # y los de prueba para las que van por variable de entorno (envíos y uniones). Las conversaciones no van aquí: las cuenta Natalia.
 T_SESIONES = "mja78x7qcagta8z"       # constante de base.py (la App la usa tal cual)
-T_MERCADEO_ENVIOS = "tabla-envios-prueba"  # va por NOCODB_T_MERCADEO_ENVIOS en el entorno de la foto y de la prueba
-T_UNIONES = "tabla-uniones-prueba"         # va por NOCODB_T_UNIONES_PERSONAS en el entorno de la foto y de la prueba
+T_MERCADEO_ENVIOS = "tabla-envios-prueba"  # Mercadeo: Personas ya no lee esta tabla; es solo el nombre en el cálculo de cuenta
+T_UNIONES = "mpsc4pvux3tz2jb"              # = base.T_UNIONES_PERSONAS (id fijo de producción)
+# Las golden de `contrato_dorado` guardan estas tablas con los ids de prueba de antes («tabla-…-prueba»). Personas ya usa los ids de
+# producción: al comparar, cada pedido grabado vuelve al nombre de la foto (1 a 1, con las constantes de arriba). Las fotos no cambian.
+NOMBRE_EN_LA_FOTO = {T_BANDEJA: "tabla-bandeja-prueba", T_QUITADAS: "tabla-quitadas-prueba", T_UNIONES: "tabla-uniones-prueba",
+                     TABLA_ANOTACIONES: "tabla-anotaciones-prueba"}
+
+
+def anadir_tablas_vacias(entorno):
+    """Los escenarios «sin tabla» ponían la variable en vacío. Ya no hay variables: el lanzador (`tests/reloj.py`) deja vacía esa
+    constante en la prueba. Solo esa prueba: el programa no lee nada de esto. Devuelve el mismo dict, con `PRUEBA_TABLAS_VACIAS`."""
+    vacias = [k[len("NOCODB_T_"):] for k, v in entorno.items() if k.startswith("NOCODB_T_") and v == ""]
+    if vacias:
+        entorno["PRUEBA_TABLAS_VACIAS"] = ",".join(vacias)
+    return entorno
+
+
+def comando_servidor(entorno):
+    """El comando que arranca el programa para una prueba que necesita un lanzador (con tablas vacías), o el `servidor.py` de siempre."""
+    import sys
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if "PRUEBA_TABLAS_VACIAS" in entorno:
+        return [sys.executable, "-B", os.path.join(raiz, "tests", "reloj.py"), "2026-11-08"]
+    return [sys.executable, "-B", os.path.join(raiz, "servidor.py")]
+
+
+def pedidos_como_la_foto(pedidos, nombres=None):
+    """Copia de `pedidos` con los ids de tabla de producción cambiados por el nombre que tiene la foto (en cualquier texto).
+    `nombres` (id de producción -> nombre) cambia algún nombre por defecto; la foto de la entrada nombra su bandeja de otra forma."""
+    mapa = dict(NOMBRE_EN_LA_FOTO, **(nombres or {}))
+
+    def cambia(x):
+        if isinstance(x, str):
+            for real, nombre in mapa.items():
+                x = x.replace(real, nombre)
+            return x
+        if isinstance(x, dict):
+            return {k: cambia(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [cambia(v) for v in x]
+        return x
+    return cambia(list(pedidos))
+
+
 # La tabla `personas` NO es una lista: es `pg_prueba.STORE`, la tabla de Postgres de prueba (lo que se siembra o se escribe por el doble
 # se ve ahí, y la lectura de Personas la hace `base.leer_personas_pg`). Las demás tablas siguen en memoria, como antes.
 TABLAS = pg_prueba.Tablas()

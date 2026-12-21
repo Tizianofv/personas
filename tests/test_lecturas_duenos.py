@@ -58,7 +58,6 @@ class Entorno(unittest.TestCase):
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", LLAVE_SESIONES),
             mock.patch.object(base, "MERCADEO_URL", self.doble.direccion),
             mock.patch.object(base, "MERCADEO_ENVIOS_PERSONAS_LLAVE", LLAVE_MERCADEO),
-            mock.patch.object(base, "T_MERCADEO_ENVIOS", TABLA_TEST_MERCADEO_ENVIOS),
             mock.patch.object(lecturas_duenos, "TOPE_SEG", 5),
             mock.patch.object(base, "nc", side_effect=self._espia_nc),
             mock.patch.object(base, "nc_list_all", side_effect=self._espia_lista),

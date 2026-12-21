@@ -1,0 +1,540 @@
+[
+ {
+  "title": "Id",
+  "column_name": "id",
+  "uidt": "ID",
+  "dt": "int4",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "CreatedAt",
+  "column_name": "created_at",
+  "uidt": "CreatedTime",
+  "dt": "timestamp",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "UpdatedAt",
+  "column_name": "updated_at",
+  "uidt": "LastModifiedTime",
+  "dt": "timestamp",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "nc_created_by",
+  "column_name": "created_by",
+  "uidt": "CreatedBy",
+  "dt": "character varying",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "nc_updated_by",
+  "column_name": "updated_by",
+  "uidt": "LastModifiedBy",
+  "dt": "character varying",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "nc_order",
+  "column_name": "nc_order",
+  "uidt": "Order",
+  "dt": "numeric",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "__nc_deleted",
+  "column_name": "__nc_deleted",
+  "uidt": "Deleted",
+  "dt": "boolean",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "nc_row_meta",
+  "column_name": "nc_row_meta",
+  "uidt": "Meta",
+  "dt": "jsonb",
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "nombre",
+  "column_name": "nombre",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": null,
+  "pv": true
+ },
+ {
+  "title": "telefono",
+  "column_name": "telefono",
+  "uidt": "PhoneNumber",
+  "dt": "character varying",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "instagram",
+  "column_name": "instagram",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "instrumento",
+  "column_name": "instrumento",
+  "uidt": "MultiSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "Cantante",
+   "Bajo",
+   "Bateria",
+   "Cello",
+   "Contrabajo",
+   "Flauta",
+   "Guitarra",
+   "Percusion",
+   "Saxophone",
+   "Piano/Teclado",
+   "Trombone",
+   "Trompeta",
+   "Viola",
+   "Violin",
+   "Productor",
+   "Videografo",
+   "Manager",
+   "Clarinete",
+   "Arreglista",
+   "DJ",
+   "Beatmaker",
+   "Ingeniero de sonido",
+   "Compositor",
+   "Director musical",
+   "Corista",
+   "Vocal coach",
+   "Güira",
+   "Tambora",
+   "Acordeón",
+   "Bongó",
+   "Timbal",
+   "Congas",
+   "Locutor",
+   "Profesor"
+  ]
+ },
+ {
+  "title": "genero",
+  "column_name": "genero",
+  "uidt": "MultiSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "Bachata",
+   "Merengue",
+   "Rock",
+   "Salsa",
+   "Pop",
+   "Urbano",
+   "R&B",
+   "Rap",
+   "Trap",
+   "Dembow",
+   "Jazz",
+   "Gospel",
+   "Reggae",
+   "Balada",
+   "Típico",
+   "Bolero"
+  ]
+ },
+ {
+  "title": "notas",
+  "column_name": "notas",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Cumpleanos",
+  "column_name": "Cumpleanos",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "email",
+  "column_name": "email",
+  "uidt": "Email",
+  "dt": "character varying",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "inscripciones",
+  "column_name": "_nc_ph_cwsa6s8mnbjc0sf",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "_nc_m2m_inscripciones_personas",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "inscripciones1",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "_nc_m2m_pagos_personas",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "pagos",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "_nc_m2m_sesiones_personas",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "sesiones",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "_nc_m2m_proyectos_personas",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": true,
+  "pv": null
+ },
+ {
+  "title": "proyectos",
+  "column_name": null,
+  "uidt": "LinkToAnotherRecord",
+  "dt": null,
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "nombre_whatsapp",
+  "column_name": "nombre_whatsapp",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "asistencias_link",
+  "column_name": null,
+  "uidt": "Links",
+  "dt": null,
+  "system": null,
+  "pv": null
+ },
+ {
+  "title": "Maestro Clientes",
+  "column_name": "_nc_ph_cm9wkb2jl3hm4c5",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Maestro_id",
+  "column_name": "Maestro_id",
+  "uidt": "Number",
+  "dt": "bigint",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Agendo",
+  "column_name": "Agendo",
+  "uidt": "SingleSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "Sí",
+   "No"
+  ]
+ },
+ {
+  "title": "Resumen",
+  "column_name": "Resumen",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Tono",
+  "column_name": "Tono",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Clave",
+  "column_name": "Clave",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Comportamiento_reserva",
+  "column_name": "Comportamiento_reserva",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Preferencias_operativas",
+  "column_name": "Preferencias_operativas",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Sensibilidad_precio",
+  "column_name": "Sensibilidad_precio",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Riesgo_noshow",
+  "column_name": "Riesgo_noshow",
+  "uidt": "SingleSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "Muy bajo",
+   "Bajo",
+   "Medio",
+   "Alto"
+  ]
+ },
+ {
+  "title": "Consumo",
+  "column_name": "Consumo",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Visitas",
+  "column_name": "Visitas",
+  "uidt": "Number",
+  "dt": "bigint",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Ultima_visita",
+  "column_name": "Ultima_visita",
+  "uidt": "Date",
+  "dt": "date",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Monto_tipico",
+  "column_name": "Monto_tipico",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Forma_pago",
+  "column_name": "Forma_pago",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Sala_preferida",
+  "column_name": "Sala_preferida",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Fuentes",
+  "column_name": "Fuentes",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "credito",
+  "column_name": "credito",
+  "uidt": "Decimal",
+  "dt": "decimal",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "bsuid",
+  "column_name": "bsuid",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "caras",
+  "column_name": "caras",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "telefono_2",
+  "column_name": "telefono_2",
+  "uidt": "PhoneNumber",
+  "dt": "character varying",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "email_2",
+  "column_name": "email_2",
+  "uidt": "Email",
+  "dt": "character varying",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "unida_a",
+  "column_name": "unida_a",
+  "uidt": "Number",
+  "dt": "bigint",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "Posible_proveedor",
+  "column_name": "Posible_proveedor",
+  "uidt": "SingleSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "Si"
+  ]
+ },
+ {
+  "title": "Precio_referencia",
+  "column_name": "Precio_referencia",
+  "uidt": "Decimal",
+  "dt": "decimal",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "quitada_el",
+  "column_name": "quitada_el",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "equipo_miembro",
+  "column_name": "equipo_miembro",
+  "uidt": "Checkbox",
+  "dt": "bool",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "equipo_perfiles",
+  "column_name": "equipo_perfiles",
+  "uidt": "MultiSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "tecnico_junior",
+   "tecnico_senior",
+   "administrativo",
+   "pasante",
+   "dueno"
+  ]
+ },
+ {
+  "title": "equipo_chat",
+  "column_name": "equipo_chat",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "equipo_activo",
+  "column_name": "equipo_activo",
+  "uidt": "Checkbox",
+  "dt": "bool",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "igsid",
+  "column_name": "igsid",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ }
+]

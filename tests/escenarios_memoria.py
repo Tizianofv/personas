@@ -137,7 +137,7 @@ def ejecutar(escenario, cwd):
                 antes = len(doble.pedidos)
                 antes_s = len(sesiones_pedidos)
                 codigo, cuerpo = _pedir(puerto, paso)
-                registro = {"status": codigo, "respuesta": cuerpo, "pedidos": doble.pedidos[antes:],
+                registro = {"status": codigo, "respuesta": cuerpo, "pedidos": doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:]),
                             "sesiones": sesiones_pedidos[antes_s:]}
                 registro.update({"crudo": paso["crudo"]} if "crudo" in paso else {"cuerpo": paso["cuerpo"]})
                 pasos.append(registro)

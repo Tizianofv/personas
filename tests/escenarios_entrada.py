@@ -33,7 +33,7 @@ RUTA = {"app": "/api/fichas/entrada", "programa": "/api/servicio/personas/entrad
 CABECERA = {"app": "X-Fichas-Llave", "programa": "X-Personas-Entrada-Llave"}
 VARIABLE_LLAVE = {"app": "FICHAS_LLAVE_SERVICIO", "programa": "PERSONAS_ENTRADA_LLAVE"}
 VALOR_LLAVE = "llave-de-prueba-entrada-personas"
-T_BANDEJA_ENTRADA = "tabla-bandeja-entrada-prueba"
+T_BANDEJA_ENTRADA = doble_nocodb.T_BANDEJA   # el id que usa el programa; la foto de la entrada lo nombra «tabla-bandeja-entrada-prueba»
 pg_prueba.alias_tabla_propia(T_BANDEJA_ENTRADA, "bandeja_personas")     # la misma tabla propia de Postgres (P3)
 # Las tablas que el doble declara, por su variable de entorno (las dos apps las leen igual).
 ENTORNO_TABLAS = {
@@ -177,6 +177,7 @@ def ejecutar(escenario, lado, comando, cwd):
                     "APP_PIN": "pin-de-prueba"})
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
+        entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
@@ -188,7 +189,7 @@ def ejecutar(escenario, lado, comando, cwd):
                 antes = len(doble.pedidos)
                 codigo, cuerpo = _pedir(puerto, lado, paso)
                 registro = {"ruta": RUTA[lado], "valor": paso["valor"], "status": codigo, "respuesta": cuerpo,
-                            "pedidos": doble.pedidos[antes:]}
+                            "pedidos": doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:], {T_BANDEJA_ENTRADA: "tabla-bandeja-entrada-prueba"})}
                 if "crudo" in paso:
                     registro["crudo"] = paso["crudo"]
                 else:

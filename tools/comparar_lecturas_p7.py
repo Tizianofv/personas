@@ -18,7 +18,7 @@ error de lectura, con 2 si faltan variables.
 Uso (la sala lo corre con las variables de producción):
   python3 tools/comparar_lecturas_p7.py --telefonos 8095550001,8095550002 --fichas 8,9 --personas 5,6
 
-Variables que lee (nombres, no valores): NOCODB_BASE, NOCODB_TOKEN, NOCODB_T_MERCADEO_ENVIOS (la tabla de NocoDB, para la lectura vieja),
+Variables que lee (nombres, no valores): NOCODB_BASE, NOCODB_TOKEN, (la tabla de NocoDB de envíos es fija: `ms0wvvkwwjjmabu`, para la lectura vieja),
 SESIONES_BASE (por omisión la de producción), PERSONAS_LECTURA_LLAVE, MERCADEO_URL, MERCADEO_ENVIOS_PERSONAS_LLAVE.
 
 Frontera: compara lo que le pasas (teléfonos, fichas y personas); la lista de TODAS las asistencias se compara entera, siempre.
@@ -31,8 +31,9 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
+T_MERCADEO_ENVIOS_NOCODB = "ms0wvvkwwjjmabu"   # envíos de Mercadeo en NocoDB (id fijo; ya no sale de una variable)
 
-VARIABLES_NECESARIAS = ("NOCODB_BASE", "NOCODB_TOKEN", "NOCODB_T_MERCADEO_ENVIOS", "PERSONAS_LECTURA_LLAVE",
+VARIABLES_NECESARIAS = ("NOCODB_BASE", "NOCODB_TOKEN", "PERSONAS_LECTURA_LLAVE",
                         "MERCADEO_URL", "MERCADEO_ENVIOS_PERSONAS_LLAVE")
 
 
@@ -144,7 +145,7 @@ def correr(telefonos, fichas, personas_ids, todas_asistencias=True):
     # ----- envíos de Mercadeo por ficha -----
     for ficha in fichas:
         try:
-            nocodb = [e for e in _base.nc_list_all(_base.T_MERCADEO_ENVIOS, {"where": f"(ficha_ids,like,%{int(ficha)}%)"})
+            nocodb = [e for e in _base.nc_list_all(T_MERCADEO_ENVIOS_NOCODB, {"where": f"(ficha_ids,like,%{int(ficha)}%)"})
                       if int(ficha) in {int(x) for x in str(e.get("ficha_ids") or "").replace(",", " ").split() if x.isdigit()}]
         except Exception as e:  # noqa: BLE001
             nocodb = None

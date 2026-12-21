@@ -390,7 +390,7 @@ def _nombre_logico(tabla_id):
     es un error del cálculo: la App la contaría como `escribio_fuera_de_la_captura`, y no hay forma honesta de calcularla."""
     tablas = {_base.T_PERSONAS: "personas", _base.T_PERSONAS_ANOTACIONES: "anotaciones", _base.T_BANDEJA_PERSONAS: "bandeja",
               _base.T_UNIONES_PERSONAS: "uniones", _base.T_PERSONAS_QUITADAS: "quitadas", _base.T_ASISTENCIAS: "asistencias",
-              _base.T_MERCADEO_ENVIOS: "mercadeo_envios",
+              "ms0wvvkwwjjmabu": "mercadeo_envios",  # mercadeo_envios (NocoDB); ya no se lee desde Personas, solo es su nombre
               # P11-6f: solo los enlaces que `unir` escribe desde estas tablas (la App las nombra así en la captura de enlaces)
               _base.T_SESIONES: "sesiones", _base.T_PROYECTOS: "proyectos"}
     nombre = tablas.get(tabla_id) if tabla_id else None

@@ -59,7 +59,6 @@ class Corrida(g.Corrida):
         super().__init__(**kw)
         self.parches += [
             mock.patch.object(base, "T_PERSONAS_QUITADAS", doble_nocodb.T_QUITADAS),
-            mock.patch.object(base, "T_MERCADEO_ENVIOS", doble_nocodb.T_MERCADEO_ENVIOS),
             mock.patch.object(base, "T_UNIONES_PERSONAS", doble_nocodb.T_UNIONES),
         ]
         # Una persona más con el NOMBRE de la ficha 2: forma un grupo «Se llaman igual» de «Por resolver» (la ficha 4 está unida y no sale).

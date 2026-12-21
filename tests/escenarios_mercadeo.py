@@ -23,6 +23,7 @@ import tempfile
 
 import pg_prueba
 import doble_escrituras
+import doble_nocodb
 import escenarios_portal_escrituras as esc  # `_puerto_libre`, `_esperar_arriba`, `ENTORNO_BASE`, `ENTORNO_MINIMO`, `normalizar` (los mismos del portal)
 import reloj
 
@@ -176,6 +177,7 @@ def ejecutar(escenario, lado, comando, cwd):
     entorno.update(LLAVES_DEL_LADO[lado])
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
+        entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
         proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
@@ -186,7 +188,7 @@ def ejecutar(escenario, lado, comando, cwd):
             for paso in escenario["pasos"]:
                 antes = len(doble.pedidos)
                 codigo, cuerpo = _pedir(puerto, lado, paso)
-                registro = {"ruta": paso["ruta"], "status": codigo, "respuesta": cuerpo, "pedidos": doble.pedidos[antes:]}
+                registro = {"ruta": paso["ruta"], "status": codigo, "respuesta": cuerpo, "pedidos": doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:])}
                 if "crudo" in paso:
                     registro["crudo"] = paso["crudo"]
                 else:

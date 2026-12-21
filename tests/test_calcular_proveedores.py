@@ -273,7 +273,7 @@ def _app(doble, ruta, cuerpo):
     if proceso.returncode != 0 or len(lineas) != 1:
         raise AssertionError("la App no contestó (%s) a %s: %s" % (proceso.returncode, ruta, proceso.stderr[-600:]))
     dato = json.loads(lineas[0][len("PASO "):])
-    return dato["status"], esc.normalizar(dato["respuesta"]), _escrituras_de(doble.pedidos[antes:])
+    return dato["status"], esc.normalizar(dato["respuesta"]), _escrituras_de(doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:]))
 
 
 @unittest.skipUnless(RAMA, "falta PERSONAS_APP_RAMA: sin la App no hay contraste en vivo (G4)")

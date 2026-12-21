@@ -21,6 +21,7 @@ import urllib.request
 
 import pg_prueba
 import doble_escrituras
+import doble_nocodb
 
 RUTA_ESCRITURA_CABECERA = "X-Personas-Registro-Escritura-Llave"
 RUTA_LECTURA_REGISTRO_CABECERA = "X-Personas-Registro-Llave"
@@ -227,7 +228,7 @@ def ejecutar(escenario, comando, cwd, entorno_base=None):
                 antes = len(doble.pedidos)
                 codigo, cuerpo = _pedir(puerto, paso)
                 registro = {"ruta": paso["ruta"], "cabecera": paso.get("cabecera"), "valor": paso.get("valor"),
-                            "status": codigo, "respuesta": cuerpo, "pedidos": doble.pedidos[antes:]}
+                            "status": codigo, "respuesta": cuerpo, "pedidos": doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:])}
                 if "crudo" in paso:
                     registro["crudo"] = paso["crudo"]
                 elif "cuerpo" in paso:

@@ -102,15 +102,14 @@ def perfiles_de(valor):
             salida.append(perfil)
     return salida
 
-T_BANDEJA_PERSONAS = os.environ.get("NOCODB_T_BANDEJA_PERSONAS", "").strip()
+# Los ids de las tablas propias de Personas (NocoDB hoy). Fijos en el código: no se leen de variables de entorno.
+T_BANDEJA_PERSONAS = "m7nvyimvxky528o"
 
-T_UNIONES_PERSONAS = os.environ.get("NOCODB_T_UNIONES_PERSONAS", "").strip()
+T_UNIONES_PERSONAS = "mpsc4pvux3tz2jb"
 
-T_PERSONAS_QUITADAS = os.environ.get("NOCODB_T_PERSONAS_QUITADAS", "").strip()
+T_PERSONAS_QUITADAS = "mmq4jcvsoluyeiz"
 
-T_MERCADEO_ENVIOS = os.environ.get("NOCODB_T_MERCADEO_ENVIOS", "").strip()
-
-T_PERSONAS_ANOTACIONES = os.environ.get("NOCODB_T_PERSONAS_ANOTACIONES", "").strip()
+T_PERSONAS_ANOTACIONES = "mvwveewawqnzjb6"
 
 T_ASISTENCIAS = "mt5snh0plx7z0ga"
 
@@ -901,21 +900,40 @@ def _opciones_de_columna(col):
 
 TODAS_LAS_COLUMNAS = object()
 
-def _opciones_select(table_id, titulo, columnas=None):
-    """Opciones (títulos) de una columna Select/MultiSelect — fuente única = NocoDB.
+# La estructura de `personas` vive en Personas: `esquema_personas.json` (la foto que dio NocoDB en producción el 21-dic-2026, con
+# `title`, `column_name`, `uidt`, `dt`, `system`, `pv` y, en las listas cerradas, `options`). Personas no le pregunta el esquema a NocoDB.
+# `tests/test_esquema_personas.py` compara ese archivo con las columnas reales de la tabla de Postgres de prueba.
+_ARCHIVO_ESQUEMA_PERSONAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "esquema_personas.json")
+with open(_ARCHIVO_ESQUEMA_PERSONAS, encoding="utf-8") as _f:
+    _ESQUEMA_PERSONAS = json.load(_f)
 
-    🔑 ES LA ÚNICA LECTURA DEL ESQUEMA DE LA APP (`tests/test_no_nace_otra_lista.py` cuenta los
-    sitios donde aparece la ruta `/meta/`). Con `columnas` —una lista de títulos— devuelve en
-    cambio `{título: columna o None}` con la descripción COMPLETA que NocoDB da de cada una
-    (`uidt`, opciones…), en UNA sola lectura: es lo que usa la edición de la ficha para saber la
-    forma real de cada campo. No hay otro sitio que lea el esquema."""
-    m = nc("GET", f"/api/v2/meta/tables/{table_id}")
+
+def esquema_personas():
+    """Las columnas de `personas` con la forma que daba NocoDB: `title`, `column_name`, `uidt`, `dt`, `system`, `pv` y, si es
+    lista cerrada, `colOptions.options[].title`. Una copia nueva en cada llamada (quien llama puede tocarla)."""
+    salida = []
+    for x in _ESQUEMA_PERSONAS:
+        c = {k: x.get(k) for k in ("title", "column_name", "uidt", "dt", "system", "pv")}
+        if "options" in x:
+            c["colOptions"] = {"options": [{"title": t} for t in x["options"]]}
+        salida.append(c)
+    return salida
+
+
+def _opciones_select(table_id, titulo, columnas=None):
+    """Opciones (títulos) de una columna Select/MultiSelect de `personas`, o la descripción de columnas.
+
+    Lee `esquema_personas()` (el archivo de Personas), no NocoDB. Solo la tabla `personas` tiene esquema: otra tabla es un error.
+    Con `columnas` —una lista de títulos— devuelve `{título: columna o None}`; con `TODAS_LAS_COLUMNAS`, la lista completa."""
+    if table_id != T_PERSONAS:
+        raise ValueError("el esquema de Personas es solo el de la tabla personas")
+    columnas_todas = esquema_personas()
     if columnas is TODAS_LAS_COLUMNAS:
-        return [c for c in m.get("columns", []) if isinstance(c, dict)]
+        return columnas_todas
     if columnas is not None:
-        por_titulo = {c.get("title"): c for c in m.get("columns", [])}
+        por_titulo = {c.get("title"): c for c in columnas_todas}
         return {t: por_titulo.get(t) for t in columnas}
-    col = next((c for c in m.get("columns", []) if c.get("title") == titulo), None)
+    col = next((c for c in columnas_todas if c.get("title") == titulo), None)
     return _opciones_de_columna(col) if col else []
 
 CAMPOS_DE_UNA_FICHA = "Id,telefono,telefono_2,unida_a,quitada_el"

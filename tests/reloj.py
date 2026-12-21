@@ -67,5 +67,10 @@ if __name__ == "__main__":
     import base
     import personas
     fijar(dia, base, personas)
+    # Escenarios «sin tabla»: la prueba pide que una constante de tabla quede vacía (`PRUEBA_TABLAS_VACIAS=BANDEJA_PERSONAS,...`).
+    # Solo lo lee este lanzador de las pruebas; el programa no lee nada de esto.
+    import os
+    for nombre in filter(None, os.environ.get("PRUEBA_TABLAS_VACIAS", "").split(",")):
+        setattr(base, "T_" + nombre, "")
     sys.argv = [str(RAIZ / "servidor.py")]
     runpy.run_path(str(RAIZ / "servidor.py"), run_name="__main__")
