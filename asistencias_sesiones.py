@@ -9,9 +9,11 @@ rutas que Sesiones publicó (commit `abcbc2aa`, `server.py` → `asistencias_ser
   · `POST /api/asistencias` `{persona_id, sesion_id, checkin_at, titulo, registrado_por}`  cabecera
     `X-Personas-Registro-Escritura-Llave`  → 201 `{Id, ya_estaba: false}`, o 200 `{Id, ya_estaba: true}` si la persona ya tenía
     asistencia en esa sesión (no crea otra).
-  · `PATCH /api/asistencias` `[{Id, persona_id}, …]` → 200 `{movidas: N}`. NO lo usa Personas en P6: mover la fila dejaría el
-    `titulo` (el nombre de la ficha de antes) y la unión necesita la copia con el nombre de la que queda (como hoy). No mueve
-    el enlace persona↔sesión.
+  · `DELETE /api/asistencias/<Id>` (sin cuerpo) cabecera `X-Personas-Registro-Escritura-Llave` SIEMPRE → 200 `{ok: true}` (borra la
+    asistencia y su enlace persona↔sesión); 404 si ya no existe; 503 con `sin_confirmar` (puede o no haber quedado: se relee).
+    Su presencia decide la ruta: sin esa cabecera la App lo trata como pedido de la pantalla. (Forma de la rama
+    `trabajo/asistencias-borrar-llave` del repo registro, en revisión; publicada no está aún.)
+  · `PATCH /api/asistencias` NO lo usa Personas: la unión necesita la copia con el nombre de la que queda (decisión de la sala).
 
 Las llaves salen de `base` (`PERSONAS_LECTURA_LLAVE`, `PERSONAS_REGISTRO_ESCRITURA_LLAVE`) y la dirección de `base.SESIONES_BASE`.
 Sin llave, no se llama (`SesionesSinLlave`): nace cerrada, como las rutas de Sesiones.
@@ -49,11 +51,11 @@ class SesionesRechazo(RuntimeError):
         self.cuerpo = cuerpo
 
 
-def _pedir(metodo, cabecera, llave, query=None, cuerpo=None):
+def _pedir(metodo, cabecera, llave, query=None, cuerpo=None, ruta=RUTA):
     """Una llamada a Sesiones. Devuelve `(codigo, datos)` solo si el código es 2xx y el cuerpo es JSON; si no, levanta."""
     if not llave:
         raise SesionesSinLlave("falta la llave de Personas para %s" % cabecera)
-    url = _base.SESIONES_BASE + RUTA
+    url = _base.SESIONES_BASE + ruta
     if query:
         url += "?" + urllib.parse.urlencode(query)
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
@@ -99,3 +101,29 @@ def alta(sesion_id, persona_id, checkin_at, titulo, registrado_por):
     if isinstance(aid, bool) or not isinstance(aid, int):
         raise SesionesNoContesto("Sesiones no devolvió el Id de la asistencia")
     return aid, bool(datos.get("ya_estaba"))
+
+
+def borrar(asistencia_id, persona_id):
+    """Borra la asistencia `asistencia_id` (de la ficha `persona_id`) por `DELETE /api/asistencias/<Id>`. Devuelve:
+      · `"borrada"`: Sesiones contestó 200;
+      · `"ya_no_existia"`: Sesiones contestó 404 (otra vez, o ya la quitó quien sea): lo mismo que se quería.
+    Si la respuesta no llega o llega un `sin_confirmar` (puede o no haber quedado), se RELEE la ficha: si la asistencia ya no está,
+    es `"borrada"`; si sigue, se levanta el fallo (quien llama no lo da por hecho). Un 401, un 409 o un 503 `solo_lectura` no
+    borran y se levantan tal cual."""
+    ruta = RUTA + "/%d" % int(asistencia_id)
+    try:
+        _pedir("DELETE", "X-Personas-Registro-Escritura-Llave", _base.PERSONAS_REGISTRO_ESCRITURA_LLAVE, ruta=ruta)
+        return "borrada"
+    except SesionesRechazo as e:
+        if e.codigo == 404:
+            return "ya_no_existia"
+        if e.codigo == 503 and isinstance(e.cuerpo, dict) and e.cuerpo.get("sin_confirmar"):
+            pass                                     # se relee abajo
+        else:
+            raise
+    except SesionesNoContesto:
+        pass                                         # se relee abajo
+    if any(int(a.get("Id", -1)) == int(asistencia_id) for a in leer_de_persona(persona_id)):
+        raise SesionesNoContesto("la asistencia %s sigue en Sesiones después de pedir su borrado" % asistencia_id)
+    return "borrada"
+

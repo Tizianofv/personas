@@ -6,10 +6,12 @@ Contrato que imita (lo comprueba `tests/test_doble_sesiones.py` contra el texto 
 App de verdad):
   · GET  /api/asistencias?persona_id=N  cabecera X-Personas-Lectura-Llave       → 200 lista (de menor a mayor Id) | 401 | 400 sin N | 503 si la base cae
   · POST /api/asistencias  cabecera X-Personas-Registro-Escritura-Llave            → 201 {ok, Id, ya_estaba: false} | 200 {ok, Id, ya_estaba: true} | 401 | 400
+  · DELETE /api/asistencias/<Id> (sin cuerpo) cabecera X-Personas-Registro-Escritura-Llave SIEMPRE → 200 {ok: true} | 404 {error:
+    "Esa asistencia ya no existe."} | 401 | 503 solo_lectura. Borra la fila (y su enlace, que aquí no existe).
   · la llave se mira ANTES de leer el cuerpo; sin llave o con otra, nada se lee ni se escribe.
 
 Las filas viven en `filas`, la MISMA lista que el doble de NocoDB usa para `asistencias` (`tablas[T_ASISTENCIAS]`): lo que escribe
-Sesiones lo ve NocoDB y al revés. Cada pedido se anota con `anotar(metodo, ruta, cuerpo, codigo)` en la corrida, para que `escrituras()` lo cuente.
+Sesiones lo ve NocoDB y al revés. Cada pedido se anota con `anotar(metodo, ruta, cuerpo, codigo)` en la corrida (la ruta lleva su query), para que `escrituras()` lo cuente.
 
 Fallas (lo que pide el encargo):
   · `caida=True`: el puerto no escucha (conexión rechazada) → el cliente levanta `SesionesNoContesto`.
@@ -81,8 +83,15 @@ class DobleSesiones:
         self.filas.append(nueva)
         return 201, {"ok": True, "Id": nueva["Id"], "ya_estaba": False}
 
-    def responder(self, metodo, query, cabeceras, cuerpo_crudo):
-        """(código, cuerpo, cortar). `cortar` = se guarda pero no se contesta."""
+    def _borrar(self, id_asistencia):
+        for f in self.filas:
+            if str(f.get("Id")) == str(id_asistencia):
+                self.filas[:] = [g for g in self.filas if g is not f]
+                return 200, {"ok": True}
+        return 404, {"error": "Esa asistencia ya no existe."}
+
+    def responder(self, metodo, query, cabeceras, cuerpo_crudo, id_ruta=None):
+        """(código, cuerpo, cortar). `cortar` = se guarda pero no se contesta. `id_ruta`: el `<Id>` de `DELETE /api/asistencias/<Id>`."""
         if metodo == "GET":
             llave, cabecera = LLAVE_LECTURA, "X-Personas-Lectura-Llave"
         else:
@@ -100,6 +109,8 @@ class DobleSesiones:
                 return 400, {"error": "falta persona_id (un número)"}, False
             return 200, self._leer(persona), False
         cuerpo = cuerpo_crudo()
+        if metodo == "DELETE" and id_ruta is None:
+            return 405, {"error": "doble: DELETE sin Id"}, False
         if self.falla_en and self.falla_en[0] == metodo:
             self._cuenta += 1
             if self._cuenta == self.falla_en[1]:
@@ -122,6 +133,12 @@ class DobleSesiones:
                              "solo_lectura": True, "sin_confirmar": False}, False
             codigo, datos = self._alta(cuerpo)
             return codigo, datos, self.corte_tras_guardar
+        if metodo == "DELETE":
+            if self.falla_escritura_503:
+                return 503, {"error": "Ahora mismo NO se puede guardar: la base de datos de Sesiones no está respondiendo.",
+                             "solo_lectura": True, "sin_confirmar": False}, False
+            codigo, datos = self._borrar(id_ruta)
+            return codigo, datos, self.corte_tras_guardar and codigo == 200
         return 405, {"error": "doble: PATCH no lo usa Personas en P6"}, False
 
     # --- el servidor ---
@@ -148,7 +165,10 @@ class DobleSesiones:
 
             def _atender(self, metodo):
                 ruta = urllib.parse.urlsplit(self.path)
-                if ruta.path != RUTA:
+                id_ruta = None
+                if ruta.path.startswith(RUTA + "/"):
+                    id_ruta = ruta.path[len(RUTA) + 1:]
+                elif ruta.path != RUTA:
                     return self._enviar(404, {"error": "doble: ruta no es de asistencias"})
                 doble.pedidos_servidos += 1
                 doble.peticiones.append(metodo)
@@ -157,9 +177,8 @@ class DobleSesiones:
                     return
                 query = urllib.parse.parse_qs(ruta.query)
                 cabeceras = {k: v for k, v in self.headers.items()}
-                codigo, cuerpo, cortar = doble.responder(metodo, query, cabeceras, self._cuerpo)
-                if metodo != "GET":                   # lo que se anota son las escrituras (las lecturas no cambian nada)
-                    doble.anotar(metodo, RUTA, self._leido if hasattr(self, "_leido") else None, codigo)
+                codigo, cuerpo, cortar = doble.responder(metodo, query, cabeceras, self._cuerpo, id_ruta)
+                doble.anotar(metodo, self.path, self._leido if hasattr(self, "_leido") else None, codigo)   # lecturas y escrituras, con su query
                 if doble.lenta and metodo != "GET":   # lenta: la escritura ya se guardó, y la respuesta llega tarde
                     time.sleep(doble.pausa_lenta)
                 if cortar:
@@ -184,6 +203,9 @@ class DobleSesiones:
 
             def do_PATCH(self):
                 self._atender("PATCH")
+
+            def do_DELETE(self):
+                self._atender("DELETE")
 
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
         self.servidor.daemon_threads = True

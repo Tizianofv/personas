@@ -25,11 +25,13 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pg_prueba
 import doble_escrituras
 import doble_nocodb
+import doble_sesiones  # las asistencias de la unión: Sesiones (P6)
 import reloj  # el día de hoy fijado (`dicho_el`): ver tests/reloj.py
 
 RUTA_PORTAL = "/api/portal-personas"
@@ -556,11 +558,27 @@ def ejecutar(escenario, comando, cwd, entorno_extra=None):
                                              union=escenario.get("union", False),
                                              columnas_personas=escenario.get("columnas_personas", ()))
     url_doble = doble.arrancar()
+    # Las asistencias de la unión van por Sesiones (P6): un doble de Sesiones sobre la MISMA lista de asistencias que NocoDB ve.
+    # Lo que contesta y lo que recibe queda en `doble.pedidos` (sin cabeceras), igual que los pedidos de NocoDB.
+    sesiones = None
+    entorno_sesiones = {}
+    if escenario.get("union"):
+        def _anotar_sesiones(metodo, ruta, cuerpo, codigo):
+            ruta_sola = urllib.parse.urlsplit(ruta)
+            doble.pedidos.append({"metodo": metodo, "ruta": ruta_sola.path,
+                                  "query": {k: v[0] for k, v in urllib.parse.parse_qs(ruta_sola.query).items()}, "cuerpo": cuerpo})
+        sesiones = doble_sesiones.DobleSesiones(doble.tablas[doble_nocodb.T_ASISTENCIAS], _anotar_sesiones,
+                                                caidas=tuple(m for m in escenario.get("caidas", ()) if m == "GET"))
+        url_sesiones = sesiones.arrancar()
+        entorno_sesiones = {"SESIONES_BASE": url_sesiones,
+                            "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
+                            "PERSONAS_REGISTRO_ESCRITURA_LLAVE": doble_sesiones.LLAVE_ESCRITURA}
     puerto = _puerto_libre()
     entorno = dict(ENTORNO_MINIMO)
     entorno.update(ENTORNO_BASE)
     entorno.update({"HOST": "127.0.0.1", "PORT": str(puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
                     "APP_PIN": "pin-de-prueba"})
+    entorno.update(entorno_sesiones)
     entorno.update(escenario.get("entorno", {}))
     entorno.update(entorno_extra or {})
     with tempfile.TemporaryFile() as errores_de_arranque:
@@ -584,4 +602,6 @@ def ejecutar(escenario, comando, cwd, entorno_extra=None):
         finally:
             proceso.terminate()
             proceso.wait(timeout=10)
+            if sesiones is not None:
+                sesiones.parar()
             doble.parar()

@@ -149,8 +149,7 @@ class Corrida:
 
     def _anotar_sesiones(self, metodo, ruta, cuerpo, codigo):
         """Una escritura de Sesiones, en la forma de NocoDB que lee `escrituras()` (la tabla de asistencias, sin enlace)."""
-        self.doble.pedidos.append({"metodo": metodo, "ruta": "/api/v2/tables/%s/records" % base.T_ASISTENCIAS, "query": {},
-                                   "cuerpo": cuerpo, "origen": "sesiones", "codigo": codigo})
+        self.doble.pedidos.append({"metodo": metodo, "ruta": ruta, "query": {}, "cuerpo": cuerpo, "origen": "sesiones", "codigo": codigo})
 
     def escrituras(self):
         """Lo que salió a NocoDB como escritura, en la forma de la App: una fila por registro (sin `Id`); un enlace, una fila por pedido
@@ -158,6 +157,10 @@ class Corrida:
         filas = []
         for p in self.doble.pedidos:
             if p["metodo"] not in METODOS_ESCRITURA:
+                continue
+            if p.get("origen") == "sesiones":        # Sesiones (P6): la misma tabla de asistencias, con la forma de la App (sin Id)
+                valores = {} if p["metodo"] == "DELETE" else {k: v for k, v in p["cuerpo"].items() if k != "Id"}
+                filas.append({"tabla": NOMBRE_DE_TABLA[base.T_ASISTENCIAS], "metodo": p["metodo"], "enlace": None, "valores": valores})
                 continue
             m = RE_ENLACE.fullmatch(p["ruta"])
             if m:

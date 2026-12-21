@@ -50,8 +50,8 @@ def copias(corrida, persona, sesion):
 
 
 def escrituras_nocodb_de_asistencias(corrida):
-    """Los POST y PATCH de asistencias que salieron por NocoDB (no por Sesiones). Tienen que ser ninguno (A1)."""
-    return [p for p in corrida.doble.pedidos if p["metodo"] in ("POST", "PATCH") and p.get("origen") != "sesiones"
+    """Los POST, PATCH y DELETE de asistencias que salieron por NocoDB (no por Sesiones). Tienen que ser ninguno (A1, A14)."""
+    return [p for p in corrida.doble.pedidos if p["metodo"] in ("POST", "PATCH", "DELETE") and p.get("origen") != "sesiones"
             and "/records" in p["ruta"] and base.T_ASISTENCIAS in p["ruta"]]
 
 
@@ -70,7 +70,7 @@ class AsistenciasPorSesiones(unittest.TestCase):
         self.assertEqual(pedidos[0]["cuerpo"]["sesion_id"], SESION)
         self.assertEqual(pedidos[0]["codigo"], 201)
         self.assertEqual(len(copias(c, 11, SESION)), 1)
-        self.assertEqual(copias(c, 12, SESION), [], "la de la que sobra se borró (por NocoDB)")
+        self.assertEqual(copias(c, 12, SESION), [], "la de la que sobra se borró (por Sesiones, DELETE)")
 
     def test_A2_no_duplica_si_la_que_queda_ya_la_tenia(self):
         tablas = {base.T_ASISTENCIAS: gf.asistencias((901, 12, SESION), (902, 11, SESION))}
@@ -273,6 +273,90 @@ class ClienteDeAsistencias(unittest.TestCase):
         self.doble.caidas = {"GET"}
         with self.assertRaises(asistencias_sesiones.SesionesRechazo):
             asistencias_sesiones.leer_de_persona(5)
+
+
+class BorrarEnSesiones(unittest.TestCase):
+    """El borrado de una asistencia por `DELETE /api/asistencias/<Id>` con la llave de escritura (P1 de P6, decidido por la sala)."""
+
+    def setUp(self):
+        self.filas = [dict(gf.ASISTENCIA, Id=1, persona_id=5, sesion_id=7), dict(gf.ASISTENCIA, Id=2, persona_id=5, sesion_id=8)]
+        self.doble = doble_sesiones.DobleSesiones(self.filas, lambda *a, **k: None)
+        url = self.doble.arrancar()
+        self.parches = [mock.patch.object(base, "SESIONES_BASE", url),
+                        mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
+                        mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", doble_sesiones.LLAVE_ESCRITURA),
+                        mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5)]
+        for p in self.parches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.parches:
+            p.stop()
+        self.doble.parar()
+
+    def _ids(self):
+        return sorted(f["Id"] for f in self.filas)
+
+    def test_B1_borra_con_la_llave_de_escritura_y_queda_fuera(self):
+        self.assertEqual(asistencias_sesiones.borrar(1, 5), "borrada")
+        self.assertEqual(self._ids(), [2])
+        self.assertEqual(self.doble.peticiones[-1], "DELETE")
+
+    def test_B2_ya_no_existe_es_lo_mismo_que_borrada(self):
+        self.assertEqual(asistencias_sesiones.borrar(99, 5), "ya_no_existia")
+        self.assertEqual(self._ids(), [1, 2])
+
+    def test_B3_la_llave_de_lectura_no_borra(self):
+        with mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", doble_sesiones.LLAVE_LECTURA):
+            with self.assertRaises(asistencias_sesiones.SesionesRechazo) as ctx:
+                asistencias_sesiones.borrar(1, 5)
+        self.assertEqual(ctx.exception.codigo, 401)
+        self.assertEqual(self._ids(), [1, 2])
+
+    def test_B4_sin_llave_no_llama(self):
+        with mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", ""):
+            with self.assertRaises(asistencias_sesiones.SesionesSinLlave):
+                asistencias_sesiones.borrar(1, 5)
+        self.assertNotIn("DELETE", self.doble.peticiones)
+        self.assertEqual(self._ids(), [1, 2])
+
+    def test_B5_base_de_sesiones_caida_no_borra_y_lo_dice(self):
+        self.doble.falla_escritura_503 = True
+        with self.assertRaises(asistencias_sesiones.SesionesRechazo) as ctx:
+            asistencias_sesiones.borrar(1, 5)
+        self.assertEqual(ctx.exception.codigo, 503)
+        self.assertEqual(self._ids(), [1, 2])
+
+    def test_B6_cortada_antes_de_guardar_se_relee_y_no_se_da_por_borrada(self):
+        self.doble.caidas = {"DELETE"}
+        with self.assertRaises(asistencias_sesiones.SesionesNoContesto):
+            asistencias_sesiones.borrar(1, 5)
+        self.assertEqual(self._ids(), [1, 2])
+
+    def test_B7_cortada_tras_borrar_se_relee_y_queda_borrada(self):
+        self.doble.corte_tras_guardar = True
+        self.assertEqual(asistencias_sesiones.borrar(1, 5), "borrada")
+        self.assertEqual(self._ids(), [2])
+        self.assertEqual(self.doble.cortes, 1)
+
+    def test_B8_error_de_Sesiones_sin_guardar_se_levanta(self):
+        self.doble.falla_en = ("DELETE", 1)
+        with self.assertRaises(asistencias_sesiones.SesionesRechazo) as ctx:
+            asistencias_sesiones.borrar(1, 5)
+        self.assertEqual(ctx.exception.codigo, 500)
+        self.assertEqual(self._ids(), [1, 2])
+
+
+class UnionBorraEnSesiones(unittest.TestCase):
+
+    def test_A14_la_union_borra_la_que_sobra_por_sesiones_y_no_por_nocodb(self):
+        tablas = {base.T_ASISTENCIAS: gf.asistencias((901, 12, SESION), (902, 12, 8))}
+        codigo, datos, c = gf.correr_union(CUERPO, tablas=tablas)
+        self.assertEqual(codigo, 200, datos)
+        self.assertEqual(escrituras_nocodb_de_asistencias(c), [])
+        borrados = [p for p in c.doble.pedidos if p["metodo"] == "DELETE" and p.get("origen") == "sesiones"]
+        self.assertEqual(sorted(int(p["ruta"].rsplit("/", 1)[1]) for p in borrados), [901, 902])
+        self.assertEqual(copias(c, 12, SESION) + copias(c, 12, 8), [])
 
 
 if __name__ == "__main__":

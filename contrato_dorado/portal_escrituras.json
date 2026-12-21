@@ -12835,12 +12835,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -12985,12 +12982,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13077,23 +13071,17 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13187,12 +13175,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13234,12 +13219,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,11)"
+                "persona_id": "11"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13440,12 +13422,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13532,23 +13511,17 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13642,12 +13615,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13689,12 +13659,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,11)"
+                "persona_id": "11"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13824,12 +13791,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -13916,23 +13880,17 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -14027,23 +13985,17 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -14137,12 +14089,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -14184,12 +14133,9 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,11)"
+                "persona_id": "11"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -14353,23 +14299,17 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,11)"
+                "persona_id": "11"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
@@ -14391,23 +14331,17 @@
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,12)"
+                "persona_id": "12"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": null,
               "metodo": "GET",
               "query": {
-                "fields": "Id,titulo,checkin_at,registrado_por,persona_id,sesion_id",
-                "limit": "200",
-                "offset": "0",
-                "where": "(persona_id,eq,11)"
+                "persona_id": "11"
               },
-              "ruta": "/api/v2/tables/mt5snh0plx7z0ga/records"
+              "ruta": "/api/asistencias"
             },
             {
               "cuerpo": {
@@ -21724,7 +21658,7 @@
     "portal-persona-crear": "r[0] == 201 and r[1].get('estado') == 'creada'",
     "portal-persona-editar": "r[0] == 200 and r[1].get('estado') == 'guardado'"
   },
-  "fuente": "Regenerada el 19-dic-2026 con el código de c0840e4 (la versión anterior de Personas, que lee NocoDB) contra el doble de NocoDB corregido (null en las vacías y columnas de producción). No sale del código nuevo.",
+  "fuente": "Regenerada el 19-dic-2026 con el código de c0840e4 (la versión anterior de Personas, que lee NocoDB) contra el doble de NocoDB corregido (null en las vacías y columnas de producción). No sale del código nuevo. Cambio del 20-dic-2026 (P6 de cerrar-nocodb, rama trabajo/asistencias-por-sesiones): las lecturas de asistencias de la unión van a Sesiones (GET /api/asistencias?persona_id=N, con la llave de lectura); respuestas y códigos no cambian, y en estos escenarios no hay escrituras de asistencias.",
   "rutas_checkin_de_la_app": [
     {
       "exacta": false,

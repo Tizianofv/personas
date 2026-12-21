@@ -4502,9 +4502,18 @@ def _union_crear_asistencia(entrada, qid, titulo):
     return aid
 
 
+def _union_borrar_asistencia(asistencia, persona_id, solo_contar=False, planeados=None):
+    """Quita una asistencia de la ficha `persona_id` (la que sobra o la que quedó al deshacer): por Sesiones, `DELETE` (P6). Con
+    `solo_contar` queda en `planeados` como pedido de Sesiones, sin salir a la red. `ya_no_existia` (404) cuenta como hecho."""
+    if solo_contar:
+        planeados.append({"tabla": _base.T_ASISTENCIAS, "metodo": "DELETE", "cuerpo": {"Id": int(asistencia["Id"])}})
+        return
+    asistencias_sesiones.borrar(asistencia["Id"], persona_id)
+
+
 def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
     """Paso 2. Por cada asistencia del plan: si la que queda no tiene una en esa sesión se le pide a Sesiones (P6: `POST`, que no
-    duplica), y después se borra la de la que sobra, por NocoDB (Sesiones no tiene ruta de borrado con la llave de Personas: pendiente).
+    duplica), y después se borra la de la que sobra, por Sesiones (`DELETE`, P6).
     Con `solo_contar` (P11-6f): crear una asistencia nueva no se predice: se levanta `SinCalculoDeUnion`. Lo demás queda en `planeados`."""
     de_s = {}
     for a in _union_asistencias_de(sid):
@@ -4523,7 +4532,7 @@ def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
                 raise SinCalculoDeUnion("asistencia_nueva")
             de_q[ses] = [{"Id": _union_crear_asistencia(e, qid, plan["titulo_q"])}]
         for a in de_s[ses]:
-            _union_nc(solo_contar, planeados, "DELETE", _base.T_ASISTENCIAS, {"Id": a["Id"]})
+            _union_borrar_asistencia(a, sid, solo_contar, planeados)
         de_s[ses] = []
 
 
@@ -4933,7 +4942,7 @@ def _deshacer_sobra(antes, qid, sid, rechazadas, contactos_de_q, solo_contar=Fal
 
 def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
     """Paso c. Por cada asistencia del plan: si la que sobró no tiene una en esa sesión se le pide a Sesiones (P6, `POST`), y después, si la
-    unión se la había traído (`mover`), se borra la de la que quedó (NocoDB, pendiente de ruta de borrado en Sesiones).
+    unión se la había traído (`mover`), se borra la de la que quedó (por Sesiones, `DELETE`, P6).
     Con `solo_contar` (P11-6f): crear una asistencia en la que sobró no se predice: se levanta `SinCalculoDeUnion("asistencia_nueva")`,
     el mismo motivo que `unir` usa para la asistencia nueva de la que queda. Lo demás (el `DELETE` de la que quedó) queda en `planeados`."""
     de_s, de_q = {}, {}
@@ -4948,7 +4957,7 @@ def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
             de_s[ses] = [{"Id": _union_crear_asistencia(e, sid, e.get("titulo"))}]
         if e["accion"] == "mover":
             for a in de_q.get(ses, []):
-                _union_nc(solo_contar, planeados, "DELETE", _base.T_ASISTENCIAS, {"Id": a["Id"]})
+                _union_borrar_asistencia(a, qid, solo_contar, planeados)
             de_q[ses] = []
 
 
