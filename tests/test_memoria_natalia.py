@@ -27,6 +27,7 @@ import escenarios_memoria as em  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402  (`normalizar`, el mismo de la foto)
 import personas  # noqa: E402
 import personas_memoria  # noqa: E402
+import doble_nocodb  # noqa: E402
 
 CONTRATO = RAIZ / "contrato_dorado"
 ESCRITURAS = ("POST", "PATCH", "DELETE", "PUT")
@@ -35,6 +36,16 @@ ESCRITURAS = ("POST", "PATCH", "DELETE", "PUT")
 def _sin_clave(p):
     """Un paso comparable: código, respuesta y pedidos (lo que guarda la foto además del cuerpo que se mandó)."""
     return {k: p[k] for k in ("cuerpo", "status", "respuesta", "pedidos")}
+
+
+def _asistencias_de_nocodb(pedidos):
+    """La lectura de las asistencias de la ficha por NocoDB: la que la App hace y Personas ya no (P7)."""
+    return [p for p in pedidos if p["metodo"] == "GET" and p["ruta"] == "/api/v2/tables/%s/records" % doble_nocodb.T_ASISTENCIAS]
+
+
+def _sin_asistencias_de_nocodb(pedidos):
+    quitadas = {id(p) for p in _asistencias_de_nocodb(pedidos)}
+    return [p for p in pedidos if id(p) not in quitadas]
 
 
 class FotoYContrato(unittest.TestCase):
@@ -66,12 +77,21 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
         cls.foto = json.loads((CONTRATO / "memoria.json").read_text(encoding="utf-8"))
 
     def test_M3_los_escenarios_dorados_dan_lo_mismo_que_la_app(self):
+        # P7: la App lee las asistencias de la ficha por NocoDB (lo que dice la foto); Personas las lee por Sesiones. Esa lectura
+        # vieja se quita de la foto, y en su lugar se exige que Sesiones reciba EXACTAMENTE las mismas lecturas de la ficha.
         for escenario, de_la_foto in zip(em.DORADOS, self.foto["escenarios"]):
             with self.subTest(escenario=escenario["nombre"]):
                 pasos, errores = em.ejecutar(escenario, str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 self.assertEqual([esc.normalizar(_sin_clave(p)) for p in pasos],
-                                 esc.normalizar([_sin_clave(p) for p in de_la_foto["pasos"]]))
+                                 esc.normalizar([_sin_clave(dict(p, pedidos=_sin_asistencias_de_nocodb(p["pedidos"])))
+                                                 for p in de_la_foto["pasos"]]))
+                for paso, de_foto in zip(pasos, de_la_foto["pasos"]):
+                    lecturas_vieja = len(_asistencias_de_nocodb(de_foto["pedidos"]))
+                    lecturas_nuevas = [s for s in paso["sesiones"] if s["metodo"] == "GET" and s["ruta"].startswith("/api/asistencias?")]
+                    self.assertEqual(len(lecturas_nuevas), lecturas_vieja)
+                    for s in lecturas_nuevas:
+                        self.assertIn("persona_id=2", s["ruta"])
 
     def test_M7_sin_guardar_no_hay_PATCH(self):
         # Un 502 con `sin_confirmar` sí puede llevar un PATCH (la escritura se intentó y el doble la tumbó): ese caso es el que se

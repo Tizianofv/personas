@@ -34,6 +34,9 @@ sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pg_prueba
 import doble_escrituras  # noqa: E402
+import doble_nocodb  # noqa: E402
+import doble_sesiones  # noqa: E402  (P7: las asistencias por Sesiones)
+import doble_duenos  # noqa: E402  (P7: sesiones y envíos de Mercadeo por la ruta de cada dueño)
 import escenarios_portal_escrituras as esc  # noqa: E402  (`_puerto_libre`, `_esperar_arriba`, `ENTORNO_BASE`, `ENTORNO_MINIMO`)
 import personas_cuenta  # noqa: E402
 import reloj  # noqa: E402
@@ -61,9 +64,13 @@ class Servidor:
     """El servidor real del programa (`reloj.comando_programa`, con el día fijado) contra el doble de NocoDB. Cada grupo de llave
     tiene un valor de prueba distinto, y `PERSONAS_CUENTA_LLAVE` el de este módulo, salvo que `extra` diga otra cosa."""
 
-    def __init__(self, extra=None, tablas=None):
+    def __init__(self, extra=None, tablas=None, duenos=False):
         self.extra = dict(extra or {})
         self.tablas = dict(tablas or {})                 # tablas del doble que la prueba necesita (p. ej. la bandeja de la entrada)
+        # `duenos=True`: Sesiones (asistencias) y los dueños (sesiones y envíos de Mercadeo) por su ruta (P7), sobre las MISMAS listas
+        # que NocoDB ve. Sin esto, Personas llamaría a la dirección por omisión (producción) para leer lo que es de cada dueño.
+        self.con_duenos = duenos
+        self.sesiones = None
 
     def __enter__(self):
         self.doble = doble_escrituras.DobleEscrituras()
@@ -78,6 +85,18 @@ class Servidor:
         entorno.update(self.llaves)
         entorno.update({"HOST": "127.0.0.1", "PORT": str(self.puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
                         "APP_PIN": "pin-de-prueba"})
+        if self.con_duenos:
+            # Lo que Sesiones y los dueños reciben queda en `self.doble.pedidos` (lecturas y escrituras), como los de NocoDB.
+            self.sesiones = doble_sesiones.DobleSesiones(
+                self.doble.tablas[doble_nocodb.T_ASISTENCIAS],
+                lambda metodo, ruta, cuerpo, codigo: self.doble.pedidos.append({"metodo": metodo, "ruta": ruta, "cuerpo": cuerpo}))
+            self.sesiones.duenos = doble_duenos.DobleDuenos(self.doble.tablas[doble_nocodb.T_SESIONES],
+                                                            self.doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
+                                                            llave_sesiones=doble_sesiones.LLAVE_LECTURA)
+            url_sesiones = self.sesiones.arrancar()
+            entorno.update({"SESIONES_BASE": url_sesiones, "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
+                            "MERCADEO_URL": url_sesiones, "MERCADEO_ENVIOS_PERSONAS_LLAVE": doble_duenos.LLAVE_MERCADEO,
+                            "NOCODB_T_MERCADEO_ENVIOS": doble_nocodb.T_MERCADEO_ENVIOS})
         entorno.update(self.extra)
         entorno = pg_prueba.con_url(entorno)
         self.proceso = subprocess.Popen(reloj.comando_programa(), cwd=str(RAIZ), env=entorno, stdin=subprocess.DEVNULL,
@@ -88,6 +107,8 @@ class Servidor:
     def __exit__(self, *_):
         self.proceso.terminate()
         self.proceso.wait(timeout=10)
+        if self.sesiones is not None:
+            self.sesiones.parar()
         self.doble.parar()
 
     def pedir(self, ruta, crudo=None, cuerpo=CUERPO, cabeceras=None):

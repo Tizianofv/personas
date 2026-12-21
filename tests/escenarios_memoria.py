@@ -18,6 +18,9 @@ import urllib.request
 
 import pg_prueba
 import doble_escrituras
+import doble_nocodb
+import doble_sesiones  # las asistencias de la ficha: Sesiones (P7)
+import doble_duenos  # sesiones y envíos de Mercadeo por la ruta de cada dueño (P7)
 import escenarios_portal_escrituras as esc  # `_puerto_libre`, `_esperar_arriba`, `ENTORNO_BASE`, `ENTORNO_MINIMO`, `VALORES`, `normalizar`
 import reloj
 
@@ -103,12 +106,24 @@ def ejecutar(escenario, cwd):
     doble = doble_escrituras.DobleEscrituras(caidas=escenario.get("caidas", ()), caidas_una_vez=escenario.get("caidas_una_vez", ()),
                                              columnas_personas=COLUMNAS_MEMORIA, caidas_fila=escenario.get("caidas_fila", ()))
     url_doble = doble.arrancar()
+    # Las asistencias de la ficha van por Sesiones (P7): un doble de Sesiones sobre la MISMA lista de asistencias que NocoDB ve.
+    # Sin este doble, Personas llamaría a la dirección por omisión (producción): el entorno SIEMPRE trae SESIONES_BASE.
+    # Lo que Sesiones recibe y contesta queda en `sesiones_pedidos`, aparte de los pedidos de NocoDB (`doble.pedidos`).
+    sesiones_pedidos = []
+    sesiones = doble_sesiones.DobleSesiones(doble.tablas[doble_nocodb.T_ASISTENCIAS],
+                                            lambda metodo, ruta, cuerpo, codigo: sesiones_pedidos.append(
+                                                {"metodo": metodo, "ruta": ruta}))
+    sesiones.duenos = doble_duenos.DobleDuenos(doble.tablas[doble_nocodb.T_SESIONES], doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
+                                               llave_sesiones=doble_sesiones.LLAVE_LECTURA)
+    url_sesiones = sesiones.arrancar()
     puerto = esc._puerto_libre()
     entorno = dict(esc.ENTORNO_MINIMO)
     entorno.update(esc.ENTORNO_BASE)
     entorno.update(ENTORNO_NATALIA)
     entorno.update({"HOST": "127.0.0.1", "PORT": str(puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
-                    "APP_PIN": "pin-de-prueba"})
+                    "APP_PIN": "pin-de-prueba", "SESIONES_BASE": url_sesiones, "PERSONAS_LECTURA_LLAVE": doble_sesiones.LLAVE_LECTURA,
+                    "MERCADEO_URL": url_sesiones, "MERCADEO_ENVIOS_PERSONAS_LLAVE": doble_duenos.LLAVE_MERCADEO,
+                    "NOCODB_T_MERCADEO_ENVIOS": doble_nocodb.T_MERCADEO_ENVIOS})
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
         entorno = pg_prueba.con_url(entorno)
@@ -120,8 +135,10 @@ def ejecutar(escenario, cwd):
             pasos = []
             for paso in escenario["pasos"]:
                 antes = len(doble.pedidos)
+                antes_s = len(sesiones_pedidos)
                 codigo, cuerpo = _pedir(puerto, paso)
-                registro = {"status": codigo, "respuesta": cuerpo, "pedidos": doble.pedidos[antes:]}
+                registro = {"status": codigo, "respuesta": cuerpo, "pedidos": doble.pedidos[antes:],
+                            "sesiones": sesiones_pedidos[antes_s:]}
                 registro.update({"crudo": paso["crudo"]} if "crudo" in paso else {"cuerpo": paso["cuerpo"]})
                 pasos.append(registro)
             return pasos, list(doble.errores)
@@ -129,6 +146,7 @@ def ejecutar(escenario, cwd):
             proceso.terminate()
             proceso.wait(timeout=10)
             doble.parar()
+            sesiones.parar()
 
 
 # Cuerpo bueno para las guardas: la ficha 2 (un solo renglón en el doble) y un campo de los 12 con su base.

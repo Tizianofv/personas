@@ -326,7 +326,9 @@ class ContratoConLasDeEstado(unittest.TestCase):
                 escritas = w.escrituras()
             self.assertEqual(codigo_w, 200, etiqueta)
             self.assertTrue(escritas, "la escritura no escribió (%s)" % etiqueta)
-            with tc.Servidor(extra=self.ENTORNO_E, tablas=ge.filas_de_la_corrida(**kw)) as s:
+            # `duenos=True` (P7): el cálculo lee reservas, visitas (Sesiones) y envíos de Mercadeo por su ruta, con el doble de los dueños
+            # sobre las mismas listas que NocoDB ve. Sin él, Personas daba 409 («no se pudo medir») y la App, otro_codigo.
+            with tc.Servidor(extra=self.ENTORNO_E, tablas=ge.filas_de_la_corrida(**kw), duenos=True) as s:
                 entorno = {"PERSONAS_BASE": "http://127.0.0.1:%d" % s.puerto, tc.VARIABLE_LLAVE: tc.LLAVE_CUENTA}
                 s.doble.pedidos.clear()
                 resp = llamar_cliente(self.rama, entorno, nombre, ge.cuerpo_del_calculo(nombre, ficha, dict(pedido)))
