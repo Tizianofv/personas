@@ -42,6 +42,7 @@ import doble_sesiones  # noqa: E402
 import personas  # noqa: E402
 import personas_cuenta  # noqa: E402
 import personas_portal_escritura  # noqa: E402
+import pg_prueba  # noqa: E402
 
 QUIEN = "Prueba"
 FECHA = "2026-11-10"
@@ -132,6 +133,9 @@ class Corrida:
             mock.patch.object(base, "hoy_str", lambda: FECHA),
             mock.patch.object(personas, "_ahora_utc", lambda: AHORA),
         ]
+        # P5: el enlace persona↔sesión va al puente de Postgres; el espía deja pasar la escritura de verdad y la anota en los pedidos.
+        self.falla_puente = None           # [ligar, cuál vez, veces vistas]: la escritura del puente cae antes de tocar la base
+        self.parches.append(mock.patch.object(base, "escribir_enlace_sesion", self._puente_espia(base.escribir_enlace_sesion)))
 
     def __enter__(self):
         for p in self.parches:
@@ -147,6 +151,22 @@ class Corrida:
         _limpiar_caches()
         return False
 
+    def _puente_espia(self, original):
+        """La escritura del enlace persona↔sesión (P5). Si `falla_puente` casa, cae (503) antes de tocar la base. Si no, la escritura de
+        verdad, y el pedido queda en `doble.pedidos` en su orden, en la forma de un enlace de NocoDB (`escrituras()` la lee así)."""
+        corrida = self
+
+        def espia(ligar, persona_id, sesion_id):
+            falla = corrida.falla_puente
+            if falla is not None and falla[0] == bool(ligar):
+                falla[2] += 1
+                if falla[2] == falla[1]:
+                    raise base.ErrorDeNocodb(503, "falla a propósito en el puente de sesiones")
+            original(ligar, persona_id, sesion_id)
+            corrida.doble.pedidos.append({"metodo": "POST" if ligar else "DELETE", "ruta": "puente_sesiones", "query": {}, "cuerpo": None,
+                                          "origen": "puente", "persona": int(persona_id), "sesion": int(sesion_id)})
+        return espia
+
     def _anotar_sesiones(self, metodo, ruta, cuerpo, codigo):
         """Una escritura de Sesiones, en la forma de NocoDB que lee `escrituras()` (la tabla de asistencias, sin enlace)."""
         self.doble.pedidos.append({"metodo": metodo, "ruta": ruta, "query": {}, "cuerpo": cuerpo, "origen": "sesiones", "codigo": codigo})
@@ -157,6 +177,10 @@ class Corrida:
         filas = []
         for p in self.doble.pedidos:
             if p["metodo"] not in METODOS_ESCRITURA:
+                continue
+            if p.get("origen") == "puente":          # P5: el enlace persona↔sesión, en el puente de Postgres, con la forma del enlace de NocoDB
+                filas.append({"tabla": NOMBRE_DE_TABLA[base.T_SESIONES], "metodo": p["metodo"], "enlace": NOMBRE_DE_ENLACE[base.L_MUSICOS],
+                              "valores": {"registro": p["sesion"], "ligados": [p["persona"]]}})
                 continue
             if p.get("origen") == "sesiones":        # Sesiones (P6): la misma tabla de asistencias, con la forma de la App (sin Id)
                 valores = {} if p["metodo"] == "DELETE" else {k: v for k, v in p["cuerpo"].items() if k != "Id"}
@@ -191,6 +215,15 @@ def correr_calculo(cuerpo, enlaces=None, tablas=None, caidas=()):
 
 def escrituras_de(corrida):
     return [p for p in corrida.doble.pedidos if p["metodo"] in METODOS_ESCRITURA]
+
+
+def enlaces_con_puente(enlaces_del_doble):
+    """Los enlaces del doble, con los de sesiones tomados del puente de Postgres ahora (P5: el doble ya no los guarda). Sirve de estado de
+    partida de otra corrida: el doble siembra el puente desde estas claves."""
+    salida = {k: set(v) for k, v in enlaces_del_doble.items() if v and k[1] not in (base.L_MUSICOS, base.L_PERSONA_SESIONES)}
+    for persona, sesion in pg_prueba.puente():
+        salida.setdefault((base.T_PERSONAS, base.L_PERSONA_SESIONES, persona), set()).add(sesion)
+    return {k: sorted(v) for k, v in salida.items()}
 
 
 class GrupoF(unittest.TestCase):

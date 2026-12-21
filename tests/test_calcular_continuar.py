@@ -61,7 +61,9 @@ class CorridaCon(gf.Corrida):
 
     def __init__(self, falla=None, **kw):
         super().__init__(**kw)
-        if falla:
+        if falla and falla[0] == "PUENTE":       # P5: `("PUENTE", ligar, cuál vez)`: la escritura del puente de sesiones cae
+            self.falla_puente = [falla[1], falla[2], 0]
+        elif falla:
             _con_falla(self.doble, *falla)
 
 
@@ -115,7 +117,7 @@ def a_medias(falla, despues=None, enlaces=None, tablas=None):
         if codigo != 502:
             raise AssertionError("la unión no se cortó: %r" % ((codigo, datos),))
         estado = {"tablas": {t: copy.deepcopy(c.doble.tablas[t]) for t in TABLAS_DE_LA_UNION},
-                  "enlaces": {k: sorted(v) for k, v in c.doble.enlaces.items() if v}}
+                  "enlaces": gf.enlaces_con_puente(c.doble.enlaces)}
     if despues:
         despues(estado)
     return estado
@@ -171,7 +173,7 @@ def _caso_de_unir(e):
 ASISTENCIA_DE_LA_QUE_SOBRA = gf.asistencias((901, 12, 9))
 CASOS_CONTINUAR = [
     _caso("cierre_a_medias", "pareja", lambda: a_medias(("PATCH", ruta_de_tabla(T_U), 1))),
-    _caso("enlace_de_sesion_a_medias", "pareja", lambda: a_medias(("POST", r"/links/", 1), enlaces=SESION_Y_PAR)),
+    _caso("enlace_de_sesion_a_medias", "pareja", lambda: a_medias(("PUENTE", True, 1), enlaces=SESION_Y_PAR)),
     _caso("enlace_de_proyecto_a_medias", "pareja", lambda: a_medias(("POST", r"/links/", 1), enlaces=PROYECTO_Y_PAR)),
     _caso("ficha_a_medias", "pareja", lambda: a_medias(("PATCH", ruta_de_tabla(base.T_PERSONAS), 1))),
     _caso("asistencia_nueva", "sin_calculo",

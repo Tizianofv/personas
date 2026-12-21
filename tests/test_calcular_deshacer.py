@@ -116,7 +116,7 @@ class CorridaDeshacer(gf.Corrida):
 def estado_de(c):
     """Lo que queda en el doble después de una escritura de verdad: las tablas de la unión y los enlaces que tienen algo."""
     return {"tablas": {t: copy.deepcopy(c.doble.tablas[t]) for t in TABLAS_DE_LA_UNION},
-            "enlaces": {k: sorted(v) for k, v in c.doble.enlaces.items() if v}}
+            "enlaces": gf.enlaces_con_puente(c.doble.enlaces)}
 
 
 def tras_unir(cuerpo, quien=QUIEN, enlaces=None, tablas=None, despues=None):
