@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import doble_escrituras  # noqa: E402
+import doble_nocodb  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402
 import test_pantallas as tp  # noqa: E402
 
