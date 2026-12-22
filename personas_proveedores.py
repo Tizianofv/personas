@@ -4,7 +4,7 @@
 
 Y EL PRECIO DE REFERENCIA (`POST /api/personas/<id>/precio-referencia`), el mismo camino, pedido y respuestas que da la App
 (`Handler.personas_precio_referencia` y `proveedores_editar`): la única escritura de aquí es la puerta de fichas del portal
-(`personas.editar_persona_portal`), la que la App usa hoy al reenviar. Compras no escribe la ficha: la escribe Personas.
+(la acción «editar» de `personas_portal_escritura`), la que la App usa hoy al reenviar. Compras no escribe la ficha: la escribe Personas.
 
 Puerta de las dos, en este orden: la llave de Compras (`X-Compras-Llave` contra `COMPRAS_LLAVE_SERVICIO`; sin ella, con otra o vacía: 401) y la
 identidad firmada con esa llave que Compras ya manda (sin ella 401, mal firmada o vencida 403). El permiso de la persona no se mira
@@ -91,17 +91,14 @@ def precio_de_referencia(ruta, persona_id, cabeceras, crudo, llave):
     # Quién escribe sale SOLO de la identidad firmada (la regla de `firma_escrita` de la App), nunca del cuerpo.
     quien = " ".join(datos["nombre"].replace("·", "-").split())[:80] or SIN_NOMBRE
     try:
-        (codigo, salida), repetido = personas_portal_escritura.una_vez(
-            "proveedor-editar", ruta, cuerpo, lambda: _guardar_precio(persona_id, cuerpo, quien),
-            exito=lambda r: r[0] == 200 and r[1].get("estado") == "guardado")
+        return _guardar_precio(ruta, persona_id, cuerpo, quien)
     except Exception as e:  # noqa: BLE001 — si ya salió una escritura, no se sabe si quedó; si no, no se guardó nada
         print("[proveedores] precio: %s" % type(e).__name__)
         return personas_portal_escritura._error_inesperado()
-    return codigo, (dict(salida, ya_guardado=True) if repetido else salida)
 
 
-def _guardar_precio(persona_id, cuerpo, quien):
-    """Las guardas de `proveedores_validar` de la App (antes de escribir) y la puerta de fichas."""
+def _guardar_precio(ruta, persona_id, cuerpo, quien):
+    """Las guardas de `proveedores_validar` de la App (antes de escribir) y la acción «editar» del portal, con su `clave_envio`."""
     sin_escribir = personas.FICHA_ERROR_SIN_ESCRIBIR
     cambios = cuerpo.get("cambios")
     if not isinstance(cambios, dict) or not cambios:
@@ -123,9 +120,10 @@ def _guardar_precio(persona_id, cuerpo, quien):
     with _CANDADOS_LOCK:
         candado = _CANDADOS.setdefault(persona_id, threading.Lock())
     with candado:
-        codigo, datos = personas.editar_persona_portal(persona_id, cuerpo, quien)
+        # La acción «editar» del portal, tal cual: la puerta de fichas y, por `clave_envio`, `ya_guardado` si se repite.
+        codigo, datos = personas_portal_escritura._ejecutar("editar", ruta, (persona_id,), cuerpo, quien)
     if codigo == 200 and datos.get("estado") in ("guardado", "sin_cambios"):
-        datos["precio_referencia"] = _precio((datos.get("base") or {}).get("Precio_referencia"))
+        datos = dict(datos, precio_referencia=_precio((datos.get("base") or {}).get("Precio_referencia")))
     return codigo, datos
 
 
