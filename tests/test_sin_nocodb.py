@@ -71,6 +71,8 @@ class PlanViejo(unittest.TestCase):
             codigo, datos = fu.unir()
             self.assertEqual(codigo, 200, datos)
             self.assertNotIn("proyect", json.dumps(datos))
+            guardado = base.nc("GET", "/api/v2/tables/%s/records" % base.T_UNIONES_PERSONAS)["list"][-1]["plan"]
+            self.assertNotIn("proyectos", json.loads(guardado))
             self.assertIn("proyectos", _ponerle_proyectos())
             codigo, datos = fu.deshacer()
             self.assertEqual((codigo, datos.get("estado")), (200, "deshecha"), datos)

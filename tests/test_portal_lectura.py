@@ -169,6 +169,16 @@ def _tipo_del_pedido(pedido):
     return _tipo_de_patron(_patron_del_pedido(pedido))
 
 
+def _sin_proyectos(x):
+    """La foto de la App todavía trae la lista vieja de «proyectos» (la clave en las cifras y su nombre en `que`); Personas ya no la tiene
+    (Tiziano, 22-dic-2026). Se quita del lado de la foto, y solo eso: del lado real, si sale, la comparación falla."""
+    if isinstance(x, dict):
+        return {k: _sin_proyectos(v) for k, v in x.items() if k != "proyectos"}
+    if isinstance(x, list):
+        return [_sin_proyectos(v) for v in x if v != "proyectos"]
+    return x
+
+
 class ElPortalDeLectura(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -270,7 +280,7 @@ class ElPortalDeLectura(unittest.TestCase):
                 with self.subTest(ruta=_url(pedido)):
                     codigo, cuerpo = _pedir(self.puerto, _url(pedido), _cabeceras(tipo=_tipo_del_pedido(pedido)))
                     self.assertEqual(codigo, pedido["status"])
-                    self.assertEqual(cuerpo, pedido["respuesta"])
+                    self.assertEqual(cuerpo, _sin_proyectos(pedido["respuesta"]))
         finally:
             self.doble.instrumentos = False
         self.assertEqual(self.doble.no_get, [], "el doble recibió algo que no es GET")
@@ -317,7 +327,7 @@ class ElPortalDeLectura(unittest.TestCase):
                     self.assertEqual(codigo, 500)
                     self.assertEqual(set(cuerpo), {"error"})
                 else:
-                    self.assertEqual((codigo, cuerpo), (pedido["status"], pedido["respuesta"]))
+                    self.assertEqual((codigo, cuerpo), (pedido["status"], _sin_proyectos(pedido["respuesta"])))
                 self.assertGreater(doble.caidas_servidas, 0, "la caída no se usó: la App no leyó NocoDB")
                 self.assertEqual(doble.errores, [], "el doble recibió una lectura que no conoce")
 
@@ -494,7 +504,7 @@ class ElConteoDeGoogle(unittest.TestCase):
                     codigo, cuerpo = _pedir(puerto, _url(pedido), _cabeceras(tipo="D"))
                 finally:
                     ctr._parar(proceso, doble)
-                self.assertEqual((codigo, cuerpo), (pedido["status"], pedido["respuesta"]))
+                self.assertEqual((codigo, cuerpo), (pedido["status"], _sin_proyectos(pedido["respuesta"])))
                 self.assertEqual(doble.lecturas, pedido["lecturas_a_nocodb"], "las lecturas a NocoDB no son las de la App")
                 self.assertEqual(doble.no_get, [], "el doble recibió algo que no es GET")
                 self.assertEqual(doble.errores, [], "el doble recibió una lectura que no conoce")
