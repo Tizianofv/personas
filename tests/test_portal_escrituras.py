@@ -271,6 +271,15 @@ def _sin_enlaces_de_sesiones(pedidos):
     return [q for q in pedidos if not any(e in str(q.get("ruta", "")) for e in ENLACES_SESIONES_NOCODB)]
 
 
+# Los pagos se le piden a Caja (`pagos_caja.py`) y las inscripciones ya no se miran: la foto de la App tiene esas lecturas de enlace por
+# NocoDB. Del lado de la foto se quitan; del lado real, el doble da error si le llega una (así quitarlas no tapa un atajo).
+ENLACES_DE_CAJA_E_INSCRIPCIONES = ("/links/cz8lk59aw92xg9p/", "/links/c7ofb5a4o5qb1q2/")
+
+
+def _sin_enlaces_que_ya_no_van(pedidos):
+    return [q for q in pedidos if not any(e in str(q.get("ruta", "")) for e in ENLACES_DE_CAJA_E_INSCRIPCIONES)]
+
+
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     @classmethod
@@ -329,7 +338,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                     self.assertEqual(esc.normalizar(real_r), foto_r)
                     self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")
                     self.assertEqual(_sin_enlaces_de_sesiones(_sin_conversaciones(esc.normalizar(r["pedidos"]))),
-                                     _sin_enlaces_de_sesiones(_sin_conversaciones(f["pedidos"])))
+                                     _sin_enlaces_que_ya_no_van(_sin_enlaces_de_sesiones(_sin_conversaciones(f["pedidos"]))))
 
     def test_E3_el_dia_no_entra_en_la_comparacion(self):
         """Prueba de que la foto no depende del día: un escenario que escribe la anotación de origen (`dicho_el`) corre con el día del

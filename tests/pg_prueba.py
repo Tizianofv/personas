@@ -178,8 +178,8 @@ def con_url(entorno):
     el espía que avisa de cada lectura de Personas. Va en cada `Popen`."""
     salida = dict(entorno)
     salida["DATABASE_URL"] = os.environ.get("DATABASE_URL") or url() or ""
-    # Natalia (conteo de conversaciones): si un doble la puso en este proceso, el servidor lanzado la usa también.
-    for clave in ("NATALIA_BASE", "PERSONAS_CONVERSACIONES_LLAVE"):
+    # Natalia (conteo de conversaciones) y Caja (pagos): si un doble las puso en este proceso, el servidor lanzado las usa también.
+    for clave in ("NATALIA_BASE", "PERSONAS_CONVERSACIONES_LLAVE", "CAJA_URL", "PERSONAS_CAJA_LLAVE"):
         if os.environ.get(clave):
             salida[clave] = os.environ[clave]
     if _espia["url"]:
