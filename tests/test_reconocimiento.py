@@ -195,7 +195,10 @@ class Puertas(_Base):
         self.assertEqual([(f["id"], f["estado"], f.get("unida_desde")) for f in p],
                          [(1, "viva", 5), (1, "viva", None), (3, "quitada", None), (99, "no_existe", None), (6, "unida", None)])
         self.assertEqual((p[0]["nombre"], p[0]["telefono"]), ("Ana Inventada", "18097770001"))
+        self.assertEqual([f.get("unidas") for f in p], [[4, 5], [4, 5], None, None, None])
+        self.assertEqual(self.pedir("fichas-por-id", {"ids": [2]})[1]["personas"][0]["unidas"], [])
         self._sql('UPDATE "%s".personas SET unida_a = NULL WHERE id IN (4, 5)' % pg_prueba.ESQUEMA)
+        self.assertEqual(self.pedir("fichas-por-id", {"ids": [1]})[1]["personas"][0]["unidas"], [])
         codigo, resp = self.pedir("fichas-por-id", {"ids": [5]})
         self.assertEqual((resp["personas"][0]["id"], resp["personas"][0]["estado"]), (5, "viva"), resp)
 

@@ -4,7 +4,7 @@
 Cabecera `X-Personas-Reconocimiento-Llave`, variable `PERSONAS_RECONOCIMIENTO_LLAVE` (no abre nada más; vacía = puerta cerrada, 401).
 La llave la mira `servidor.py` antes de leer el cuerpo y antes de la base.
   POST /api/servicio/personas/reconocimiento/buscar         (P1) la búsqueda de Lucy (`buscar_para_lucy`)
-  POST /api/servicio/personas/reconocimiento/fichas-por-id  (P2) lo mismo que `proyectos/nombres` (`nombres_por_id`)
+  POST /api/servicio/personas/reconocimiento/fichas-por-id  (P2) como `proyectos/nombres` (`nombres_por_id`), y cada ficha viva con `unidas`
   POST /api/servicio/personas/reconocimiento/crear          (P3) «No está: registrar»
 
 P3 pide `{"envio": "<id del intento>", "datos": {…}, "quien": {"tecnico_id", "nombre"}}`. La ficha nace por el mismo camino que
@@ -49,7 +49,7 @@ def buscar(cuerpo):
 
 
 def fichas_por_id(cuerpo):
-    return personas_servicio_rutas.nombres_por_id(base, cuerpo)
+    return personas_servicio_rutas.nombres_por_id(base, cuerpo, con_unidas=True)
 
 
 def _pedido_valido(cuerpo):

@@ -190,14 +190,16 @@ def _dato_para_pedido(pedido, por_id):
     return {"id": pedido, "estado": "unida", "unida_a": f.get("unida_a")}
 
 
-def nombres_por_id(s, cuerpo):
+def nombres_por_id(s, cuerpo, con_unidas=False):
     """La lectura de fichas para la página de Proyectos (`POST /api/servicio/personas/proyectos/nombres`, llave propia de Proyectos).
     Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [...]}`, UNA
     entrada por cada id pedido distinto, en el orden en que se pidieron (un id repetido en el pedido da una sola entrada). Cada entrada
     es la ficha completa con `estado` (`_dato_para_pedido`), o `{id, estado «no_existe»}` si el id no existe. Para saber a qué id pedido
     corresponde una entrada: si la ficha es viva, quitada o no existe, `id` es el pedido; si la ficha estaba unida, `id` es la ficha que
     quedó y `unida_desde` es el id pedido (por eso la misma `id` puede salir dos veces, una por cada id pedido). Lista vacía: `[]` sin
-    leer. Ante fallo de lectura: 502 con el mismo texto fijo."""
+    leer. Ante fallo de lectura: 502 con el mismo texto fijo.
+
+    `con_unidas` (solo Reconocimiento): cada entrada «viva» trae `unidas`, los ids que se resuelven en ella, también en cadena."""
     if not (isinstance(cuerpo, dict) and set(cuerpo) == {"ids"} and isinstance(cuerpo["ids"], list)
             and len(cuerpo["ids"]) <= NOMBRES_IDS_MAX and all(_entero_en(i, 1, None) for i in cuerpo["ids"])):
         return 400, {"ok": False, "error": "El pedido de nombres es {\"ids\": [1 a 50 enteros]}."}
@@ -213,7 +215,15 @@ def nombres_por_id(s, cuerpo):
         i = personas._anotaciones_entero(f.get("Id"))
         if i is not None:
             por_id[i] = f
-    return 200, {"personas": [_dato_para_pedido(i, por_id) for i in pedidos]}
+    salida = [_dato_para_pedido(i, por_id) for i in pedidos]
+    if con_unidas:
+        unidas = {}
+        for i in sorted(por_id):                         # la misma regla de cadena que resuelve un id pedido
+            d = _dato_para_pedido(i, por_id)
+            if d["estado"] == "viva" and d.get("unida_desde") == i:
+                unidas.setdefault(d["id"], []).append(i)
+        salida = [dict(d, unidas=unidas.get(d["id"], [])) if d["estado"] == "viva" else d for d in salida]
+    return 200, {"personas": salida}
 
 
 def nombres_para_lucy(s, cuerpo):
