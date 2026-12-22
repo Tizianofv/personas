@@ -159,6 +159,27 @@ def opciones(s, cuerpo):
     return 200, {"campos": campos}
 
 
+def columnas(s, cuerpo):
+    """POST /api/servicio/personas/columnas con `{}`: TODAS las columnas de la ficha con su tipo.
+
+    200 {"columnas": [{"nombre": "<columna>", "tipo": "<tipo>"}, …]}, en el orden del esquema de Personas (`esquema_personas.json`, por
+    `_opciones_select`). `nombre` es el título y `tipo` el `uidt` con el nombre que daba NocoDB (`PhoneNumber`, `MultiSelect`…). No lee
+    la base ni NocoDB. Las opciones de los campos de selección las da `opciones`. Si no se puede dar completo (ninguna columna, una sin
+    nombre o sin tipo, o un nombre repetido): 502 con `ERROR_FIJO_LECTURA`; nunca 200 con una lista a medias. Otro cuerpo: 400."""
+    if cuerpo != {}:
+        return 400, {"ok": False, "error": "El pedido de columnas es {}."}
+    try:
+        lista = [{"nombre": col["title"], "tipo": col["uidt"]}
+                 for col in s._opciones_select(s.T_PERSONAS, None, columnas=s.TODAS_LAS_COLUMNAS)]
+        if not lista or not all(isinstance(v, str) and v for c in lista for v in c.values()):
+            raise ValueError("columna sin nombre o sin tipo")
+        if len({c["nombre"] for c in lista}) != len(lista):
+            raise ValueError("nombre de columna repetido")
+    except Exception:                                    # noqa: BLE001 — nunca una respuesta a medias
+        return 502, dict(ERROR_FIJO_LECTURA)
+    return 200, {"columnas": lista}
+
+
 def _campos_validos(campos):
     if campos is None:
         return None

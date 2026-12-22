@@ -35,6 +35,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   GET  /api/servicio/personas/config                                     cabecera X-Personas-Lectura-Llave
   POST /api/servicio/personas/opciones  {}                               cabecera X-Personas-Lectura-Llave: los campos de selección de la
        ficha con sus opciones y si aceptan varias (`personas_lectura.opciones`).
+  POST /api/servicio/personas/columnas  {}                               cabecera X-Personas-Lectura-Llave: todas las columnas de la
+       ficha con su tipo (`personas_lectura.columnas`).
   POST /api/servicio/personas/reglas, /permisos, /con-actividad y /api/servicio/mercadeo/personas   cabecera X-Personas-Lectura-Llave:
        lo que Mercadeo pedía a la App, con las mismas respuestas (`personas_lectura.py`). Sin cuerpo vale por `{}`, como en la App.
   GET  /api/personas/proveedores   cabecera X-Compras-Llave (COMPRAS_LLAVE_SERVICIO) e identidad firmada con ella: la lista de
@@ -250,6 +252,8 @@ LUCY_SERVICIO_RUTAS = (LUCY_BUSCAR_RUTA, LUCY_FICHAS_RUTA)
 BUSCAR_TEXTO_RUTA = "/api/servicio/personas/buscar-texto"
 # Las opciones de los campos de selección de la ficha (`personas_lectura.opciones`): llave de LECTURA. Fuera de `LECTURA_POST`, como buscar-texto.
 OPCIONES_RUTA = "/api/servicio/personas/opciones"
+# Todas las columnas de la ficha con su tipo (`personas_lectura.columnas`): la misma llave y el mismo lugar que opciones.
+COLUMNAS_RUTA = "/api/servicio/personas/columnas"
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -632,6 +636,13 @@ class Manejador(BaseHTTPRequestHandler):
         codigo, cuerpo = personas_lectura.opciones(base, self._pedido())
         return self._enviar(codigo, cuerpo)
 
+    def _columnas(self):
+        """`POST /api/servicio/personas/columnas`. La llave de LECTURA se mira ANTES del cuerpo; sin ella, 401."""
+        if not lucy_llave_valida(self.headers.get("X-Personas-Lectura-Llave"), LLAVE_PERSONAS_LECTURA):
+            return self._enviar(401, ERROR_LLAVE)
+        codigo, cuerpo = personas_lectura.columnas(base, self._pedido())
+        return self._enviar(codigo, cuerpo)
+
     def _precio_referencia(self, ruta, persona_id):
         """El precio de referencia que guarda Compras (`personas_proveedores`): su llave y su identidad firmada."""
         largo, rechazo = personas_proveedores.largo_del_cuerpo(self.headers.get("Content-Length"))
@@ -652,6 +663,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._buscar_texto()
         if ruta == OPCIONES_RUTA:
             return self._opciones()
+        if ruta == COLUMNAS_RUTA:
+            return self._columnas()
         if ruta == PROYECTOS_BUSCAR_RUTA:
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:
