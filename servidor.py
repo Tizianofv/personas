@@ -169,6 +169,7 @@ NATALIA_ESCRITURA_RUTAS = {
     personas_natalia.ACCIONES_SERVICIO["contacto"]: personas_natalia.contacto,
     personas_natalia.ACCIONES_SERVICIO["bandeja_buscar"]: personas_natalia.bandeja_buscar,
     personas_natalia.ACCIONES_SERVICIO["bandeja_crear"]: personas_natalia.bandeja_crear,
+    personas_natalia.ACCIONES_SERVICIO["credito"]: personas_natalia.credito,
 }
 ENTRADA_RUTA = "/api/servicio/personas/entrada"
 # Mercadeo hacia Personas (P7, `personas_mercadeo.py`): llave propia del grupo, NO la de la App (`MERCADEO_LLAVE_SERVICIO`). Vacía, la ruta nace cerrada.
