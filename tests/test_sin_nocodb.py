@@ -56,6 +56,11 @@ def _ponerle_proyectos():
     return json.loads(base.nc("GET", ruta)["list"][-1]["plan"])
 
 
+def _sin_firma(filas):
+    """Las fichas sin `updated_by`: escribirlas deja quién escribió, y eso no es lo que deshacer devuelve."""
+    return [{k: v for k, v in f.items() if k != "updated_by"} for f in filas]
+
+
 class PlanViejo(unittest.TestCase):
     def test_N3_deshacer_una_union_con_plan_viejo(self):
         with fu.corrida():
@@ -70,7 +75,7 @@ class PlanViejo(unittest.TestCase):
             codigo, datos = fu.deshacer()
             self.assertEqual((codigo, datos.get("estado")), (200, "deshecha"), datos)
             self.assertNotIn("proyect", json.dumps(datos))
-            self.assertEqual(fu.tabla_entera(), antes)
+            self.assertEqual(_sin_firma(fu.tabla_entera()), _sin_firma(antes))
 
     def test_N3_terminar_una_union_a_medias_con_plan_viejo(self):
         with fu.corrida():
@@ -85,7 +90,7 @@ class PlanViejo(unittest.TestCase):
             self.assertEqual((codigo, datos.get("estado")), (200, "unida"), datos)
             codigo, datos = fu.deshacer()
             self.assertEqual((codigo, datos.get("estado")), (200, "deshecha"), datos)
-            self.assertEqual(fu.tabla_entera(), antes)
+            self.assertEqual(_sin_firma(fu.tabla_entera()), _sin_firma(antes))
 
 
 class SinTextos(unittest.TestCase):
