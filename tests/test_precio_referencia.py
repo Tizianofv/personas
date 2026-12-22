@@ -182,6 +182,36 @@ class Rechazos(_ConServidor):
         self.assertEqual(precios(), antes)
 
 
+class FalloNoPrevisto(unittest.TestCase):
+    """Un error que nadie atrapó más abajo (aquí, puesto a la fuerza en la acción del portal): nunca «guardado»."""
+
+    def _con(self, escribio):
+        import base
+        import personas_portal_escritura as portal
+        import personas_proveedores
+
+        def revienta(*_a):
+            if escribio:
+                base._mi_pedido.escrituras = 1
+            raise RuntimeError("fallo de prueba")
+
+        base.estrenar_la_cuenta_de_escrituras()
+        self.addCleanup(base.estrenar_la_cuenta_de_escrituras)
+        real, portal._ejecutar = portal._ejecutar, revienta
+        try:
+            return personas_proveedores.precio_de_referencia(ruta(2), 2, datos.compras(), json.dumps(pedido()).encode(),
+                                                             datos.LLAVE_COMPRAS)
+        finally:
+            portal._ejecutar = real
+
+    def test_P4_antes_y_despues_de_escribir(self):
+        codigo, cuerpo = self._con(False)
+        self.assertEqual((codigo, cuerpo.get("estado")), (500, None), cuerpo)
+        self.assertIn("No se guardó nada", cuerpo["error"])
+        codigo, cuerpo = self._con(True)
+        self.assertEqual((codigo, cuerpo["estado"], cuerpo["sin_confirmar"]), (500, "sin_confirmar", True), cuerpo)
+
+
 class BaseCaida(unittest.TestCase):
     def test_P4_sin_postgres(self):
         s = servidor({"DATABASE_URL": pg_prueba.URL_CAIDA})
@@ -206,10 +236,11 @@ class NoDejaEscribir(_ConServidor):
 
 class CorteEnElCommit:
     """Un intermediario delante de Postgres. `modo`: «antes» = el COMMIT no llega a la base; «despues» = llega, y la respuesta
-    no vuelve. En los dos, la conexión con Personas se corta."""
+    no vuelve; «relectura» = se guarda y responde, y desde ahí se corta toda consulta sobre `personas`. La conexión con Personas
+    se corta."""
 
     def __init__(self, puerto_pg):
-        self.puerto_pg, self.modo, self.cortes = puerto_pg, None, 0
+        self.puerto_pg, self.modo, self.cortes, self.guardado = puerto_pg, None, 0, False
         self.escucha = socket.socket()
         self.escucha.bind(("127.0.0.1", 0))
         self.escucha.listen(50)
@@ -240,7 +271,13 @@ class CorteEnElCommit:
                 d = cliente.recv(65536)
                 if not d:
                     break
-                if self.modo and b"COMMIT\x00" in d:
+                if self.modo == "relectura":
+                    if b"COMMIT\x00" in d:
+                        self.guardado = True
+                    elif self.guardado and b"SELECT" in d and b"personas" in d:
+                        self.cortes += 1
+                        break
+                elif self.modo and b"COMMIT\x00" in d:
                     self.cortes += 1
                     if self.modo == "antes":
                         break
@@ -294,6 +331,15 @@ class Cortada(unittest.TestCase):
         self.assertEqual(precio(), 1750)             # quedó, y no se dijo ni que sí ni que no
         codigo, cuerpo = mandar(self.s, pedido())    # el mismo envío otra vez: ve lo que quedó y no escribe
         self.assertEqual((codigo, cuerpo["estado"], cuerpo["precio_referencia"]), (200, "sin_cambios", 1750), cuerpo)
+
+    def test_P5_guardado_y_no_se_pudo_releer(self):
+        self.proxy.modo = "relectura"
+        codigo, cuerpo = mandar(self.s, pedido())
+        self.proxy.modo = None
+        self.assertGreaterEqual(self.proxy.cortes, 1, "no se llegó a cortar la relectura")
+        self.assertEqual((codigo, cuerpo.get("estado"), cuerpo.get("sin_confirmar")), (502, "sin_confirmar", True), cuerpo)
+        self.assertNotIn("No se guardó nada", cuerpo["error"])
+        self.assertEqual(precio(), 1750)
 
     def test_P5_cortada_antes_de_guardar_y_repetida(self):
         self._cortar("antes")
