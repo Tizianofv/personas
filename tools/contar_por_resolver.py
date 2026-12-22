@@ -1,44 +1,32 @@
 # -*- coding: utf-8 -*-
 """CUÁNTAS FILAS `por_resolver` CERRARÍAN LAS REGLAS `cubierto` Y `completar`, Y EN QUÉ ESTADO. Modo que solo cuenta, solo lectura.
 
-Uso (con las variables de Personas puestas: `NOCODB_BASE`, `NOCODB_TOKEN`):
+Uso (con `DATABASE_URL` puesta):
     /usr/bin/python3 -B tools/contar_por_resolver.py
 
 Qué hace: pide las decisiones (`personas_por_resolver.calcular`) y, por cada una de clase `cubierto` o `completar`, llama a `cerrar` con
 `contar: true`. Ninguna llamada escribe: `completar` mira la ficha por la puerta de edición en modo que solo cuenta.
-Antes de empezar cierra la puerta de escritura del cliente de NocoDB (`base._nc_directo`): cualquier método que no sea GET levanta
-`SoloLectura` y el guion termina con error. Al final imprime cuántos pedidos que no eran lecturas llegaron a salir (tiene que ser 0).
+Antes de empezar pone TODAS las conexiones del guion en solo lectura (`PGOPTIONS`): una escritura la rechaza Postgres.
 
 Imprime SOLO números y códigos: ningún nombre, teléfono, correo ni Id de ficha. Termina con 0 si todo fue bien, 2 si algo no se pudo
 leer o `cerrar` no contestó 200 en alguna decisión.
 """
+import os
 import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-import base  # noqa: E402
-
-PEDIDOS_QUE_NO_LEEN = []
-_ORIGINAL = base._nc_directo
-
-
-def _solo_lee(method, path, body=None, query=None):
-    if str(method or "").strip().upper() != "GET":
-        PEDIDOS_QUE_NO_LEEN.append(str(method))
-        raise base.SoloLectura("este guion solo lee: %s no sale" % method)
-    return _ORIGINAL(method, path, body, query)
-
-
-base._nc_directo = _solo_lee
+# libpq lee `PGOPTIONS` al abrir cada conexión: con esto ninguna conexión de este proceso puede escribir.
+os.environ["PGOPTIONS"] = (os.environ.get("PGOPTIONS", "") + " -c default_transaction_read_only=on").strip()
 
 import personas_por_resolver as por_resolver  # noqa: E402
 
 
 def main():
-    if not base.NOCODB_BASE:
-        print("falta NOCODB_BASE")
+    if not os.environ.get("DATABASE_URL", "").strip():
+        print("falta DATABASE_URL")
         return 2
     try:
         lista, marcas = por_resolver.calcular()
@@ -71,8 +59,7 @@ def main():
               % (clase, f_c, por_clase[clase]["filas"], a_c, e_c, f_fallos))
     print("total: cerraría %d filas de dato (estado aplicado) y %d avisos (estado resuelto); escribiría %d escrituras; %d decisiones sin contar"
           % (filas, avisos, escribiria, fallos))
-    print("pedidos que no son lecturas y salieron a NocoDB: %d" % len(PEDIDOS_QUE_NO_LEEN))
-    return 2 if fallos or PEDIDOS_QUE_NO_LEEN else 0
+    return 2 if fallos else 0
 
 
 if __name__ == "__main__":

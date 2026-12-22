@@ -27,7 +27,6 @@ import personas_equipo  # noqa: E402
 import test_contrato_rutas as ctr  # noqa: E402
 
 import os  # noqa: E402
-os.environ.setdefault("NOCODB_BASE", "http://127.0.0.1:9")
 import servidor  # noqa: E402
 
 LLAVE_FINANZAS = "llave-de-prueba-solo-buscar-finanzas"

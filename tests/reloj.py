@@ -79,7 +79,7 @@ if __name__ == "__main__":
         import json
         import urllib.request
         def esquema_del_doble():
-            with urllib.request.urlopen(base.NOCODB_BASE + "/prueba/esquema-personas", timeout=10) as r:
+            with urllib.request.urlopen(os.environ["NOCODB_BASE"].rstrip("/") + "/prueba/esquema-personas", timeout=10) as r:
                 return json.load(r)
         base.esquema_personas = esquema_del_doble
     sys.argv = [str(RAIZ / "servidor.py")]

@@ -47,7 +47,7 @@ class Corrida:
         self.doble = doble_escrituras.DobleEscrituras(**kw)
         self.doble.tablas[T_BANDEJA] = copy.deepcopy(filas)
         self.url = self.doble.arrancar()
-        self.parches = [mock.patch.object(base, "NOCODB_BASE", self.url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
+        self.parches = [
                         mock.patch.object(base, "T_BANDEJA_PERSONAS", T_BANDEJA),
                         mock.patch.object(base, "T_PERSONAS_ANOTACIONES", doble_nocodb.TABLA_ANOTACIONES),
                         mock.patch.object(base, "T_UNIONES_PERSONAS", doble_nocodb.T_UNIONES)]

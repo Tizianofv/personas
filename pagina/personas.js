@@ -629,7 +629,6 @@
       permiso_no_se_supo: "No se sabe si pidió que no le escribamos. No se borra hasta saberlo.",
       ficha_ya_fuera: "Esta ficha ya se unió a otra o ya fue borrada. No se borra desde aquí.",
       union_abierta: "Tiene una unión sin terminar. Primero hay que terminarla o deshacerla.",
-      de_un_proyecto: "Está en un proyecto. Hay que sacarla de ese proyecto antes.",
       no_se_pudo_medir: "No se pudo medir todo lo que tiene esta persona. Por seguridad no se borra: inténtalo otra vez."
     };
     var PARADA_GENERAL = "No se pudo completar. No la des por hecha: abre la ficha y mira cómo quedó.";
@@ -644,7 +643,7 @@
       if (preguntaDeshacer) {
         var frasePreg = u.estado === "en_curso"
           ? "¿Deshacer la unión que quedó a medias? Las dos fichas vuelven a como estaban antes de empezar a unirlas. Lo que se haya escrito en esta ficha después se queda como está."
-          : "¿Deshacer la unión? La otra ficha vuelve a existir, con el mismo número de ficha, sus teléfonos, correos, sesiones, asistencias y proyectos de antes. Lo que se haya escrito en esta ficha después de unir se queda como está.";
+          : "¿Deshacer la unión? La otra ficha vuelve a existir, con el mismo número de ficha, sus teléfonos, correos, sesiones y asistencias de antes. Lo que se haya escrito en esta ficha después de unir se queda como está.";
         return [h("div", { class: "aviso", role: "alert" }, [h("p", { texto: frasePreg }),
           h("div", { class: "fila-cab" }, [
             h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Sí, deshacer la unión", onclick: function () { preguntaDeshacer = false; accion(ruta + "/unir/deshacer", { union: u.id, sobra: u.sobra }, "deshacer", yo); } }),
@@ -768,7 +767,7 @@
         (r.motivos || []).forEach(function (m) { nodos.push(h("div", { class: "aviso", role: "status", texto: m.texto || "No se puede unir estas dos fichas." })); });
         return nodos;
       }
-      nodos.push(h("p", { class: "mudo", texto: "Queda la ficha «" + quedaNombre + "», y las sesiones, asistencias, pagos y proyectos de las dos pasan a esa." }));
+      nodos.push(h("p", { class: "mudo", texto: "Queda la ficha «" + quedaNombre + "», y las sesiones, asistencias y pagos de las dos pasan a esa." }));
       var choques = r.casillas.filter(function (c) { return c.estado === "choque"; });
       if (choques.length) {
         var cajas = [h("h2", { texto: "Escoge qué se queda en cada dato que no coincide:" })];
@@ -896,7 +895,7 @@
         nodos.push(h("p", { class: "mudo", texto: "Estas son las razones:" }));
         paradas.forEach(function (p) { nodos.push(h("div", { class: "aviso", texto: BORR_FRASES[p.motivo] || PARADA_GENERAL })); });
         if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
-        // Sin «Unir con otra…» aquí: unir no quita estas razones (las de crédito, reserva y proyecto se quedan con la ficha que queda,
+        // Sin «Unir con otra…» aquí: unir no quita estas razones (las de crédito y reserva se quedan con la ficha que queda,
         // y la que sobra queda unida, que es la parada 5). Lo que sí sirve de unir es quitar una ficha repetida de la lista.
       } else if (modo === "borrada") {
         if (B.devuelta) {

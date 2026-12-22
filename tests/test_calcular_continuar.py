@@ -49,7 +49,6 @@ T_U = gf.T_U
 TABLAS_DE_LA_UNION = (base.T_PERSONAS, base.T_ASISTENCIAS, T_U)
 UNION = {"otra": 12, "clave": CLAVE}
 SESION_Y_PAR = {(base.T_PERSONAS, base.L_PERSONA_SESIONES, 12): [3], (base.T_SESIONES, base.L_MUSICOS, 3): [12]}
-PROYECTO_Y_PAR = {(base.T_PERSONAS, base.L_PERSONA_PROYECTOS, 12): [7], (base.T_PROYECTOS, base.L_PROY_MIEMBROS, 7): [12]}
 
 def ruta_de_tabla(tabla):
     """El patrón de la ruta de un `PATCH` o un `POST` a los registros de una tabla (sin `Id` ni enlace)."""
@@ -174,7 +173,6 @@ ASISTENCIA_DE_LA_QUE_SOBRA = gf.asistencias((901, 12, 9))
 CASOS_CONTINUAR = [
     _caso("cierre_a_medias", "pareja", lambda: a_medias(("PATCH", ruta_de_tabla(T_U), 1))),
     _caso("enlace_de_sesion_a_medias", "pareja", lambda: a_medias(("PUENTE", True, 1), enlaces=SESION_Y_PAR)),
-    _caso("enlace_de_proyecto_a_medias", "pareja", lambda: a_medias(("POST", r"/links/", 1), enlaces=PROYECTO_Y_PAR)),
     _caso("ficha_a_medias", "pareja", lambda: a_medias(("PATCH", ruta_de_tabla(base.T_PERSONAS), 1))),
     _caso("asistencia_nueva", "sin_calculo",
           lambda: a_medias(("POST", ruta_de_tabla(base.T_ASISTENCIAS), 1), tablas={base.T_ASISTENCIAS: ASISTENCIA_DE_LA_QUE_SOBRA})),
@@ -245,7 +243,7 @@ class ContinuarGrupoF(unittest.TestCase):
 
     def test_F5_escrituras_fijadas_a_mano(self):
         """Lo que `continuar` escribe si la unión se cortó al enlazar la sesión 3 (la ficha que sobra, la 12, la tiene). Escrito a mano:
-        el enlace se hace desde el lado de la sesión (`_union_mover_enlaces`), la ficha que queda recibe lo que la que sobra tenía en el
+        el enlace se hace desde el lado de la sesión (`_union_mover_sesiones`), la ficha que queda recibe lo que la que sobra tenía en el
         campo de teléfono (`_union_resolver_contacto`: los dos teléfonos caben, y el de la 12 va al segundo), la que sobra se vacía y se
         marca, y la unión se cierra con su hora (fijada en `AHORA`)."""
         esperado = [

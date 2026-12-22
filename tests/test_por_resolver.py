@@ -359,9 +359,8 @@ class TestCerrar(unittest.TestCase):
 class TestGuion(unittest.TestCase):
     def test_G1_el_guion_cuenta_y_no_escribe(self):
         with E.Servidor() as s:
-            entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "NOCODB_BASE": s.url,
-                       "NOCODB_TOKEN": "token-de-prueba", "NOCODB_T_BANDEJA_PERSONAS": E.T_BANDEJA}
-            entorno = pg_prueba.con_url(entorno)      # las fichas se leen de Postgres (DATABASE_URL)
+            entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            entorno = pg_prueba.con_url(entorno)      # todo se lee de Postgres (DATABASE_URL)
             antes = copy.deepcopy(s.doble.tablas)
             s.doble.pedidos.clear()
             p = subprocess.run([sys.executable, "-B", str(GUION)], env=entorno, capture_output=True, text=True, timeout=120, cwd=str(RAIZ))
@@ -369,12 +368,17 @@ class TestGuion(unittest.TestCase):
             self.assertIn("cubierto, modo que solo cuenta: cerraría 3 de 3 filas de dato y 2 avisos; escribiría 5 escrituras; 0 decisiones sin contar", p.stdout)
             self.assertIn("completar, modo que solo cuenta: cerraría 1 de 1 filas de dato y 1 avisos; escribiría 3 escrituras; 0 decisiones sin contar", p.stdout)
             self.assertIn("total: cerraría 4 filas de dato (estado aplicado) y 3 avisos (estado resuelto); escribiría 8 escrituras; 0 decisiones sin contar", p.stdout)
-            self.assertIn("pedidos que no son lecturas y salieron a NocoDB: 0", p.stdout)
             self.assertEqual(s.escrituras(), [])
             self.assertEqual(s.doble.tablas, antes)
             for f in E.FICHAS:
                 self.assertNotIn(f["nombre"], p.stdout)
             self.assertNotRegex(p.stdout, r"\d{9,}")
+            # Las conexiones del guion no pueden escribir: con el guion importado, Postgres rechaza una escritura.
+            escribe = ("import sys, runpy; runpy.run_path(%r); import base\n"
+                       "try:\n    base.escribir_enlace_sesion(True, 1, 1); print('ESCRIBIO')\n"
+                       "except base.ErrorDeNocodb as e:\n    print('RECHAZADA', type(e.__cause__).__name__)\n" % str(GUION))
+            q = subprocess.run([sys.executable, "-B", "-c", escribe], env=entorno, capture_output=True, text=True, timeout=60, cwd=str(RAIZ))
+            self.assertIn("RECHAZADA ReadOnlySqlTransaction", q.stdout, q.stdout + q.stderr[-600:])
 
 
 class _DobleQueSeCorta(doble_escrituras.DobleEscrituras):

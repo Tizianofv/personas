@@ -125,7 +125,7 @@ y `/ui/personas.css` (sin cookie, sin datos) y `/ui/api/portal-personas…` (la 
 misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las demás rutas del portal dan 404 ahí). Variables: CREDENCIALES_CANJE_URL,
 CREDENCIALES_LLAVE_SERVICIO y PERSONAS_LLAVE_SESION. Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
 
-Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), NOCODB_BASE, NOCODB_TOKEN, PERSONAS_CUENTA_LLAVE,
+Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), PERSONAS_CUENTA_LLAVE,
 PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, COMPRAS_LLAVE_SERVICIO, y para la ruta de
 tipo «D»: GOOGLE_CONTACTOS_CLIENT_ID, GOOGLE_CONTACTOS_CLIENT_SECRET, GOOGLE_CONTACTOS_REFRESH_TOKEN (las mismas de la App). Para los pagos de una ficha (unir, deshacer, `borrar/revisar`): CAJA_URL y
 PERSONAS_CAJA_LLAVE (`pagos_caja.py`); sin ellas no se une ni se borra, y se dice que no se pudo leer.

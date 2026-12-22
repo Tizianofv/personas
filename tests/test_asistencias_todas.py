@@ -47,7 +47,6 @@ class Sesiones(unittest.TestCase):
             mock.patch.object(base, "SESIONES_BASE", self.url),
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
             mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5),
-            mock.patch.object(base, "NOCODB_BASE", "http://127.0.0.1:9"),   # NocoDB no debe ser llamada: si lo es, falla
         ]
         for p in self.parches:
             p.start()

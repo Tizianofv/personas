@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
-"""BASE DE PERSONAS: las constantes de NocoDB y el cliente de NocoDB que `personas.py` y las rutas necesitan.
+"""BASE DE PERSONAS: las constantes y la puerta de datos (Postgres) que `personas.py` y las rutas necesitan.
 
 Viene de la App de registro, commit `0b48b5d`, por bloques copiados por nombre. Las constantes se comparan
 con la App en `tests/test_constantes_app.py` (valores de `constantes_app.json`, generados con `generar_constantes.py`).
 
+Este programa no llama a NocoDB. Los nombres que dicen NocoDB (`ErrorDeNocodb`, las rutas `/api/v2/tables/...` de `nc()`, los id
+de tabla) se conservan: son la forma con la que el resto del programa pide sus datos a Postgres.
+
 Lo que NO viene (decisión de la sala, paso 5 de Personas):
-  · el desvío de lectura a Postgres (`desvio_listo`, `_sondear`, `_por_desvio`, `DESVIO_*`): el cliente lee SIEMPRE NocoDB, sin plan B;
   · el envío de técnicos (`_anotar_envio_de_tecnicos`, `_envios_de_tecnicos`): `personas.py` no lo usa;
   · la lectura de variables de entorno desde un archivo `.env` (la App sí lo lee; aquí solo `os.environ`).
 Sí viene, desde el paso 5b, el contador de escrituras por pedido (`_mi_pedido`, `estrenar_la_cuenta_de_escrituras`,
 `escrituras_mandadas_en_este_pedido`) y la reescritura de los errores de un pedido que ya escribió (`marcar_fallo_tras_escribir`,
-la regla de `send_json` de la App): sin ellos, las escrituras de Registro no contestarían lo mismo que la App cuando NocoDB falla
-después de recibir una escritura.
-`SoloLectura` se conserva porque `personas.py` la captura en varios sitios; este cliente no la levanta nunca.
+la regla de `send_json` de la App): sin ellos, las escrituras de Registro no contestarían lo mismo que la App cuando la base
+falla después de recibir una escritura.
+`SoloLectura` se conserva porque `personas.py` la captura en varios sitios; esta puerta no la levanta nunca.
 Dos funciones entran tarde con `import personas` dentro (no al cargar), porque `personas.py` importa este módulo.
 """
 import base64
@@ -21,21 +23,14 @@ import json
 import math
 import os
 import re
-import socket
 import struct
 import threading
-import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 
 # Copiado de leads.py:61 (en la App, server.py lo re-exporta).
 LEADS_CASILLAS_DE_TELEFONO = ("telefono", "telefono_2")
-
-NOCODB_BASE = os.environ.get("NOCODB_BASE", "").strip().rstrip("/")
-NOCODB_TOKEN = os.environ.get("NOCODB_TOKEN", "").strip()
 
 # Natalia es dueña de `natalia_conversaciones`: Personas le pide cuántas filas tiene un teléfono (`GET /personas/conversaciones/conteo`,
 # cabecera `X-Personas-Llave`). Por omisión, la misma dirección pública que usa Mercadeo. Sin llave, no se llama: el conteo es «no se pudo medir».
@@ -67,14 +62,9 @@ T_SESIONES = "mja78x7qcagta8z"
 T_PERSONAS = "mhh7qqeru2ez8q1"
 
 # Pieza 1 del diseño «El equipo vive en Personas» (`disenos/equipo-en-personas/DISENO.md`, aprobado 3-dic-2026): la marca de miembro
-# del equipo vive en la ficha de Personas. Son las cuatro columnas de la tabla `personas`; los nombres son provisionales hasta que
-# `tools/equipo_columnas.py` (GET de metadatos, y crear solo con `--crear`) confirme qué existe en NocoDB. Ninguna pantalla ni ruta
-# del programa las escribe: las pone quien da de alta a un miembro (Tiziano, en NocoDB).
+# del equipo vive en la ficha de Personas. Son las cuatro columnas de la tabla `personas`. Las escribe
+# `personas_equipo.acceso`.
 EQUIPO_COLUMNAS = {"marca": "equipo_miembro", "perfiles": "equipo_perfiles", "chat": "equipo_chat", "activo": "equipo_activo"}
-# La lista de perfiles de la pieza 1 (Tiziano, 4-dic-2026). Desde el 7-dic-2026 NO valida nada: el catálogo de perfiles es de
-# Credenciales (`DISENO-CREDENCIALES.md` §1, respuesta 2) y Personas acepta cualquier perfil del catálogo. La usan solo las
-# herramientas de una sola vez (`tools/equipo_columnas.py`, `tools/equipo_copia.py`).
-EQUIPO_PERFILES = ("tecnico_junior", "tecnico_senior", "administrativo", "pasante", "dueno")
 # Largo máximo de un perfil normalizado (letras). Una elección de la pieza: no sale de ningún documento.
 PERFIL_LARGO_MAX = 40
 
@@ -125,13 +115,8 @@ L_ASIS_PERSONA = "c5feh1enr93lxdu"   # asistencias -> persona
 
 L_ASIS_SESION = "c0rtlu1u4dt17kr"    # asistencias -> sesion
 
-T_PROYECTOS = "mrgzxjc0ykmj9pk"
-
-L_PROY_MIEMBROS = "c4dwqncvgjhq4m8"  # proyectos -> personas (miembros del proyecto)
-
 L_PERSONA_SESIONES = "c4bb25mgcv6ghak"
 
-L_PERSONA_PROYECTOS = "cknlb4k94rqjqhq"
 
 L_PERSONA_PAGOS = "cz8lk59aw92xg9p"
 
@@ -205,42 +190,25 @@ class SoloLectura(Exception):
         self.error = error
 
 class ErrorDeNocodb(RuntimeError):
-    """NocoDB CONTESTÓ con un código de error HTTP. `status` es ese código.
+    """La puerta de datos dijo que no, con el código `status` (400, 404, 503), los mismos con que contestaba NocoDB; el nombre es
+    de entonces.
 
-    🔑 Hereda de `RuntimeError` y conserva el mensaje de siempre (`NocoDB <código> en …`) a
-    propósito: todos los `except RuntimeError` de este archivo, y `_es_respuesta_de_nocodb`,
-    siguen viéndolo igual. Lo que agrega es el código como DATO, para que quien tenga que decidir
-    por él (el aviso del guardado del conteo, `causa_del_fallo_al_guardar`) no tenga que leerlo
-    del texto.
+    🔑 Hereda de `RuntimeError` a propósito: los `except RuntimeError` que rodean a `nc()` la ven. El código va como DATO, para que
+    quien tenga que decidir por él no lo lea del texto.
     """
 
     def __init__(self, status, mensaje):
         super().__init__(mensaje)
         self.status = int(status)
 
-class EsquemaDeNocodbEsSoloLectura(RuntimeError):
-    """La app pidió ESCRIBIR el esquema de NocoDB. No se manda: se corta acá.
-
-    Se hereda de `RuntimeError` a propósito: los `except RuntimeError` que ya rodean a `nc()`
-    la van a atrapar igual que a un error de NocoDB, así que un llamador viejo no revienta de
-    una forma nueva. Y como es su propia clase, un test puede exigir exactamente ésta y no
-    confundirla con «NocoDB devolvió 400»."""
-
-_RUTA_ESQUEMA = re.compile(r"/meta/", re.I)
-
 _VERBOS_QUE_LEEN = frozenset({"GET", "HEAD"})
-
-def _es_escritura_de_esquema(method, path):
-    """¿Este pedido escribiría el esquema de NocoDB? Mira los VALORES, no el código fuente."""
-    return (str(method or "").strip().upper() not in _VERBOS_QUE_LEEN
-            and bool(_RUTA_ESQUEMA.search(str(path or ""))))
 
 MENSAJE_FALLO_TRAS_ESCRIBIR = (
     "Algo falló mientras se guardaba, y no se puede confirmar si lo que mandaste quedó "
     "guardado. NO lo repitas todavía: abre la cuenta (o el pago, o la caja) y mira si ya "
     "aparece. Solo si no aparece, vuelve a hacerlo. Detalle técnico: ")
 
-# 📌 ¿ESTE PEDIDO YA MANDÓ ALGUNA ESCRITURA A NOCODB? Cuenta por hilo; `servidor.py` la pone en cero al empezar cada pedido.
+# 📌 ¿ESTE PEDIDO YA MANDÓ ALGUNA ESCRITURA A LA BASE? Cuenta por hilo; `servidor.py` la pone en cero al empezar cada pedido.
 # Igual que `_mi_pedido` de la App (`server.py`, `estrenar_la_cuenta_de_escrituras`).
 _mi_pedido = threading.local()
 
@@ -253,13 +221,6 @@ def escrituras_mandadas_en_este_pedido():
     return getattr(_mi_pedido, "escrituras", 0)
 
 
-def _no_llego_a_salir(e):
-    """¿Este fallo prueba que el pedido NO llegó a NocoDB? Solo cuando ni la conexión se abrió: conexión rechazada o
-    nombre que no resuelve. Todo lo demás deja abierta la posibilidad de que NocoDB lo recibiera (copiado de la App)."""
-    return (isinstance(e, urllib.error.URLError)
-            and isinstance(e.reason, (ConnectionRefusedError, socket.gaierror)))
-
-
 def marcar_fallo_tras_escribir(status, obj):
     """La regla de `send_json` de la App: si este pedido ya mandó una escritura, un error (≥400, con cuerpo de dict) pudo
     haber quedado guardado. Se le pone delante el aviso y `sin_confirmar: true`. Un pedido sin escritura, igual que antes."""
@@ -268,54 +229,16 @@ def marcar_fallo_tras_escribir(status, obj):
     return obj
 
 
-def _nc_directo(method, path, body=None, query=None):
-    """La llamada de siempre a la API v2 de NocoDB.
-
-    Lo único que cambió (5-sep-2026): antes de armar la petición se comprueba que no sea una
-    escritura al ESQUEMA. Ver el bloque de arriba. Paso 5b: cada escritura se cuenta ANTES de mandarla (si la
-    respuesta se pierde, ya cuenta) y se descuenta solo si ni la conexión se abrió (como `_nc_directo` de la App)."""
-    if _es_escritura_de_esquema(method, path):
-        raise EsquemaDeNocodbEsSoloLectura(
-            f"la app NO escribe el esquema de NocoDB, y este pedido lo haría: "
-            f"{str(method).upper()} {path}. Quitar o reescribir las opciones de un select "
-            f"BORRA el valor de las filas que lo tenían, en silencio y con HTTP 200 "
-            f"(medido el 5-sep-2026). Agregar un nombre a `atendio` o `asignado_a` es un "
-            f"clic a mano en NocoDB; la pantalla «El equipo» dice cuál falta.")
-    url = NOCODB_BASE + path
-    if query:
-        url += "?" + urllib.parse.urlencode(query)
-    es_escritura = str(method or "").strip().upper() not in _VERBOS_QUE_LEEN
-    if es_escritura:
-        _mi_pedido.escrituras = escrituras_mandadas_en_este_pedido() + 1
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(
-        url, data=data, method=method,
-        headers={"xc-token": NOCODB_TOKEN, "Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=25) as r:
-            raw = r.read().decode()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode()[:300]
-        raise ErrorDeNocodb(e.code, f"NocoDB {e.code} en {method} {path}: {detail}")
-    except Exception as e:
-        if es_escritura and _no_llego_a_salir(e):
-            # Ni la conexión se abrió: este pedido no cuenta como mandado.
-            _mi_pedido.escrituras = max(0, escrituras_mandadas_en_este_pedido() - 1)
-        raise
-
 def nc(method, path, body=None, query=None):
-    """Llamada a la API v2 de NocoDB. Sin el desvío de lectura de la App: si NocoDB no contesta, el error sale tal cual.
-
-    Desde la pieza «cerrar NocoDB» (P1 y P2), las LECTURAS de la tabla `personas` no llegan a NocoDB: van por la puerta
-    `leer_personas_pg`, con la misma forma. Ningún respaldo: si Postgres falla, levanta."""
+    """La puerta de datos de Postgres, con las rutas y la forma que tenía NocoDB. Atiende la LECTURA de `personas`
+    (`leer_personas_pg`) y las cuatro tablas propias (`tabla_propia_pg`). Cualquier otra ruta o verbo levanta: este programa no
+    llama a NocoDB. Ningún respaldo: si Postgres falla, levanta."""
     if str(method or "").strip().upper() == "GET" and _RUTA_PERSONAS.match(str(path or "")):
         return leer_personas_pg(path, query or {})
     propia = _tabla_propia_de_ruta(path)
     if propia is not None:
         return tabla_propia_pg(method, propia[0], propia[1], body, query)
-    return _nc_directo(method, path, body, query)
+    raise ErrorDeNocodb(400, "Personas: la puerta de datos no atiende %s %s" % (method, path))
 
 
 # ---------- Lectura de la tabla `personas` directo de Postgres (P1 y P2 de `disenos/cerrar-nocodb`, aprobado 18-dic-2026) ----------
@@ -324,7 +247,7 @@ def nc(method, path, body=None, query=None):
 # `pageInfo`. NO trae todavía (es P5, enlaces): las claves de enlace que NocoDB añade a una lectura sin `fields`
 # (`sesiones`, `pagos`, `proyectos`, `inscripciones`, `inscripciones1`, `asistencias_link`, `Maestro Clientes`, `_nc_m2m_*`).
 # Las cuatro tablas propias (`bandeja_personas`, `personas_quitadas`, `uniones_personas`, `personas_anotaciones`) van por
-# `tabla_propia_pg`, más abajo. Las demás tablas siguen en NocoDB, como estaban.
+# `tabla_propia_pg`, más abajo. Ninguna otra tabla se atiende.
 PG_ESQUEMA = "pzp7kuwj8pmpxn5"          # esquema donde NocoDB guarda la base CDS CRM (medido en producción el 19-dic-2026)
 PG_TABLA_PERSONAS = "personas"
 _RUTA_PERSONAS = re.compile(r"/api/v2/tables/" + re.escape(T_PERSONAS) + r"/records(?:/(\d+))?\Z")
@@ -619,7 +542,7 @@ def _fila_visible(cur, tabla, cols, rid):
 
 def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
     """POST (fila nueva) o PATCH (columnas del cuerpo a la fila `Id`), en una transacción; devuelve la fila como la daba NocoDB.
-    Cuenta la escritura en `_mi_pedido` igual que `_nc_directo`: si no se abrió la conexión, no salió y se descuenta.
+    Cuenta la escritura en `_mi_pedido`: si no se abrió la conexión, no salió y se descuenta.
     `permitidas` (si se da) es la lista de columnas que este camino escribe; una columna fuera de ella es 400 y no se guarda nada."""
     import psycopg
     from psycopg import sql
@@ -767,17 +690,6 @@ def nc_list_all(table, query=None):
             return out
         offset += 200
 
-def nc_link_path(table, link_id, record_id):
-    return f"/api/v2/tables/{table}/links/{link_id}/records/{int(record_id)}"
-
-def nc_unlink(table, link_id, record_id, target_ids):
-    """Quita el vínculo, NO la fila. Idempotente: sin objetivos no hace ni una request, y
-    NocoDB acepta sin protestar que se le pida quitar un link que ya no está."""
-    ids = [int(i) for i in (target_ids or [])]
-    if not ids:
-        return
-    nc("DELETE", nc_link_path(table, link_id, record_id), body=[{"Id": i} for i in ids])
-
 CARA_DIMS = 128
 
 CARA_BYTES = CARA_DIMS * 4          # 512
@@ -845,8 +757,8 @@ def invalidate_caras():
     with _caras_lock:
         _caras_cache["data"] = None
 
-# P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. El resto de `personas`
-# sigue escribiéndose por NocoDB (crear, la puerta de recibir, los enlaces). `google_id` es `personas.CAMPO_GOOGLE_ID`.
+# P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. Las demás escrituras de
+# `personas` van por `escribir_ficha_de_puerta` (el alta y la edición). `google_id` es `personas.CAMPO_GOOGLE_ID`.
 # P4b: se amplía con `PG_FICHA_DE_UNION` (quitar, devolver y la unión escriben la ficha directo también).
 PG_FICHA_DE_UNION = frozenset({
     # P4b (`disenos/cerrar-nocodb`): las columnas que `quitar_ficha`, `devolver_ficha` y la unión (`unir`, `continuar`, `deshacer`)

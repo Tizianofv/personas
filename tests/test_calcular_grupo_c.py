@@ -83,7 +83,7 @@ class Corrida:
         self.doble.tablas[doble_nocodb.T_PERSONAS] = tablas_con(caras or {})
         self.url = self.doble.arrancar()
         # El PATCH de `caras` va directo a Postgres (P4a) y el doble lo anota en `pedidos` (`pg_prueba.espiar_ficha_directa`).
-        self.parches = [mock.patch.object(base, "NOCODB_BASE", self.url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba")]
+        self.parches = []
 
     def __enter__(self):
         for p in self.parches:

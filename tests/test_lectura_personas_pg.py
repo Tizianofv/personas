@@ -11,15 +11,12 @@ Lo que se prueba:
   L5  Vacíos y nulos: `''` se queda `''`, `NULL` sale `None`; fechas como texto de NocoDB; `credito` entero cuando es entero.
   L6  Lo que no encaja levanta `ErrorDeLecturaPg` (campo que no existe, operador no soportado, `~and` con `~or`, parámetro ajeno).
   L7  Postgres caído: `ErrorDeLecturaPg`, nunca `ErrorDeNocodb(404)` («no pude leer» no es «no existe»).
-  L8  Sin respaldo: una lectura de `personas` NO llega a `_nc_directo`; una lectura de otra tabla sí (no se tocan). Las funciones
-      de Personas que leen la tabla pasan por la puerta (`leer_ficha_para_lucy`, `credito_de_cliente`, `fichas_con_credito_vivo`).
-  L9  Los llamadores de `personas.py` que leen `personas` solo llaman a `nc()` (ninguno llama a `_nc_directo`).
+  L8  Sin respaldo: `nc` no atiende otras tablas ni escribe `personas`; las funciones de `personas.py` leen por la puerta.
 
 Corre contra la base que dice `PERSONAS_PG_PRUEBA_URL` (una base de prueba que la prueba crea y reemplaza; nunca producción).
 Si falta la variable, la prueba FALLA con el motivo: no se salta en silencio.
 Lo que NO ve (declarado): las claves de enlace de NocoDB (`sesiones`, `pagos`, `proyectos`, `inscripciones`...), que llegan en P5.
 """
-import ast
 import os
 import sys
 import unittest
@@ -250,77 +247,20 @@ class TestErroresYRuta(_Base):
 
 
 class TestRutaSinRespaldo(_Base):
-    def test_L8_lectura_de_personas_no_llega_a_nocodb(self):
-        viejo = base._nc_directo
-        llamadas = []
-
-        def espia(method, path, body=None, query=None):
-            llamadas.append((method, path))
-            raise AssertionError("una lectura de personas llegó a NocoDB: %s %s" % (method, path))
-        base._nc_directo = espia
-        try:
-            base.nc("GET", RUTA, query={"limit": 1, "fields": "Id"})
-            base.nc("GET", "%s/1" % RUTA, query={"fields": "Id"})
-            base.nc_list_all(TABLA_T, {"where": "(telefono,eq,8095550001)", "fields": "Id"})
-        finally:
-            base._nc_directo = viejo
-        self.assertEqual(llamadas, [])
-
-    def test_L8_lectura_de_otra_tabla_sigue_a_nocodb(self):
-        viejo = base._nc_directo
-        visto = []
-
-        def doble(method, path, body=None, query=None):
-            visto.append((method, path))
-            return {"list": [], "pageInfo": {"isLastPage": True, "totalRows": 0}}
-        base._nc_directo = doble
-        try:
-            base.nc("GET", "/api/v2/tables/%s/records" % base.T_SESIONES, query={"limit": 1})
-        finally:
-            base._nc_directo = viejo
-        self.assertEqual(visto, [("GET", "/api/v2/tables/%s/records" % base.T_SESIONES)])
-
-    def test_L8_escritura_a_personas_sigue_a_nocodb(self):
-        viejo = base._nc_directo
-        visto = []
-
-        def doble(method, path, body=None, query=None):
-            visto.append(method)
-            return {}
-        base._nc_directo = doble
-        try:
-            base.nc("PATCH", RUTA, body=[{"Id": 1, "caras": "x"}])
-        finally:
-            base._nc_directo = viejo
-        self.assertEqual(visto, ["PATCH"])
+    def test_L8_otra_tabla_o_escribir_personas_por_nc_levanta(self):
+        for metodo, ruta, cuerpo in (("GET", "/api/v2/tables/%s/records" % base.T_SESIONES, None),
+                                     ("PATCH", RUTA, [{"Id": 1, "caras": "x"}]),
+                                     ("POST", "/api/v2/tables/%s/links/x/records/1" % TABLA_T, [{"Id": 2}])):
+            with self.subTest(metodo=metodo, ruta=ruta):
+                with self.assertRaises(base.ErrorDeNocodb):
+                    base.nc(metodo, ruta, body=cuerpo)
 
     def test_L8_funciones_de_personas_leen_por_la_puerta(self):
         import personas
-        viejo = base._nc_directo
-
-        def prohibido(method, path, body=None, query=None):
-            raise AssertionError("personas.py leyó por NocoDB: %s %s" % (method, path))
-        base._nc_directo = prohibido
-        try:
-            self.assertEqual(personas.leer_ficha_para_lucy(1)["Id"], 1)
-            self.assertIsNone(personas.leer_ficha_para_lucy(999))
-            self.assertTrue(personas.hay_creditos_vivos())
-            self.assertEqual(sorted(f["Id"] for f in personas.fichas_con_credito_vivo()), [2, 3, 5])
-        finally:
-            base._nc_directo = viejo
-
-    def test_L9_ningun_llamador_de_personas_py_usa_nc_directo(self):
-        """Los sitios que leen `personas` pasan por `nc()` (la puerta). Solo `nc()` llama a `_nc_directo`."""
-        for archivo in ("base.py", "personas.py", "personas_equipo.py", "personas_lectura.py", "personas_servicio_rutas.py",
-                        "personas_por_resolver.py", "personas_portal_escritura.py", "personas_entrada.py"):
-            arbol = ast.parse((RAIZ / archivo).read_text(encoding="utf-8"))
-            for nodo in ast.walk(arbol):
-                if isinstance(nodo, ast.FunctionDef) and nodo.name != "nc":
-                    for llamada in ast.walk(nodo):
-                        if isinstance(llamada, ast.Call):
-                            f = llamada.func
-                            nombre = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
-                            self.assertNotEqual(nombre, "_nc_directo", "%s:%s llama a _nc_directo (salta la puerta)" % (archivo, nodo.name))
+        self.assertEqual(personas.leer_ficha_para_lucy(1)["Id"], 1)
+        self.assertIsNone(personas.leer_ficha_para_lucy(999))
+        self.assertTrue(personas.hay_creditos_vivos())
+        self.assertEqual(sorted(f["Id"] for f in personas.fichas_con_credito_vivo()), [2, 3, 5])
 
 
 if __name__ == "__main__":

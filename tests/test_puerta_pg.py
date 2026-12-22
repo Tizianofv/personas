@@ -57,7 +57,7 @@ def _filas_con_telefono(c, tel=TELEFONO):
 @contextlib.contextmanager
 def _sin_nocodb_para_la_ficha(testigo):
     """Si la puerta mandara una escritura de la tabla de fichas a NocoDB por HTTP, la prueba se cae y lo dice."""
-    original = base._nc_directo
+    original = base.nc
     pedidos = []
 
     def vigila(method, path, body=None, query=None):
@@ -66,7 +66,7 @@ def _sin_nocodb_para_la_ficha(testigo):
             raise AssertionError("la ficha se escribió por NocoDB: %s %s" % (method, path))
         return original(method, path, body, query)
 
-    with mock.patch.object(base, "_nc_directo", vigila):
+    with mock.patch.object(base, "nc", vigila):
         yield pedidos
 
 

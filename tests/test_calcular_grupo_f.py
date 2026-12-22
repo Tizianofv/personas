@@ -53,15 +53,14 @@ RUTA = "/api/portal-personas/11/unir"
 METODOS_ESCRITURA = ("POST", "PATCH", "PUT", "DELETE")
 T_U = doble_escrituras.T_UNIONES
 NOMBRE_DE_TABLA = {base.T_PERSONAS: "personas", base.T_ASISTENCIAS: "asistencias", T_U: "uniones",
-                   base.T_SESIONES: "sesiones", base.T_PROYECTOS: "proyectos",
+                   base.T_SESIONES: "sesiones",
                    doble_nocodb.T_BANDEJA: "bandeja"}      # (deshacer, P11-6f: el apunte de la puerta)
 NOMBRE_DE_ENLACE = {valor: "enlace:" + nombre for nombre, valor in vars(base).items()
                     if nombre.startswith("L_") and isinstance(valor, str) and valor}
 RE_ENLACE = re.compile(r"/api/v2/tables/([^/]+)/links/([^/]+)/records/(\d+)")
 RE_TABLA = re.compile(r"/api/v2/tables/([^/]+)/records")
 # Enlaces que NocoDB guarda en sus dos lados (el doble los liga y desliga juntos).
-PAREJAS = {(base.T_PROYECTOS, base.L_PROY_MIEMBROS): (base.T_PERSONAS, base.L_PERSONA_PROYECTOS),
-           (base.T_SESIONES, base.L_MUSICOS): (base.T_PERSONAS, base.L_PERSONA_SESIONES)}
+PAREJAS = {(base.T_SESIONES, base.L_MUSICOS): (base.T_PERSONAS, base.L_PERSONA_SESIONES)}
 ASISTENCIA = {"titulo": "Sesión de prueba", "checkin_at": "2026-10-01T10:00:00Z", "registrado_por": "Prueba"}
 
 
@@ -75,8 +74,6 @@ def asistencias(*pares):
 #   "sin_calculo": el cálculo contesta 404 (F4).
 ESCENARIOS = [
     {"nombre": "unir_simple", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja", "tablas": {base.T_ASISTENCIAS: []}},
-    {"nombre": "unir_con_proyecto", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja", "tablas": {base.T_ASISTENCIAS: []},
-     "enlaces": {(base.T_PERSONAS, base.L_PERSONA_PROYECTOS, 12): [7], (base.T_PROYECTOS, base.L_PROY_MIEMBROS, 7): [12]}},
     {"nombre": "unir_con_sesion_y_pago", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja", "tablas": {base.T_ASISTENCIAS: []},
      "enlaces": {(base.T_PERSONAS, base.L_PERSONA_SESIONES, 12): [3], (base.T_SESIONES, base.L_MUSICOS, 3): [12],
                  (base.T_PERSONAS, base.L_PERSONA_PAGOS, 12): [5]}},
@@ -132,8 +129,6 @@ class Corrida:
         self.sesiones.duenos = doble_duenos.DobleDuenos(self.doble.tablas[doble_nocodb.T_SESIONES], self.doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
                                                         llave_sesiones=doble_sesiones.LLAVE_LECTURA)
         self.parches = [
-            mock.patch.object(base, "NOCODB_BASE", self.url),
-            mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
             mock.patch.object(base, "SESIONES_BASE", self.url_sesiones),
             mock.patch.object(base, "MERCADEO_URL", self.url_sesiones),
             mock.patch.object(base, "MERCADEO_ENVIOS_PERSONAS_LLAVE", doble_duenos.LLAVE_MERCADEO),

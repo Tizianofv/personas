@@ -16,7 +16,7 @@ Qué garantiza y con qué prueba:
   F3  RECHAZOS IGUALES: el mismo código y cuerpo que `deshacer` de verdad, y la escritura de verdad no escribió nada.
   F4  SIN CÁLCULO: asistencia nueva, aviso de «Por resolver», parada después de planear y fallo después de planear: 404 y cero escrituras.
   F5  FIJADO A MANO: las escrituras esperadas de dos escenarios están escritas aquí a mano (sacadas del texto de `_deshacer_correr`, no del
-      código): la unión sin enlaces, y la unión con un proyecto (el enlace de proyectos sale con `valores` = {registro, ligados}).
+      código): la unión sin enlaces.
   F6  NINGUNA CACHÉ al calcular (la escritura de verdad sí tira las cachés: control).
   F7  REGISTRO: `deshacer` está en `CALCULOS` y en `RUTAS`; la ruta de `unir` se rechaza con 400 para `deshacer`.
 
@@ -52,7 +52,6 @@ T_U = gf.T_U
 T_BANDEJA = doble_nocodb.T_BANDEJA
 TABLAS_DE_LA_UNION = (base.T_PERSONAS, base.T_ASISTENCIAS, T_U, T_BANDEJA)
 UNION = {"otra": 12, "clave": CLAVE}
-PROYECTO_Y_PAR = {(base.T_PERSONAS, base.L_PERSONA_PROYECTOS, 12): [7], (base.T_PROYECTOS, base.L_PROY_MIEMBROS, 7): [12]}
 SESION_Y_PAR = {(base.T_PERSONAS, base.L_PERSONA_SESIONES, 12): [3], (base.T_SESIONES, base.L_MUSICOS, 3): [12]}
 SESION_Y_PAGO = dict(SESION_Y_PAR, **{})
 SESION_Y_PAGO[(base.T_PERSONAS, base.L_PERSONA_PAGOS, 12)] = [5]
@@ -189,8 +188,6 @@ AVISO = "aviso-" + "c" * 40
 CASOS_DESHACER = [
     # Parejas: cada uno escribe; el cálculo tiene que decir lo mismo que `deshacer` mandó al doble.
     _caso("deshacer_tras_unir", "pareja", lambda: tras_unir(UNION), sin_valor=["uniones.PATCH.deshecha_en"]),
-    _caso("deshacer_con_proyecto", "pareja", lambda: tras_unir(UNION, enlaces=PROYECTO_Y_PAR),
-          sin_valor=["uniones.PATCH.deshecha_en"]),
     _caso("deshacer_con_sesion_y_pago", "pareja", lambda: tras_unir(UNION, enlaces=SESION_Y_PAGO),
           sin_valor=["uniones.PATCH.deshecha_en"]),
     _caso("deshacer_con_asistencia_de_vuelta", "pareja",
@@ -280,23 +277,6 @@ class DeshacerGrupoF(unittest.TestCase):
             {"tabla": "uniones", "metodo": "PATCH", "enlace": None, "valores": {"estado": "deshecha", "deshecha_por": QUIEN, "deshecha_en": AHORA}},
         ]
         caso = caso_de("deshacer_tras_unir")
-        _, _, real = caso["correr"](False)
-        self.assertEqual(real.escrituras(), esperado, "la escritura no hizo lo que el texto a mano dice")
-        _, datos_c, _ = caso["correr"](True)
-        self.assertEqual(datos_c["escrituras"], esperado, "el cálculo no dice lo que el texto a mano dice")
-
-    def test_F5b_el_enlace_de_proyectos_sale_con_registro_y_ligados(self):
-        """Unión con el proyecto 7 (de la sobrante, la 12): `deshacer` liga el proyecto 7 a la 12 (registro 7, ligados [12]) y lo desliga de
-        la 11 (registro 7, ligados [11]); ninguno de los dos va en `sin_valor`. Escrito a mano."""
-        esperado = [
-            {"tabla": "uniones", "metodo": "PATCH", "enlace": None, "valores": {"estado": "deshaciendo"}},
-            {"tabla": "personas", "metodo": "PATCH", "enlace": None, "valores": {"telefono_2": ""}},
-            {"tabla": "personas", "metodo": "PATCH", "enlace": None, "valores": {"nombre": "Union Uno", "telefono": "18090001102", "unida_a": None}},
-            {"tabla": "proyectos", "metodo": "POST", "enlace": "enlace:L_PROY_MIEMBROS", "valores": {"registro": 7, "ligados": [12]}},
-            {"tabla": "proyectos", "metodo": "DELETE", "enlace": "enlace:L_PROY_MIEMBROS", "valores": {"registro": 7, "ligados": [11]}},
-            {"tabla": "uniones", "metodo": "PATCH", "enlace": None, "valores": {"estado": "deshecha", "deshecha_por": QUIEN, "deshecha_en": AHORA}},
-        ]
-        caso = caso_de("deshacer_con_proyecto")
         _, _, real = caso["correr"](False)
         self.assertEqual(real.escrituras(), esperado, "la escritura no hizo lo que el texto a mano dice")
         _, datos_c, _ = caso["correr"](True)

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Lo que quitar, devolver y la unión (`unir`, `continuar`, `deshacer`) escriben en la FICHA: DIRECTO a Postgres (P4b de
 `disenos/cerrar-nocodb`, aprobado por Tiziano el 18-dic-2026). Por `base.escribir_columnas_de_ficha`, con la lista
-`base.PG_FICHA_DE_UNION`. Los enlaces (sesiones, proyectos, asistencias, pagos) siguen por NocoDB: son la pieza P5.
+`base.PG_FICHA_DE_UNION`. Los enlaces los escriben sus dueños.
 
 Contra Postgres de prueba (`pg_prueba`) y el doble de NocoDB que ya usan las pruebas de la unión. El doble anota las escrituras de
 la ficha como las anotaba antes (`pg_prueba.espiar_ficha_directa`), así que las pruebas de la unión y del borrado miran lo mismo.
@@ -10,12 +10,9 @@ la ficha como las anotaba antes (`pg_prueba.espiar_ficha_directa`), así que las
       borrado vacía están todas en ella; `credito` no está nunca.
   U2  la tabla SIN `google_id` (así es en producción): quitar y devolver corren y la fila vuelve igual.
   U3  quitar vacía las nueve casillas, y devolver deja la fila entera (y toda la tabla) como estaba, salvo la fecha de la ficha.
-  U4  ninguna escritura de la ficha (quitar, devolver, unir, deshacer; `continuar` va en U6) pasa por NocoDB: el HTTP de la ficha no se usa.
   U5  Postgres caído en el paso de la ficha durante el borrado: la respuesta es la de falla de siempre (502 `sin_confirmar`, la ficha
       no cambia), y `continuar` la termina cuando vuelve la base.
   U6  Postgres caído en la unión: la respuesta es de falla, y `continuar` la termina después.
-  U7  escrituras alternadas sobre la MISMA ficha: NocoDB (columnas que no son de la lista) y Postgres (columnas de la lista), y la
-      lectura por la puerta ve todas.
   U8  calcular (`solo_contar`) no escribe y anota el `PATCH` de la ficha con la misma forma que la escritura de verdad.
   U9  el registro: `base.PG_FICHA_DIRECTO` incluye la lista nueva y la de P4a sigue igual.
 """
@@ -165,23 +162,6 @@ class TestBorrarYDevolver(unittest.TestCase):
             self.assertEqual(tabla_entera(), tabla_antes, "devolver deja la tabla entera como estaba")
 
 
-class TestSinNocoDBParaLaFicha(unittest.TestCase):
-    def test_U4_ningun_patch_de_la_ficha_llega_a_nocodb(self):
-        original = base._nc_directo
-
-        def sin_ficha_por_nocodb(method, path, body=None, query=None):
-            if str(method).upper() in ("PATCH", "POST") and path == ESCRITURA_DE_LA_FICHA:
-                raise AssertionError("la ficha salió por NocoDB: %s %s" % (method, path))
-            return original(method, path, body, query)
-
-        with corrida():
-            with mock.patch.object(base, "_nc_directo", side_effect=sin_ficha_por_nocodb):
-                self.assertEqual(unir()[0], 200)
-                self.assertEqual(deshacer()[0], 200)
-                self.assertEqual(borrar()[0], 200)
-                self.assertEqual(devolver()[0], 200)
-
-
 class TestPostgresCaido(unittest.TestCase):
     def test_U5_caida_en_el_paso_de_la_ficha_al_borrar_responde_igual_y_se_termina(self):
         with corrida():
@@ -211,34 +191,6 @@ class TestPostgresCaido(unittest.TestCase):
             codigo, datos = continuar()
             self.assertEqual((codigo, datos.get("estado")), (200, "unida"))
             self.assertEqual(fila(OTRA).get("unida_a"), FICHA)
-
-
-class TestEscriturasAlternadas(unittest.TestCase):
-    def test_U7_nocodb_y_postgres_sobre_la_misma_ficha(self):
-        with corrida() as c:
-            notas_nc = "nota por NocoDB"
-            base.nc("PATCH", ESCRITURA_DE_LA_FICHA, body={"Id": FICHA, "notas": notas_nc})            # NocoDB: no es de la lista
-            base.escribir_columnas_de_ficha({"Id": FICHA, "caras": "AAAABBBB"})                         # Postgres: de la lista
-            base.nc("PATCH", ESCRITURA_DE_LA_FICHA, body={"Id": FICHA, "Tono": "cálido"})              # NocoDB otra vez
-            base.escribir_columnas_de_ficha({"Id": FICHA, "nombre": "Nombre por Postgres"})            # Postgres otra vez
-            f = fila(FICHA)
-            self.assertEqual(f.get("notas"), notas_nc)
-            self.assertEqual(f.get("caras"), "AAAABBBB")
-            self.assertEqual(f.get("Tono"), "cálido")
-            self.assertEqual(f.get("nombre"), "Nombre por Postgres")
-            pedidos = [p for p in c.doble.pedidos if p["metodo"] == "PATCH" and p["ruta"] == ESCRITURA_DE_LA_FICHA]
-            self.assertEqual([sorted(p["cuerpo"]) for p in pedidos],
-                             [["Id", "notas"], ["Id", "caras"], ["Id", "Tono"], ["Id", "nombre"]])
-
-    def test_U7b_el_borrado_y_la_devolucion_con_una_escritura_por_nocodb_entre_medias(self):
-        with corrida():
-            self.assertEqual(borrar()[0], 200)
-            base.nc("PATCH", ESCRITURA_DE_LA_FICHA, body={"Id": FICHA, "Agendo": "anotado"})
-            self.assertEqual(devolver()[0], 200)
-            f = fila(FICHA)
-            self.assertEqual(f.get("Agendo"), "anotado")
-            self.assertIsNone(f.get("quitada_el"))
-            self.assertEqual(f.get("nombre"), "Union Uno")
 
 
 class TestCalcular(unittest.TestCase):

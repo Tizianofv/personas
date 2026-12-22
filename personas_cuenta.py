@@ -392,7 +392,7 @@ def _nombre_logico(tabla_id):
               _base.T_UNIONES_PERSONAS: "uniones", _base.T_PERSONAS_QUITADAS: "quitadas", _base.T_ASISTENCIAS: "asistencias",
               "ms0wvvkwwjjmabu": "mercadeo_envios",  # mercadeo_envios (NocoDB); ya no se lee desde Personas, solo es su nombre
               # P11-6f: solo los enlaces que `unir` escribe desde estas tablas (la App las nombra así en la captura de enlaces)
-              _base.T_SESIONES: "sesiones", _base.T_PROYECTOS: "proyectos"}
+              _base.T_SESIONES: "sesiones"}
     nombre = tablas.get(tabla_id) if tabla_id else None
     if nombre is None:
         raise RuntimeError("tabla de Personas sin nombre lógico")

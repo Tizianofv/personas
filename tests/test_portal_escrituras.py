@@ -280,6 +280,23 @@ def _sin_enlaces_que_ya_no_van(pedidos):
     return [q for q in pedidos if not any(e in str(q.get("ruta", "")) for e in ENLACES_DE_CAJA_E_INSCRIPCIONES)]
 
 
+# La lista vieja de «proyectos» ya no existe para Personas (Tiziano, 22-dic-2026). La foto de la App todavía la trae: sus lecturas de
+# enlace, la clave `proyectos` (en las respuestas, el plan y lo medido) y la parada 6 entre las revisadas. Se quitan del lado de la foto;
+# del lado real la prueba exige que no quede rastro (así quitarlos no tapa un atajo).
+ENLACES_DE_PROYECTOS = ("/links/cknlb4k94rqjqhq/", "/links/c4dwqncvgjhq4m8/")
+
+
+def _sin_proyectos(x):
+    if isinstance(x, dict):
+        return {k: ([n for n in v if n != 6] if k == "paradas_revisadas" else _sin_proyectos(v))
+                for k, v in x.items() if k != "proyectos"}
+    if isinstance(x, list):
+        return [_sin_proyectos(v) for v in x if not (isinstance(v, dict) and any(e in str(v.get("ruta", "")) for e in ENLACES_DE_PROYECTOS))]
+    if isinstance(x, str) and x.startswith("{") and ('"proyectos"' in x):
+        return json.dumps(_sin_proyectos(json.loads(x)), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return x
+
+
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     @classmethod
@@ -334,6 +351,8 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                         self.assertEqual(r["respuesta"]["motivo"], "no_se_pudo_comprobar")
                         self.assertEqual([q for q in r["pedidos"] if q["metodo"] != "GET"], [])
                         continue
+                    self.assertNotIn("proyect", json.dumps([r["respuesta"], r["pedidos"]]).replace("/proyectos/", ""))
+                    f = dict(f, respuesta=_sin_proyectos(f["respuesta"]), pedidos=_sin_proyectos(f["pedidos"]))
                     real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], f["respuesta"])
                     self.assertEqual(esc.normalizar(real_r), foto_r)
                     self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")

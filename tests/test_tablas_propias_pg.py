@@ -255,20 +255,9 @@ class PuertaPropiaTests(_Base):
         self.assertEqual(fila["estado"], "en_curso")
         self.assertEqual(fila["plan"], '{"a":1}')          # el JSON compacto que escribe el programa (`_union_json`)
 
-    def test_T11_otras_tablas_siguen_a_nocodb(self):
-        llamadas = []
-        original = base._nc_directo
-
-        def espia(method, path, body=None, query=None):
-            llamadas.append((method, path))
-            return {"list": [], "pageInfo": {"isLastPage": True}}
-        base._nc_directo = espia
-        try:
+    def test_T11_otras_tablas_no_se_atienden(self):
+        with self.assertRaises(base.ErrorDeNocodb):
             base.nc("GET", "/api/v2/tables/%s/records" % base.T_ASISTENCIAS, query={"limit": 1})
-            base.nc("GET", self.ruta("bandeja_personas"), query={"fields": "Id"})
-        finally:
-            base._nc_directo = original
-        self.assertEqual(llamadas, [("GET", "/api/v2/tables/%s/records" % base.T_ASISTENCIAS)])
 
     def test_T12_postgres_caido_en_lectura_no_es_vacio(self):
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA

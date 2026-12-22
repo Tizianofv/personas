@@ -2758,7 +2758,7 @@ def calculo_de_escrituras(escrituras, codigo):
 
 
 def _nc_o_plan(solo_contar, planeados, metodo, tabla, body):
-    """Una escritura de NocoDB de los grupos (e) de P11-6 (resolver, reabrir, borrar, devolver). Sin `solo_contar` es la escritura de siempre.
+    """Una escritura de filas (tablas propias) de los grupos (e) de P11-6 (resolver, reabrir, borrar, devolver). Sin `solo_contar` es la escritura de siempre.
     Con `solo_contar` no sale a la red: lo que mandaría queda en `planeados`, en su orden, y la función sigue como si hubiera salido bien."""
     if solo_contar:
         planeados.append({"tabla": tabla, "metodo": metodo, "cuerpo": body})
@@ -2768,8 +2768,8 @@ def _nc_o_plan(solo_contar, planeados, metodo, tabla, body):
 
 def _ficha_o_plan(solo_contar, planeados, body):
     """El `PATCH` a la ficha (`personas`) de quitar, devolver y la unión (P4b, `disenos/cerrar-nocodb`). Con `solo_contar` queda en
-    `planeados` con la misma forma que `_nc_o_plan`. Si no, va directo a Postgres (`base.escribir_columnas_de_ficha`), sin NocoDB y sin
-    respaldo: si Postgres falla, levanta lo mismo que levantaba NocoDB."""
+    `planeados` con la misma forma que `_nc_o_plan`. Si no, va directo a Postgres (`base.escribir_columnas_de_ficha`), sin
+    respaldo: si Postgres falla, levanta."""
     if solo_contar:
         planeados.append({"tabla": _base.T_PERSONAS, "metodo": "PATCH", "cuerpo": body})
         return None
@@ -3326,7 +3326,7 @@ UNION_GRUPOS = {"telefonos": ("telefono", "telefono_2"), "correos": ("email", "e
 UNION_CLAVE_DE_GRUPO = {"telefonos": clave_telefono, "correos": clave_correo}
 UNION_CAPACIDAD = 2          # casillas de teléfono y de correo que tiene una ficha
 UNION_SEPARADOR_DE_TEXTOS = "\n\n"
-UNION_SIN_CONTAR = {"contado": False, "que": ["asistencias", "sesiones", "proyectos", "pagos"],
+UNION_SIN_CONTAR = {"contado": False, "que": ["asistencias", "sesiones", "pagos"],
                     "motivo": "Esta revisión no cuenta lo que cuelga de cada ficha."}
 
 
@@ -3578,7 +3578,7 @@ def _union_revisar_completo(id_a, id_b):
 # ---------- REVISAR EL BORRADO DE UNA FICHA (P2: sin escribir) ----------
 # Diseño `disenos/registro-borrar-fichas/DISENO.md` §5.2 (las paradas) y §7 P2. Esta sección SOLO LEE: dice si la ficha se
 # podría borrar y, si no, por qué. Lo que no se pudo medir frena (falla cerrado): nunca vale 0 por defecto.
-# Lo que cuelga se lee de la propia App (NocoDB); el enlace de proyectos (`L_PERSONA_PROYECTOS`) es provisional hasta que Lucy confirme.
+# Lo que cuelga se le pide a su dueño (Sesiones, Mercadeo, Caja, Natalia).
 BORRAR_CAMPOS_DE_LA_FICHA = ("nombre", "telefono", "telefono_2", "bsuid", "credito", "unida_a", "quitada_el")
 # Estados de un envío que ya no pueden salir. Todo lo demás de `MERCADEO_ENVIO_ESTADOS` (y lo que no esté en esa lista) frena.
 BORRAR_ENVIOS_FINALES = ("aceptado", "no_salio", "quitado")
@@ -3586,9 +3586,9 @@ BORRAR_PERMISOS_QUE_FRENAN = ("no", "baja")
 # El número de cada parada es el de §5.2 del diseño; «no se pudo medir» es la 7 (no está en el diseño: es la regla de falla cerrado).
 # Cada cifra de `cuelga` y el nombre con el que sale en la parada 7. Una clave nueva de `cuelga` sin nombre aquí da error (falla cerrado).
 BORRAR_CUELGA_NOMBRES = {"reservas": "reservas", "reservas_por_venir": "reservas", "visitas": "visitas", "mensajes": "mensajes",
-                         "envios_por_salir": "envíos de Mercadeo", "proyectos": "proyectos", "pagos": "pagos"}
+                         "envios_por_salir": "envíos de Mercadeo", "pagos": "pagos"}
 BORRAR_PARADAS = {"credito_a_favor": 1, "reserva_por_venir": 2, "envio_por_salir": 3, "no_escribir": 4, "permiso_no_se_supo": 4,
-                  "ficha_ya_fuera": 5, "union_abierta": 5, "de_un_proyecto": 6, "no_se_pudo_medir": 7}
+                  "ficha_ya_fuera": 5, "union_abierta": 5, "no_se_pudo_medir": 7}
 
 
 def _borrar_envios_vivos():
@@ -3608,11 +3608,6 @@ def _borrar_envios_vivos_de(ficha_id):
         if int(ficha_id) in ids and (estado in vivos or estado not in _base.MERCADEO_ENVIO_ESTADOS):
             salida.append(e)
     return salida
-
-
-def _borrar_ids_ligados(enlace, ficha_id):
-    """Los `Id` ligados a la ficha por ese enlace (proyectos). Levanta si no se pudo leer: quien llama lo cuenta como no medido."""
-    return _union_leer_enlace(_base.T_PERSONAS, enlace, ficha_id)
 
 
 def _borrar_reservas(tels):
@@ -3681,7 +3676,7 @@ def revisar_borrado(ficha_id):
     """Qué pasaría si se borrara la ficha `ficha_id`, SIN escribir nada. Devuelve `(código, datos)`:
       · `datos["puede"]`: `True` solo si no hay ninguna parada;
       · `datos["paradas"]`: `[{numero, motivo, texto}]`, una por cada cosa que frena (los números son los de `BORRAR_PARADAS`);
-      · `datos["cuelga"]`: las cifras de lo que hay atado (visitas, reservas, reservas por venir, pagos, proyectos, mensajes, envíos
+      · `datos["cuelga"]`: las cifras de lo que hay atado (visitas, reservas, reservas por venir, pagos, mensajes, envíos
         por salir). Una cifra que no se pudo medir sale `None` y frena (parada 7): nunca 0 por defecto.
     Sin datos de otras personas: solo cuentas y frases de esta ficha. 404 si la ficha no está en la base."""
     fila = _union_leer_ficha(ficha_id, BORRAR_CAMPOS_DE_LA_FICHA)
@@ -3741,14 +3736,6 @@ def revisar_borrado(ficha_id):
             para("union_abierta", "Tiene una unión sin terminar: hay que terminarla o deshacerla antes.")
     except Exception:  # noqa: BLE001
         no_medido("uniones")
-
-    try:
-        proyectos = _borrar_ids_ligados(_base.L_PERSONA_PROYECTOS, ficha_id)
-        cuelga["proyectos"] = len(proyectos)
-        if proyectos:
-            para("de_un_proyecto", "Está en un proyecto: no se borra desde aquí. Hay que sacarla de ese proyecto antes.")
-    except Exception:  # noqa: BLE001 — la puerta de abajo lo cuenta como no medido
-        cuelga["proyectos"] = None
 
     try:
         cuelga["pagos"] = len(pagos_caja.leer(ficha_id))          # Caja, por su puerta
@@ -4298,22 +4285,6 @@ def _union_resolver(casillas, q, s, resoluciones):
 
 # --- lo que cuelga de una ficha ---
 
-def _union_leer_enlace(tabla, enlace, registro):
-    """Los `Id` ligados a `registro` por ese enlace, de todas las páginas. Lo que no venga como lista levanta."""
-    ids, desde = [], 0
-    for _ in range(50):
-        pagina = _base.nc("GET", _base.nc_link_path(tabla, enlace, registro), query={"limit": 200, "offset": desde})
-        lista = pagina if isinstance(pagina, list) else pagina.get("list") if isinstance(pagina, dict) else None
-        if not isinstance(lista, list):
-            raise ValueError("el enlace no vino como lista")
-        ids += [int(x["Id"]) for x in lista if isinstance(x, dict) and x.get("Id") is not None]
-        info = pagina.get("pageInfo") if isinstance(pagina, dict) else None
-        if (info.get("isLastPage", True) if isinstance(info, dict) else len(lista) < 200):
-            return sorted(set(ids))
-        desde += 200
-    raise ValueError("el enlace tiene demasiadas páginas")
-
-
 def _union_asistencias_de(ficha_id):
     """Las asistencias de una ficha, por `persona_id`, de menor a mayor `Id`. Las pide a Sesiones (P6): solo lee."""
     filas = asistencias_sesiones.leer_de_persona(int(ficha_id))
@@ -4326,19 +4297,18 @@ def _union_asistencias_de(ficha_id):
 
 
 def _union_lo_de_sobra(ficha_id):
-    """Lo que cuelga de la ficha: sus asistencias y los `Id` de sus sesiones, proyectos y pagos."""
+    """Lo que cuelga de la ficha: sus asistencias y los `Id` de sus sesiones y pagos."""
     return {"asistencias": _union_asistencias_de(ficha_id),
             "sesiones": _base.sesiones_de_persona(ficha_id),
-            "proyectos": _union_leer_enlace(_base.T_PERSONAS, _base.L_PERSONA_PROYECTOS, ficha_id),
             "pagos": pagos_caja.leer(ficha_id)}
 
 
 def _union_queda_algo(lo):
-    return any(lo[k] for k in ("asistencias", "sesiones", "proyectos", "pagos"))
+    return any(lo[k] for k in ("asistencias", "sesiones", "pagos"))
 
 
 def _union_ids(plan, clave):
-    """Los `Id` de las entradas del plan en `clave` (`sesiones`, `proyectos` o `pagos`)."""
+    """Los `Id` de las entradas del plan en `clave` (`sesiones` o `pagos`)."""
     return [e["id"] for e in plan[clave]]
 
 
@@ -4358,7 +4328,7 @@ def _union_completar_plan(plan, lo, asistencias_de_la_que_queda, enlaces_de_la_q
             tiene.add(a["sesion_id"])
         cambio = True
     for clave, de_sobra in (("sesiones", set(lo["sesiones"]) | {e["sesion"] for e in plan["asistencias"]}),
-                            ("proyectos", set(lo["proyectos"])), ("pagos", set(lo["pagos"]))):
+                            ("pagos", set(lo["pagos"]))):
         nuevos = sorted(de_sobra - set(_union_ids(plan, clave)))
         if nuevos:
             tiene = set(enlaces_de_la_que_queda(clave))
@@ -4374,14 +4344,12 @@ def _union_enlaces_de(ficha_id):
 
 
 def _union_de_enlace(clave, ficha_id):
-    """Los `Id` ligados a la ficha por `clave`. Las sesiones van por Postgres (P5); los pagos, por la puerta de Caja; los proyectos,
-    por NocoDB."""
+    """Los `Id` ligados a la ficha por `clave`: las sesiones van por Postgres (P5); los pagos, por la puerta de Caja."""
     if clave == "sesiones":
         return _base.sesiones_de_persona(ficha_id)
     if clave == "pagos":
         return pagos_caja.leer(ficha_id)
-    enlaces = {"proyectos": _base.L_PERSONA_PROYECTOS}
-    return _union_leer_enlace(_base.T_PERSONAS, enlaces[clave], ficha_id)
+    raise KeyError(clave)
 
 
 # --- el registro ---
@@ -4455,24 +4423,10 @@ def _union_tirar_caches():
 
 # --- los pasos 2 a 5: mover lo que cuelga de la ficha que sobra ---
 
-def _union_ligar(tabla, enlace, registro, destinos, solo_contar=False, planeados=None):
-    """Liga `registro` de `tabla` con los `Id` de `destinos` por ese enlace (el `POST` de enlace de `hacer_checkin`). Con `solo_contar`
-    queda en `planeados` con su registro y sus ligados (P11-6f), sin salir a la red."""
-    if solo_contar:
-        planeados.append({"tabla": tabla, "metodo": "POST", "enlace": _enlace_nombre(enlace), "registro": int(registro),
-                          "ligados": [int(d) for d in destinos]})
-        return
-    _base.nc("POST", _base.nc_link_path(tabla, enlace, registro), body=[{"Id": d} for d in destinos])
-
-
-def _union_desligar(tabla, enlace, registro, destinos, solo_contar=False, planeados=None):
-    """Quita el vínculo de `registro` con `destinos` (el `DELETE` que hace `nc_unlink`). Con `solo_contar` queda en `planeados` (P11-6f)."""
-    if solo_contar:
-        if destinos:
-            planeados.append({"tabla": tabla, "metodo": "DELETE", "enlace": _enlace_nombre(enlace), "registro": int(registro),
-                              "ligados": [int(d) for d in destinos]})
-        return
-    _base.nc_unlink(tabla, enlace, registro, destinos)
+def _union_planear_enlace(metodo, persona_id, sesion_id, planeados):
+    """El cálculo (`solo_contar`) de un enlace sesión-ficha: queda en `planeados` con su registro y sus ligados (P11-6f), sin escribir."""
+    planeados.append({"tabla": _base.T_SESIONES, "metodo": metodo, "enlace": _enlace_nombre(_base.L_MUSICOS),
+                      "registro": int(sesion_id), "ligados": [int(persona_id)]})
 
 
 def _union_juntar_camara(filas):
@@ -4557,24 +4511,11 @@ def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None, 
         de_s[ses] = []
 
 
-def _union_mover_enlaces(plan_ids, tabla, enlace_del_registro, enlace_de_la_ficha, qid, sid, solo_contar=False, planeados=None):
-    """Pasos 3 y 4. Cada registro de `plan_ids` se liga a `qid` desde su lado y se desliga de `sid`."""
-    if not plan_ids:
-        return
-    de_s = _union_leer_enlace(_base.T_PERSONAS, enlace_de_la_ficha, sid)
-    de_q = _union_leer_enlace(_base.T_PERSONAS, enlace_de_la_ficha, qid)
-    for r in plan_ids:
-        if r not in de_q:
-            _union_ligar(tabla, enlace_del_registro, r, [qid], solo_contar, planeados)
-        if r in de_s:
-            _union_desligar(tabla, enlace_del_registro, r, [sid], solo_contar, planeados)
-
-
 def _union_ligar_sesion(persona_id, sesion_id, solo_contar=False, planeados=None):
     """P5: liga la sesión con la ficha en el puente de Postgres (no por NocoDB). Con `solo_contar` queda en `planeados` con el mismo
     registro que ya usa el cálculo de `unir` (el enlace lógico no cambia; cambia el medio)."""
     if solo_contar:
-        _union_ligar(_base.T_SESIONES, _base.L_MUSICOS, sesion_id, [persona_id], True, planeados)
+        _union_planear_enlace("POST", persona_id, sesion_id, planeados)
         return
     _base.escribir_enlace_sesion(True, persona_id, sesion_id)
 
@@ -4582,7 +4523,7 @@ def _union_ligar_sesion(persona_id, sesion_id, solo_contar=False, planeados=None
 def _union_desligar_sesion(persona_id, sesion_id, solo_contar=False, planeados=None):
     """P5: quita el enlace de la sesión con la ficha, en Postgres."""
     if solo_contar:
-        _union_desligar(_base.T_SESIONES, _base.L_MUSICOS, sesion_id, [persona_id], True, planeados)
+        _union_planear_enlace("DELETE", persona_id, sesion_id, planeados)
         return
     _base.escribir_enlace_sesion(False, persona_id, sesion_id)
 
@@ -4614,11 +4555,8 @@ def _union_cambiar_pagos(cambios, solo_contar=False, planeados=None):
     return pagos_caja.cambiar(lista)
 
 
-def _union_mover_proyectos_y_pagos(plan, qid, sid, solo_contar=False, planeados=None):
-    """Paso 4. Los proyectos se mueven desde el lado del proyecto (NocoDB); los pagos, por la puerta de Caja. Devuelve los pagos del
-    plan que Caja dice que ya no existen."""
-    _union_mover_enlaces(_union_ids(plan, "proyectos"), _base.T_PROYECTOS, _base.L_PROY_MIEMBROS, _base.L_PERSONA_PROYECTOS, qid, sid,
-                         solo_contar, planeados)
+def _union_mover_pagos(plan, qid, sid, solo_contar=False, planeados=None):
+    """Paso 4. Los pagos, por la puerta de Caja. Devuelve los pagos del plan que Caja dice que ya no existen."""
     pagos = _union_ids(plan, "pagos")
     return _union_cambiar_pagos([(sid, "quitar", pagos), (qid, "agregar", pagos)], solo_contar, planeados)
 
@@ -4678,11 +4616,11 @@ def _union_verificar(plan, antes, qid, sid, no_existen=frozenset()):
     if _union_numero(s.get("unida_a")) != qid:
         mal.append("sobra_sin_marca")
     de_s = _union_lo_de_sobra(sid)
-    mal += [k for k in ("asistencias", "sesiones", "proyectos", "pagos") if de_s[k]]
+    mal += [k for k in ("asistencias", "sesiones", "pagos") if de_s[k]]
     de_q = {a["sesion_id"] for a in _union_asistencias_de(qid)}
     if any(e["sesion"] not in de_q for e in plan["asistencias"]):
         mal.append("asistencias_de_la_que_queda")
-    for clave in ("sesiones", "proyectos", "pagos"):
+    for clave in ("sesiones", "pagos"):
         esperados = set(_union_ids(plan, clave)) - (no_existen if clave == "pagos" else set())
         if not esperados <= set(_union_de_enlace(clave, qid)):
             mal.append(clave + "_de_la_que_queda")
@@ -4691,7 +4629,7 @@ def _union_verificar(plan, antes, qid, sid, no_existen=frozenset()):
 
 def _union_cuenta(plan, no_existen):
     """Cuántas cosas se movieron, por clase: los pagos que ya no existen no cuentan."""
-    cuenta = {k: len(plan[k]) for k in ("asistencias", "sesiones", "proyectos", "pagos")}
+    cuenta = {k: len(plan[k]) for k in ("asistencias", "sesiones", "pagos")}
     cuenta["pagos"] = len(set(_union_ids(plan, "pagos")) - no_existen)
     return cuenta
 
@@ -4739,7 +4677,7 @@ def _union_correr(u, solo_contar=False, planeados=None):
     try:
         qid, sid = int(u["queda_id"]), int(u["sobra_id"])
         plan, antes = json.loads(u["plan"]), json.loads(u["antes"])
-        if not all(k in plan for k in ("titulo_q", "asistencias", "sesiones", "proyectos", "pagos")) \
+        if not all(k in plan for k in ("titulo_q", "asistencias", "sesiones", "pagos")) \
                 or not all(k in antes for k in ("queda", "sobra", "lee_de_sobra")):
             raise KeyError("el plan o el antes están incompletos")
     except (KeyError, TypeError, ValueError):
@@ -4750,9 +4688,9 @@ def _union_correr(u, solo_contar=False, planeados=None):
         for _ in range(UNION_PASADAS):
             _union_mover_asistencias(plan, qid, sid, solo_contar, planeados, uid)
             _union_mover_sesiones(plan, qid, sid, solo_contar, planeados)
-            no_existen = _union_mover_proyectos_y_pagos(plan, qid, sid, solo_contar, planeados)
+            no_existen = _union_mover_pagos(plan, qid, sid, solo_contar, planeados)
             if solo_contar:
-                lo = {"asistencias": [], "sesiones": [], "proyectos": [], "pagos": []}
+                lo = {"asistencias": [], "sesiones": [], "pagos": []}
             else:
                 lo = _union_lo_de_sobra(sid)
             if _union_completar_plan(plan, lo, lambda: _union_asistencias_de(qid), _union_enlaces_de(qid)):
@@ -4833,7 +4771,7 @@ def _union_planear(id_a, id_b, resoluciones, queda_visto=None):
     if mias:
         raise _union_no(409, "union_en_curso", "Una de las dos fichas tiene otra unión sin terminar.", union_id=int(mias[0]["Id"]))
     nombre = _union_texto(cuerpo["nombre"]) if "nombre" in cuerpo else _union_texto(q.get("nombre"))
-    plan = {"titulo_q": nombre or f"persona {qid}", "asistencias": [], "sesiones": [], "proyectos": [], "pagos": []}
+    plan = {"titulo_q": nombre or f"persona {qid}", "asistencias": [], "sesiones": [], "pagos": []}
     _union_completar_plan(plan, lo, lambda: _union_asistencias_de(qid), _union_enlaces_de(qid))
     antes = {"queda": {c: {"antes": q.get(c), "despues": v} for c, v in cuerpo.items()},
              "sobra": {c: {"antes": s.get(c), "despues": None} for c in UNION_COLUMNAS_QUE_SE_VACIAN},
@@ -5022,20 +4960,6 @@ def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
             de_q[ses] = []
 
 
-def _deshacer_enlaces(entradas, tabla, enlace_del_registro, enlace_de_la_ficha, qid, sid, solo_contar=False, planeados=None):
-    """Paso d, sesiones y proyectos. Cada registro del plan se liga otra vez a la que sobró y, si la unión se lo había traído, se desliga de la que quedó.
-    Con `solo_contar` (P11-6f) cada POST y cada DELETE de enlace quedan en `planeados`, en su orden (una fila por pedido)."""
-    if not entradas:
-        return
-    de_s = _union_leer_enlace(_base.T_PERSONAS, enlace_de_la_ficha, sid)
-    de_q = _union_leer_enlace(_base.T_PERSONAS, enlace_de_la_ficha, qid)
-    for e in entradas:
-        if e["id"] not in de_s:
-            _union_ligar(tabla, enlace_del_registro, e["id"], [sid], solo_contar, planeados)
-        if e["accion"] == "mover" and e["id"] in de_q:
-            _union_desligar(tabla, enlace_del_registro, e["id"], [qid], solo_contar, planeados)
-
-
 def _deshacer_sesiones(entradas, qid, sid, solo_contar=False, planeados=None):
     """Paso d, sesiones (P5, en Postgres). Cada sesión del plan se liga otra vez a la que sobró y, si la unión la había traído, se quita de la que quedó."""
     if not entradas:
@@ -5076,7 +5000,7 @@ def _deshacer_verificar(plan, antes, qid, sid, no, no_existen=frozenset()):
     de_q = {a["sesion_id"] for a in _union_asistencias_de(qid)}
     if any(e["sesion"] not in de_s or (e["accion"] == "mover" and e["sesion"] in de_q) for e in plan["asistencias"]):
         mal.append("asistencias")
-    for clave in ("sesiones", "proyectos", "pagos"):
+    for clave in ("sesiones", "pagos"):
         if plan[clave]:
             en_s, en_q = set(_union_de_enlace(clave, sid)), set(_union_de_enlace(clave, qid))
             esperados = [e for e in plan[clave] if clave != "pagos" or e["id"] not in no_existen]
@@ -5097,7 +5021,7 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
     try:
         qid, sid = int(u["queda_id"]), int(u["sobra_id"])
         plan, antes = json.loads(u["plan"]), json.loads(u["antes"])
-        if not all(k in plan for k in ("asistencias", "sesiones", "proyectos", "pagos")) \
+        if not all(k in plan for k in ("asistencias", "sesiones", "pagos")) \
                 or not all(k in antes for k in ("queda", "sobra")) or not all(c in antes["sobra"] for c in UNION_COLUMNAS_QUE_SE_VACIAN):
             raise KeyError("el plan o el antes están incompletos")
     except (KeyError, TypeError, ValueError):
@@ -5122,7 +5046,6 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
         with _candado_de_ficha(min(qid, sid)), _candado_de_ficha(max(qid, sid)):
             _deshacer_asistencias(plan, qid, sid, solo_contar, planeados)
             _deshacer_sesiones(plan["sesiones"], qid, sid, solo_contar, planeados)
-            _deshacer_enlaces(plan["proyectos"], _base.T_PROYECTOS, _base.L_PROY_MIEMBROS, _base.L_PERSONA_PROYECTOS, qid, sid, solo_contar, planeados)
             no_existen = _deshacer_pagos(plan, qid, sid, solo_contar, planeados)
         if not solo_contar:           # (P11-6f) el cálculo no verifica: lo planeado se da por bueno (ver la nota de arriba)
             mal = _deshacer_verificar(plan, antes, qid, sid, no, no_existen)

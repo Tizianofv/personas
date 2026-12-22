@@ -53,8 +53,6 @@ class Corrida:
         self.duenos = doble_duenos.DobleDuenos(self.doble.tablas[doble_nocodb.T_SESIONES], self.doble.tablas[doble_nocodb.T_MERCADEO_ENVIOS],
                                                asistencias=self.doble.tablas[doble_nocodb.T_ASISTENCIAS]).start()
         self.parches = [
-            mock.patch.object(base, "NOCODB_BASE", self.url),
-            mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"),
             mock.patch.object(base, "SESIONES_BASE", self.duenos.direccion),
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_duenos.LLAVE_SESIONES),
             mock.patch.object(base, "MERCADEO_URL", self.duenos.direccion),

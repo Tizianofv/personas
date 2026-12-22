@@ -437,7 +437,7 @@ class ElFlagDeIdentidadManda(unittest.TestCase):
         try:
             with mock.patch.object(servidor, "PORTAL_LECTURA", tabla), \
                     mock.patch.object(servidor, "LLAVE_PERSONAS_PORTAL", LLAVE_PORTAL), \
-                    mock.patch.object(base, "NOCODB_BASE", url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"), \
+                    \
                     mock.patch.object(base, "esquema_personas", lambda: list(doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS])):
                 codigo, cuerpo = _pedir(servidor_http.server_address[1], "/api/portal-personas/nueva", _cabeceras(quien=None, tipo=None))
                 nueva = [p for p in _foto()["pedidos"] if p["ruta"] == "/api/portal-personas/nueva"][0]
