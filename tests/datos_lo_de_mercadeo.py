@@ -71,7 +71,7 @@ def puerto_libre():
 class Servidor:
     """El `servidor.py` del repo como proceso aparte, contra Postgres de prueba y los dobles, con las filas de arriba."""
 
-    def __init__(self, extra=None, fichas=FICHAS):
+    def __init__(self, extra=None, fichas=FICHAS, salida=None):
         self.antes = {t: dict.get(doble_mod.TABLAS, t) for t in (doble_mod.T_ASISTENCIAS, T_TECNICOS, doble_mod.TABLA_ANOTACIONES)}
         self.doble = doble_mod.Doble()
         self.url_doble = self.doble.arrancar()
@@ -92,7 +92,9 @@ class Servidor:
         if extra and "DATABASE_URL" in extra:
             entorno["DATABASE_URL"] = extra["DATABASE_URL"]
         entorno, comando = doble_mod.con_esquema_del_doble(entorno, [sys.executable, "-B", str(RAIZ / "servidor.py")])
-        self.proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if extra and extra.get("PRUEBA_ESQUEMA_DE_VERDAD"):      # la estructura del archivo del programa, como en producción
+            entorno.pop("PRUEBA_ESQUEMA_DEL_DOBLE", None)
+        self.proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno, stdout=salida or subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.url = "http://127.0.0.1:%d" % puerto
         for _ in range(150):
             if self.proceso.poll() is not None:

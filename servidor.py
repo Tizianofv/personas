@@ -39,6 +39,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        lo que Mercadeo pedía a la App, con las mismas respuestas (`personas_lectura.py`). Sin cuerpo vale por `{}`, como en la App.
   GET  /api/personas/proveedores   cabecera X-Compras-Llave (COMPRAS_LLAVE_SERVICIO) e identidad firmada con ella: la lista de
        proveedores para Compras, como la App (`personas_proveedores.py`).
+  POST /api/personas/<id>/precio-referencia   las mismas cabeceras: Compras guarda el precio de referencia, con el pedido y las
+       respuestas de la App; escribe por la puerta de fichas del portal (`personas_proveedores.precio_de_referencia`).
   GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
 
 🔴 Cada ruta de lectura valida SU llave ANTES de leer el cuerpo. Sin la llave de su grupo, con otra, o con la variable vacía: 401
@@ -91,7 +93,7 @@ LA FICHA DEL APRENDIZAJE (P6, tipo «C»): `POST /api/aprendizaje/fichas/<id>/ed
 función es `personas.editar_ficha_cliente`, la misma de la App. Lo que la App mira antes de reenviar (`entra_aprendizaje()`, la sesión)
 no lo ve el programa. El reenvío desde la App NO está hecho: es otra pieza, y la App sigue atendiendo esta ruta.
 
-NO PORTADO: `GET /api/proveedores` (la de sesión) y `POST /api/personas/<id>/precio-referencia`. El cuadro de la entrada (`entrada/cuadro`)
+NO PORTADO: `GET /api/proveedores` (la de sesión). El cuadro de la entrada (`entrada/cuadro`)
 lo porta `personas_cuadro.py` desde la pieza 3c (`CuadroPersonas`, `cuadro_renglon`, `CUADRO_*`), leyendo la bandeja de Personas.
 
 MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/personas/mercadeo/baja` y `POST /api/servicio/personas/mercadeo/foto`,
@@ -630,11 +632,22 @@ class Manejador(BaseHTTPRequestHandler):
         codigo, cuerpo = personas_lectura.opciones(base, self._pedido())
         return self._enviar(codigo, cuerpo)
 
+    def _precio_referencia(self, ruta, persona_id):
+        """El precio de referencia que guarda Compras (`personas_proveedores`): su llave y su identidad firmada."""
+        largo, rechazo = personas_proveedores.largo_del_cuerpo(self.headers.get("Content-Length"))
+        if rechazo:
+            return self._enviar(*rechazo)
+        crudo = self.rfile.read(largo) if largo else b""
+        return self._enviar(*personas_proveedores.precio_de_referencia(ruta, persona_id, self.headers, crudo, LLAVE_COMPRAS))
+
     def do_POST(self):
         base.estrenar_la_cuenta_de_escrituras()     # cada pedido empieza sin escrituras mandadas (como `estrenar_el_pedido` de la App)
         ruta = urllib.parse.urlsplit(self.path).path
         if ruta.startswith(personas_pagina.UI_API):
             return self._ui(ruta, {}, True)
+        precio = re.fullmatch(personas_proveedores.RUTA_PRECIO, ruta)
+        if precio:
+            return self._precio_referencia(ruta, int(precio.group(1)))
         if ruta == BUSCAR_TEXTO_RUTA:
             return self._buscar_texto()
         if ruta == OPCIONES_RUTA:
