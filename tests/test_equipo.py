@@ -24,7 +24,7 @@ añaden a la tabla del doble de ESTE proceso (el doble vive aquí), y se quitan 
       «columnas sin clasificar» (`PORTAL_COLUMNAS_NO_DATO`).
 
 Lo que NO ve (declarado): las columnas reales de NocoDB (los nombres son provisionales en `base.EQUIPO_COLUMNAS`; lo confirma
-`tools/equipo_columnas.py` en producción, con GET) y el uso real de Proyectos, Lucy, Natalia y Registro (cada uno pone su llave).
+una lectura en producción) y el uso real de Proyectos, Lucy, Natalia y Registro (cada uno pone su llave).
 """
 import copy
 import json

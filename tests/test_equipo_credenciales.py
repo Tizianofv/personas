@@ -23,7 +23,7 @@ Solo la llave de Registro (`PERSONAS_EQUIPO_LLAVE_REGISTRO`, lector «registro»
   B11 si la escritura se manda y la relectura no coincide, 502 con `sin_confirmar`; si falla antes de mandar, 502 «No se guardó».
   B12 normalización de perfiles (sin lista): `base.normalizar_perfil` y `base.perfiles_de`.
 
-Lo que NO ve (declarado): el tipo real de la columna `equipo_perfiles` en NocoDB (en `tools/equipo_columnas.py` se creó como
+Lo que NO ve (declarado): el tipo real de la columna `equipo_perfiles` en NocoDB (se creó como
 MultiSelect con las 5 opciones de la pieza 1; si la columna sigue así, un perfil nuevo del catálogo solo se guarda si NocoDB
 acepta la opción nueva: lo dice la relectura de B11, no el doble). Y las columnas reales (los nombres son los de `base.EQUIPO_COLUMNAS`).
 """

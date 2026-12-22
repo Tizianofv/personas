@@ -4,7 +4,7 @@
 Camino real: `personas._contar_conversaciones` hace la llamada HTTP de verdad (urllib) a un doble de Natalia que corre en
 127.0.0.1 (`tests/doble_natalia.py`). Se miran las cuatro fallas (caída, cortada, dos a la vez, lenta) y la llave; y los dos sitios
 que cuentan (`medir_atado_al_telefono`, `_borrar_mensajes`). Lo que NO se prueba aquí: que Natalia de verdad cuente lo mismo que NocoDB
-(eso lo mide `tools/comparar_conteo_conversaciones.py` con las llaves, solo leyendo), ni la ruta de Natalia en producción.
+(eso no lo mide esta prueba), ni la ruta de Natalia en producción.
 """
 import concurrent.futures
 import io
