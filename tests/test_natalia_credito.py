@@ -214,6 +214,7 @@ class FallasTest(_Base):
             c, r = self.pide(1, 900)
             otro.rollback()
         self.assertEqual((c, r["guardado"]), (503, False))
+        self.assertIn("LockNotAvailable", r["error"])                 # lo corta el tope de la fila, antes que el de la orden
         for candado in (personas._UNION_LOCK, personas._FICHA_TELEFONO_LOCK, personas._candado_de_ficha(1)):
             with candado, mock.patch.object(pn, "TOPE_CANDADOS_S", 0.2):
                 c, r = self.pide(1, 900)
