@@ -60,6 +60,9 @@ class PlanViejo(unittest.TestCase):
     def test_N3_deshacer_una_union_con_plan_viejo(self):
         with fu.corrida():
             antes = fu.tabla_entera()
+            for revisado in (fu.personas.revisar_union(fu.FICHA, fu.OTRA), fu.personas.revisar_borrado(fu.FICHA)):
+                self.assertEqual(revisado[0], 200, revisado)
+                self.assertNotIn("proyect", json.dumps(revisado[1]))
             codigo, datos = fu.unir()
             self.assertEqual(codigo, 200, datos)
             self.assertNotIn("proyect", json.dumps(datos))
