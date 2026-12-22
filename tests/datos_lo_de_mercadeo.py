@@ -39,7 +39,8 @@ FICHAS = [
            bsuid="DO.0000000000000001"),
     _ficha(2, "Álvaro Ensayo", telefono="829-555-0002", telefono_2="18095550022", Posible_proveedor="Si",
            instrumento="Voz,Guitarra", genero="Salsa, Bachata", Precio_referencia=1500, Visitas=7, Ultima_visita="2026-09-01"),
-    _ficha(3, "Quitada Prueba", telefono="18095550003", quitada_el="2026-10-05T00:00:00Z", Posible_proveedor="Si"),
+    _ficha(3, "Quitada Prueba", telefono="18095550003", quitada_el="2026-10-05T00:00:00Z", Posible_proveedor="Si",
+           bsuid="DO.0000000000000003"),
     _ficha(4, "Unida Prueba", telefono="18095550001", unida_a=1, Posible_proveedor="Si"),
     _ficha(5, "beto proveedor", instagram="@", email_2="beto@ejemplo.test", Posible_proveedor="Si", Precio_referencia=800.5),
     _ficha(6, "Carla Sin Nada"),
@@ -162,7 +163,7 @@ RUTAS = (REGLAS, PERMISOS, ACTIVIDAD, MERCADEO, BUSCAR, PROVEEDORES)
 
 def pedidos_buenos():
     yield "POST", REGLAS, {"celdas": ["809-555-0001", None, "sin numero", "8495550007"], "fichas": [1, 3, 4, 999],
-                           "identidades": ["18095550001", "DO.0000000000000001", "hola"],
+                           "identidades": ["18095550001", "DO.0000000000000001", "DO.0000000000000003", "hola"],
                            "fechas": [{"valor": "2026-10-20", "tipo": "fecha"}, {"valor": "14 de marzo", "tipo": "cumple"},
                                       {"valor": None, "tipo": "fecha"}, {"valor": "1990-03-14", "tipo": "cumple"}]}, lectura
     yield "POST", REGLAS, {}, lectura
