@@ -224,7 +224,10 @@ class ElLecturaConLaVariableVacia(unittest.TestCase):
         # La lista sale de la tabla REAL del servidor (`LECTURA_POST`), no de una lista tecleada aquí.
         import servidor  # importar no arranca nada; solo lee la tabla de rutas
         mercadeo = sorted(ruta for ruta, nombre in servidor.LECTURA_POST.items() if nombre not in servidor.REGISTRO_NOMBRES)
-        self.assertEqual(len(mercadeo), 4, "Mercadeo debe tener cuatro rutas POST (identidad, fichas, pagina, anotaciones)")
+        self.assertEqual([r.rsplit("/", 2)[1] + "/" + r.rsplit("/", 1)[1] for r in mercadeo],
+                         ["mercadeo/personas", "personas/anotaciones", "personas/con-actividad", "personas/fichas",
+                          "personas/identidad", "personas/pagina", "personas/permisos", "personas/reglas"],
+                         "las rutas POST de la llave de lectura")
         for cabecera in (None, ""):
             for ruta in mercadeo:
                 antes = self.doble.lecturas
