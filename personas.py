@@ -4353,8 +4353,8 @@ def _union_completar_plan(plan, lo, asistencias_de_la_que_queda, enlaces_de_la_q
         tiene = {a["sesion_id"] for a in asistencias_de_la_que_queda()}
         for a in nuevas:
             accion = "ya_tenia_la_que_queda" if a["sesion_id"] in tiene else "mover"
-            plan["asistencias"].append({"sesion": a["sesion_id"], "checkin_at": a.get("checkin_at"), "registrado_por": a.get("registrado_por"),
-                                        "titulo": a.get("titulo"), "accion": accion})
+            plan["asistencias"].append(dict(asistencias_sesiones.campos_de_camara(a), sesion=a["sesion_id"], checkin_at=a.get("checkin_at"),
+                                            registrado_por=a.get("registrado_por"), titulo=a.get("titulo"), accion=accion))
             tiene.add(a["sesion_id"])
         cambio = True
     for clave, de_sobra in (("sesiones", set(lo["sesiones"]) | {e["sesion"] for e in plan["asistencias"]}),
@@ -4475,10 +4475,34 @@ def _union_desligar(tabla, enlace, registro, destinos, solo_contar=False, planea
     _base.nc_unlink(tabla, enlace, registro, destinos)
 
 
-def _union_crear_asistencia(entrada, qid, titulo):
+def _union_juntar_camara(filas):
+    """Los campos de la cámara de varias copias de UNA asistencia (CONTRATOS.md 2.4), en una sola: las listas se suman; `participacion`
+    es la de la primera que la traiga; `origen`, `confirmada_por` y `confirmada_el` salen juntos de la copia confirmada, si no de la
+    que puso una persona, si no de la primera. Sin esos campos en ninguna, `{}`."""
+    traen = [c for c in map(asistencias_sesiones.campos_de_camara, filas) if c]
+    if not traen:
+        return {}
+    junto = {}
+    firme = next((c for c in traen if c.get("confirmada_por")), None) or next((c for c in traen if c.get("origen") == "persona"), traen[0])
+    for k in ("origen", "confirmada_por", "confirmada_el"):
+        if k in firme:
+            junto[k] = firme[k]
+    for c in traen:
+        if "participacion" in c:
+            junto.setdefault("participacion", c["participacion"])
+        for k in asistencias_sesiones.CAMPOS_CAMARA_LISTAS:
+            if k in c:
+                lista = junto.setdefault(k, [])
+                lista += [x for x in c[k] if x not in lista]
+    return junto
+
+
+def _union_crear_asistencia(entrada, qid, titulo, camara=None):
     """Una asistencia de `qid` en la sesión de `entrada`, con la fecha que tenía (P6: la pide a Sesiones, que la crea con sus dos
-    columnas de enlace). Si esa ficha ya tenía una en esa sesión, Sesiones no crea otra: devuelve su Id (`ya_estaba`)."""
-    aid, _ya_estaba = asistencias_sesiones.alta(entrada["sesion"], qid, entrada["checkin_at"], titulo or "", entrada["registrado_por"])
+    columnas de enlace). Si esa ficha ya tenía una en esa sesión, Sesiones no crea otra: devuelve su Id (`ya_estaba`) y junta en ella
+    los campos de la cámara (`camara`)."""
+    aid, _ya_estaba = asistencias_sesiones.alta(entrada["sesion"], qid, entrada["checkin_at"], titulo or "", entrada["registrado_por"],
+                                                camara)
     return aid
 
 
@@ -4491,9 +4515,11 @@ def _union_borrar_asistencia(asistencia, persona_id, solo_contar=False, planeado
     asistencias_sesiones.borrar(asistencia["Id"], persona_id)
 
 
-def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
-    """Paso 2. Por cada asistencia del plan: si la que queda no tiene una en esa sesión se le pide a Sesiones (P6: `POST`, que no
-    duplica), y después se borra la de la que sobra, por Sesiones (`DELETE`, P6).
+def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None, uid=None):
+    """Paso 2. Por cada asistencia del plan se hace `POST` a Sesiones para la que queda (P6): si no tenía una en esa sesión, la crea; si
+    ya la tenía, no duplica y junta en ella los campos de la cámara (CONTRATOS.md 2.4). Después se borra la de la que sobra, por
+    Sesiones (`DELETE`, P6). Si la de la que sobra trae algo de la cámara que el plan guardado no tiene, el plan se guarda antes (para
+    que deshacer lo devuelva).
     Con `solo_contar` (P11-6f): crear una asistencia nueva no se predice: se levanta `SinCalculoDeUnion`. Lo demás queda en `planeados`."""
     de_s = {}
     for a in _union_asistencias_de(sid):
@@ -4507,10 +4533,25 @@ def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
         ses = e["sesion"]
         if not de_s.get(ses):
             continue
+        camara = _union_juntar_camara(de_s[ses] + [x for x in plan["asistencias"] if x["sesion"] == ses])
+        if any(sorted(e.get(k) or []) != sorted(v) if isinstance(v, list) else e.get(k) != v for k, v in camara.items()):
+            e.update(camara)
+            _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "plan": _union_json(plan)})
         if not de_q.get(ses):
             if solo_contar:
                 raise SinCalculoDeUnion("asistencia_nueva")
-            de_q[ses] = [{"Id": _union_crear_asistencia(e, qid, plan["titulo_q"])}]
+            de_q[ses] = [{"Id": _union_crear_asistencia(e, qid, plan["titulo_q"], camara)}]
+        else:
+            # La que queda ya la tiene: el mismo `POST`, para que Sesiones junte. Sesiones no cambia la fecha de la que hay, pero exige
+            # una: la de cualquiera de las copias. Sin ninguna fecha y sin nada que juntar, no se llama.
+            fecha = next((x.get("checkin_at") for x in [e] + de_s[ses] + de_q[ses] if x.get("checkin_at")), None)
+            if fecha or any(camara.get(k) for k in asistencias_sesiones.CAMPOS_CAMARA_LISTAS):
+                entrada = dict(e, checkin_at=fecha)
+                if solo_contar:
+                    planeados.append({"tabla": _base.T_ASISTENCIAS, "metodo": "POST", "cuerpo": asistencias_sesiones.cuerpo_de_alta(
+                        ses, qid, fecha, plan["titulo_q"] or "", e["registrado_por"], camara)})
+                else:
+                    _union_crear_asistencia(entrada, qid, plan["titulo_q"], camara)
         for a in de_s[ses]:
             _union_borrar_asistencia(a, sid, solo_contar, planeados)
         de_s[ses] = []
@@ -4707,7 +4748,7 @@ def _union_correr(u, solo_contar=False, planeados=None):
         if solo_contar:
             _union_plan_al_dia(plan, qid, sid)
         for _ in range(UNION_PASADAS):
-            _union_mover_asistencias(plan, qid, sid, solo_contar, planeados)
+            _union_mover_asistencias(plan, qid, sid, solo_contar, planeados, uid)
             _union_mover_sesiones(plan, qid, sid, solo_contar, planeados)
             no_existen = _union_mover_proyectos_y_pagos(plan, qid, sid, solo_contar, planeados)
             if solo_contar:
@@ -4973,7 +5014,8 @@ def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
         if not de_s.get(ses):
             if solo_contar:
                 raise SinCalculoDeUnion("asistencia_nueva")
-            de_s[ses] = [{"Id": _union_crear_asistencia(e, sid, e.get("titulo"))}]
+            camara = _union_juntar_camara([x for x in plan["asistencias"] if x["sesion"] == ses])
+            de_s[ses] = [{"Id": _union_crear_asistencia(e, sid, e.get("titulo"), camara)}]
         if e["accion"] == "mover":
             for a in de_q.get(ses, []):
                 _union_borrar_asistencia(a, qid, solo_contar, planeados)

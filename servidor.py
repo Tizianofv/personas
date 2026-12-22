@@ -27,8 +27,10 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        «quitada») o {id, estado «no_existe»}. Una ficha unida sale como la que quedó (`id`), con `unida_desde` = el id pedido (orden de
        Tiziano, 18-dic-2026: «Persona debe pasar todos los datos a quien sea que se los pida»); tope de 50 ids (`NOMBRES_IDS_MAX`).
   POST /api/servicio/personas/equipo/miembros, /equipo/chat   cabecera X-Personas-Equipo-Llave (llave por lector:
-       PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
+       PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO, _RECONOCIMIENTO: esta solo abre `miembros`). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
        de las fichas con la marca de miembro. Ninguna de las cuatro vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.
+  POST /api/servicio/personas/reconocimiento/buscar, /fichas-por-id, /crear   cabecera X-Personas-Reconocimiento-Llave
+       (PERSONAS_RECONOCIMIENTO_LLAVE; no abre nada más): `personas_reconocimiento.py`. Vacía o mala: 401, sin leer el cuerpo.
   POST /api/servicio/personas/equipo/buscar, /equipo/acceso   misma cabecera, SOLO la llave de Registro (lector «registro»); otra llave: 401.
        Credenciales busca fichas por nombre (`buscar`) y cambia la marca, el activo y los perfiles de una ficha que existe (`acceso`).
        Ninguna otra escritura: no crea fichas ni toca nombre, teléfono, chat ni notas (`personas_equipo.py`).
@@ -151,6 +153,7 @@ import personas_portal_escritura
 import personas_portal_lectura
 import personas_por_resolver
 import personas_proveedores
+import personas_reconocimiento
 import personas_servicio_rutas
 
 LLAVE_PERSONAS_LECTURA = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
@@ -267,6 +270,8 @@ FUNCIONES = {
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
 # Pieza 1 del equipo en Personas (3-dic-2026): una llave por lector, leída una vez al arrancar. Ver `personas_equipo.py`.
 LLAVES_EQUIPO = personas_equipo.llaves_de_entorno(os.environ)
+# Las puertas del programa Reconocimiento (`personas_reconocimiento.py`): su llave propia, que no abre ninguna otra.
+LLAVE_PERSONAS_RECONOCIMIENTO = os.environ.get(personas_reconocimiento.LLAVE_ENV, "").strip()
 ERROR_EQUIPO_SIN_LLAVES = {"ok": False, "error": "llaves de lectura del equipo sin configurar en Personas"}
 ERROR_IDENTIDAD = {"error": "identidad de portal ausente o no corresponde a la ruta"}
 # Las pantallas (`personas_pagina.py`): textos de la puerta de la cookie, para quien ve la pantalla.
@@ -599,6 +604,18 @@ class Manejador(BaseHTTPRequestHandler):
         print("[LUCY-SERVICIO] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _reconocimiento(self, ruta):
+        """`POST .../reconocimiento/buscar`, `/fichas-por-id` y `/crear`. La llave se mira ANTES del cuerpo y de la base; vacía, 401.
+        Deja UNA línea `[RECONOCIMIENTO]` por pedido, también cuando lo rechaza: la ruta, el código y el tiempo; sin datos."""
+        inicio = time.monotonic()
+        if not lucy_llave_valida(self.headers.get(personas_reconocimiento.CABECERA_LLAVE), LLAVE_PERSONAS_RECONOCIMIENTO):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        else:
+            codigo, cuerpo = personas_reconocimiento.RUTAS[ruta](self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[RECONOCIMIENTO] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def _equipo(self, ruta):
         """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
         `[EQUIPO]` por pedido, también cuando lo rechaza: el lector (su nombre, no la llave), la ruta, el código y el tiempo. Sin
@@ -609,7 +626,8 @@ class Manejador(BaseHTTPRequestHandler):
             codigo, cuerpo = 503, ERROR_EQUIPO_SIN_LLAVES
         else:
             lector = personas_equipo.lector_de_la_llave(self.headers.get(personas_equipo.CABECERA_EQUIPO_LLAVE), LLAVES_EQUIPO)
-            if lector is None or (ruta in personas_equipo.RUTAS_DE_CREDENCIALES and lector != personas_equipo.LECTOR_DE_CREDENCIALES):
+            if (lector is None or (ruta in personas_equipo.RUTAS_DE_CREDENCIALES and lector != personas_equipo.LECTOR_DE_CREDENCIALES)
+                    or (lector == personas_equipo.LECTOR_SOLO_MIEMBROS and ruta != personas_equipo.EQUIPO_MIEMBROS_RUTA)):
                 codigo, cuerpo = 401, ERROR_LLAVE
             elif ruta == personas_equipo.EQUIPO_MIEMBROS_RUTA:
                 codigo, cuerpo = personas_equipo.miembros(base, self._pedido(), lector)
@@ -679,6 +697,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._por_resolver(ruta)
         if ruta in LUCY_SERVICIO_RUTAS:
             return self._lucy_servicio(ruta)
+        if ruta in personas_reconocimiento.RUTAS:
+            return self._reconocimiento(ruta)
         if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
                     personas_equipo.EQUIPO_ACCESO_RUTA):
             return self._equipo(ruta)

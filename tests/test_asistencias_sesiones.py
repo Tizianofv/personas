@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Las asistencias de la unión y del deshacer, por Sesiones (P6 de `cerrar-nocodb`, diseño aprobado el 18-dic-2026).
 
-La unión crea la asistencia de la ficha que queda con `POST /api/asistencias` (Sesiones no crea dos de la misma persona en la misma
+La unión pide la asistencia de la ficha que queda con `POST /api/asistencias` (Sesiones no crea dos de la misma persona en la misma
 sesión: `ya_estaba`), y la lee con `GET ?persona_id=`. Borrar la que sobra sigue por NocoDB: Sesiones no tiene ruta de borrado con la
 llave de Personas (pendiente, ver `pendientes.txt`). El doble de Sesiones (`doble_sesiones`) contesta como la App; el banco de
 Sesiones lo mide contra la App de verdad (`para-el-banco.txt`).
 
   A1  la unión crea la copia por Sesiones con el titulo de la ficha que queda, y no hay ningún POST a `asistencias` por NocoDB.
-  A2  si la ficha que queda ya tenía la asistencia en esa sesión, no se duplica (`ya_estaba`).
+  A2  si la ficha que queda ya tenía la asistencia en esa sesión, el POST se manda igual (Sesiones junta) y no se duplica (`ya_estaba`).
   A3  sin llave de escritura: nada se escribe en asistencias, y la unión dice que no se terminó.
   A4  Sesiones caída (nadie escucha): la unión no escribe asistencias por otro lado y lo dice.
   A5  lectura caída (503): la unión no escribe nada y lo dice.
@@ -78,8 +78,9 @@ class AsistenciasPorSesiones(unittest.TestCase):
         self.assertEqual(codigo, 200, datos)
         self.assertEqual(len(copias(c, 11, SESION)), 1)
         self.assertEqual([f["Id"] for f in copias(c, 11, SESION)], [902])
-        self.assertEqual([p for p in c.doble.pedidos if p.get("origen") == "sesiones" and p["metodo"] == "POST"], [],
-                         "la que queda ya tenía la asistencia: no hace falta crear otra")
+        pedidos = [p for p in c.doble.pedidos if p.get("origen") == "sesiones" and p["metodo"] == "POST"]
+        self.assertEqual([(p["cuerpo"]["persona_id"], p["cuerpo"]["sesion_id"], p["codigo"]) for p in pedidos], [(11, SESION, 200)],
+                         "la que queda ya la tenía: se pide igual a Sesiones para que junte, y contesta `ya_estaba`")
 
     def test_A2b_ya_estaba_en_sesiones_no_crea_otra(self):
         """La copia que falta ya la creó otro pedido justo antes: el POST dice `ya_estaba` y la unión sigue sin duplicar."""

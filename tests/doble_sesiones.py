@@ -33,6 +33,7 @@ LLAVE_LECTURA = "llave-lectura-personas-prueba"
 LLAVE_ESCRITURA = "llave-escritura-personas-prueba"
 RUTA = "/api/asistencias"
 T_ASISTENCIAS = "mt5snh0plx7z0ga"
+CAMPOS_CAMARA = ("participacion", "origen", "confirmada_por", "confirmada_el", "enlaces_camara")
 
 
 def _fecha_valida(texto):
@@ -88,12 +89,26 @@ class DobleSesiones:
         titulo = cuerpo["titulo"]
         for f in self.filas:
             if str(f.get("persona_id")) == str(cuerpo["persona_id"]) and str(f.get("sesion_id")) == str(cuerpo["sesion_id"]):
+                self._juntar(f, cuerpo)
                 return 200, {"ok": True, "Id": f["Id"], "ya_estaba": True}
         nueva = {"Id": self._siguiente_id(), "titulo": titulo, "checkin_at": cuerpo["checkin_at"],
                  "registrado_por": cuerpo.get("registrado_por") or "", "persona_id": cuerpo["persona_id"],
                  "sesion_id": cuerpo["sesion_id"]}
+        nueva.update({k: cuerpo[k] for k in CAMPOS_CAMARA if k in cuerpo})
         self.filas.append(nueva)
         return 201, {"ok": True, "Id": nueva["Id"], "ya_estaba": False}
+
+    def _juntar(self, f, cuerpo):
+        """CONTRATOS.md 2.4, A2 con `ya_estaba` (Sesiones todavía no lo tiene publicada): suma los enlaces; si la que llega es de una
+        persona o viene confirmada y la que está es de cámara sin confirmar, queda confirmada; `participacion` no se toca."""
+        for k in ("enlaces_camara",):
+            if cuerpo.get(k):
+                f[k] = list(f.get(k) or []) + [x for x in cuerpo[k] if x not in (f.get(k) or [])]
+        if f.get("origen") == "camara" and not f.get("confirmada_por"):
+            if cuerpo.get("confirmada_por"):
+                f["confirmada_por"], f["confirmada_el"] = cuerpo["confirmada_por"], cuerpo.get("confirmada_el")
+            elif cuerpo.get("origen", "persona") == "persona":
+                f["confirmada_por"] = cuerpo.get("registrado_por") or "una persona"
 
     def _borrar(self, id_asistencia):
         for f in self.filas:

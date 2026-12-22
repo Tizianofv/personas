@@ -34,6 +34,16 @@ import urllib.request
 import base as _base
 
 RUTA = "/api/asistencias"
+# Los campos que la cámara (programa Reconocimiento) le suma a una asistencia (CONTRATOS.md 2.4). Todos opcionales: una Sesiones que
+# todavía no los manda en el GET ni los lee en el POST sigue igual. Personas los copia en toda copia de asistencia, tal como llegan.
+CAMPOS_CAMARA = ("participacion", "origen", "confirmada_por", "confirmada_el", "enlaces_camara")
+CAMPOS_CAMARA_LISTAS = ("enlaces_camara",)
+
+
+def campos_de_camara(fila):
+    """Los campos de la cámara que `fila` (una asistencia leída o una entrada del plan de la unión) trae con algo: los que faltan o
+    vienen en `null` no se mandan (Sesiones los toma por su valor por defecto)."""
+    return {k: (list(fila[k]) if isinstance(fila[k], list) else fila[k]) for k in CAMPOS_CAMARA if fila.get(k) is not None}
 
 
 class SesionesSinLlave(RuntimeError):
@@ -104,12 +114,17 @@ def leer_todas():
     return datos
 
 
-def alta(sesion_id, persona_id, checkin_at, titulo, registrado_por):
+def cuerpo_de_alta(sesion_id, persona_id, checkin_at, titulo, registrado_por, camara=None):
+    """El cuerpo del `POST /api/asistencias`; `camara` = lo que dio `campos_de_camara`."""
+    return dict({"persona_id": int(persona_id), "sesion_id": int(sesion_id), "checkin_at": checkin_at,
+                 "titulo": titulo, "registrado_por": registrado_por or ""}, **(camara or {}))
+
+
+def alta(sesion_id, persona_id, checkin_at, titulo, registrado_por, camara=None):
     """Crea la asistencia de `persona_id` en `sesion_id` con la fecha `checkin_at` dada. Devuelve `(Id, ya_estaba)`: si la persona
-    ya tenía una en esa sesión, Sesiones no crea otra y devuelve la que hay (`ya_estaba` = True)."""
-    _codigo, datos = _pedir("POST", "X-Personas-Registro-Escritura-Llave", _base.PERSONAS_REGISTRO_ESCRITURA_LLAVE, cuerpo={
-        "persona_id": int(persona_id), "sesion_id": int(sesion_id), "checkin_at": checkin_at,
-        "titulo": titulo, "registrado_por": registrado_por or ""})
+    ya tenía una en esa sesión, Sesiones no crea otra y devuelve la que hay (`ya_estaba` = True); con `camara`, una Sesiones que
+    conozca esos campos los junta en la que hay."""
+    _codigo, datos = _pedir("POST", "X-Personas-Registro-Escritura-Llave", _base.PERSONAS_REGISTRO_ESCRITURA_LLAVE, cuerpo=cuerpo_de_alta(sesion_id, persona_id, checkin_at, titulo, registrado_por, camara))
     aid = datos.get("Id") if isinstance(datos, dict) else None
     if isinstance(aid, bool) or not isinstance(aid, int):
         raise SesionesNoContesto("Sesiones no devolvió el Id de la asistencia")

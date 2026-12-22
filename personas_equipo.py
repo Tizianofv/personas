@@ -4,7 +4,7 @@
 Una ficha de Personas puede llevar la marca de miembro del equipo: la marca, los perfiles (lista de tecnico_junior, tecnico_senior, administrativo, pasante,
 dueno), el chat de
 Telegram y si está activo (`base.EQUIPO_COLUMNAS`). Esta pieza solo LEE. Cada lector tiene su llave propia (una variable por
-lector: `PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`), en la cabecera `X-Personas-Equipo-Llave`:
+lector: `PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`, `_RECONOCIMIENTO`), en la cabecera `X-Personas-Equipo-Llave`:
 
   POST /api/servicio/personas/equipo/miembros   {}            -> 200 {"miembros": [{id, nombre, perfiles, chat, activo}, ...]}
                                                                    (con `telefono` además SOLO para la llave de Registro)
@@ -39,7 +39,8 @@ import personas
 import personas_escritura_rutas
 import personas_servicio_rutas
 
-LECTORES = ("proyectos", "lucy", "natalia", "registro")
+LECTORES = ("proyectos", "lucy", "natalia", "registro", "reconocimiento")
+LECTOR_SOLO_MIEMBROS = "reconocimiento"      # su contrato es la lista de miembros (CONTRATOS.md P4): `chat` no se le abre
 LECTOR_CON_TELEFONO = "registro"      # DISENO.md, tabla «Quién lee qué»: Registro lee nombres y teléfonos del equipo; los demás, no
 CABECERA_EQUIPO_LLAVE = "X-Personas-Equipo-Llave"
 EQUIPO_MIEMBROS_RUTA = "/api/servicio/personas/equipo/miembros"
