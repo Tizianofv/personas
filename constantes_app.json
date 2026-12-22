@@ -44,9 +44,7 @@
     "L_MUSICOS": "ctgr3ukg2fgp2ct",
     "L_PERSONA_INSCRIPCIONES": "c7ofb5a4o5qb1q2",
     "L_PERSONA_PAGOS": "cz8lk59aw92xg9p",
-    "L_PERSONA_PROYECTOS": "cknlb4k94rqjqhq",
     "L_PERSONA_SESIONES": "c4bb25mgcv6ghak",
-    "L_PROY_MIEMBROS": "c4dwqncvgjhq4m8",
     "MERCADEO_ENVIO_ESTADOS": {
       "aceptado": "Aceptado por WhatsApp",
       "aprobado": "Aprobado",
@@ -66,7 +64,6 @@
     "TZ": "America/Santo_Domingo",
     "T_ASISTENCIAS": "mt5snh0plx7z0ga",
     "T_PERSONAS": "mhh7qqeru2ez8q1",
-    "T_PROYECTOS": "mrgzxjc0ykmj9pk",
     "T_SESIONES": "mja78x7qcagta8z"
   }
 }
