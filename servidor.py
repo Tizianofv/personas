@@ -35,6 +35,10 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   GET  /api/servicio/personas/config                                     cabecera X-Personas-Lectura-Llave
   POST /api/servicio/personas/opciones  {}                               cabecera X-Personas-Lectura-Llave: los campos de selección de la
        ficha con sus opciones y si aceptan varias (`personas_lectura.opciones`).
+  POST /api/servicio/personas/reglas, /permisos, /con-actividad y /api/servicio/mercadeo/personas   cabecera X-Personas-Lectura-Llave:
+       lo que Mercadeo pedía a la App, con las mismas respuestas (`personas_lectura.py`). Sin cuerpo vale por `{}`, como en la App.
+  GET  /api/personas/proveedores   cabecera X-Compras-Llave (COMPRAS_LLAVE_SERVICIO) e identidad firmada con ella: la lista de
+       proveedores para Compras, como la App (`personas_proveedores.py`).
   GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
 
 🔴 Cada ruta de lectura valida SU llave ANTES de leer el cuerpo. Sin la llave de su grupo, con otra, o con la variable vacía: 401
@@ -87,7 +91,7 @@ LA FICHA DEL APRENDIZAJE (P6, tipo «C»): `POST /api/aprendizaje/fichas/<id>/ed
 función es `personas.editar_ficha_cliente`, la misma de la App. Lo que la App mira antes de reenviar (`entra_aprendizaje()`, la sesión)
 no lo ve el programa. El reenvío desde la App NO está hecho: es otra pieza, y la App sigue atendiendo esta ruta.
 
-NO PORTADO (declarado en `el-programa-personas.md`, «Lo que falta»): las GET de proveedores. El cuadro de la entrada (`entrada/cuadro`)
+NO PORTADO: `GET /api/proveedores` (la de sesión) y `POST /api/personas/<id>/precio-referencia`. El cuadro de la entrada (`entrada/cuadro`)
 lo porta `personas_cuadro.py` desde la pieza 3c (`CuadroPersonas`, `cuadro_renglon`, `CUADRO_*`), leyendo la bandeja de Personas.
 
 MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/personas/mercadeo/baja` y `POST /api/servicio/personas/mercadeo/foto`,
@@ -116,7 +120,7 @@ misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las 
 CREDENCIALES_LLAVE_SERVICIO y PERSONAS_LLAVE_SESION. Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
 
 Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), NOCODB_BASE, NOCODB_TOKEN, PERSONAS_CUENTA_LLAVE,
-PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, y para la ruta de
+PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, COMPRAS_LLAVE_SERVICIO, y para la ruta de
 tipo «D»: GOOGLE_CONTACTOS_CLIENT_ID, GOOGLE_CONTACTOS_CLIENT_SECRET, GOOGLE_CONTACTOS_REFRESH_TOKEN (las mismas de la App).
 """
 import hmac
@@ -141,6 +145,7 @@ import personas_pagina
 import personas_portal_escritura
 import personas_portal_lectura
 import personas_por_resolver
+import personas_proveedores
 import personas_servicio_rutas
 
 LLAVE_PERSONAS_LECTURA = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
@@ -201,7 +206,15 @@ LECTURA_POST = {
     "/api/servicio/personas/buscar": "buscar",
     "/api/servicio/personas/bandeja": "bandeja",
     "/api/servicio/personas/creditos-vivos": "creditos_vivos",
+    "/api/servicio/personas/reglas": "reglas",
+    "/api/servicio/personas/permisos": "permisos",
+    "/api/servicio/personas/con-actividad": "con_actividad",
+    "/api/servicio/mercadeo/personas": "mercadeo_personas",
 }
+# Las que la App contesta con `{}` cuando el pedido llega sin cuerpo (su `read_json`): aquí igual.
+SIN_CUERPO_ES_VACIO = ("reglas", "permisos", "con_actividad", "mercadeo_personas")
+# Compras (`personas_proveedores.py`): la llave que Compras ya usa con la App. Vacía, la ruta nace cerrada (401).
+LLAVE_COMPRAS = os.environ.get("COMPRAS_LLAVE_SERVICIO", "").strip()
 REGISTRO_NOMBRES = ("credito", "buscar", "bandeja", "creditos_vivos")
 CONFIG_RUTA = "/api/servicio/personas/config"
 # La búsqueda de la página de Proyectos (mudanza de Proyectos, 21-nov-2026): llave PROPIA, ni la de Registro ni la de Mercadeo. Va en su
@@ -240,6 +253,8 @@ FUNCIONES = {
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
     "credito": personas_servicio_rutas.credito, "buscar": personas_servicio_rutas.buscar,
     "bandeja": personas_servicio_rutas.bandeja, "creditos_vivos": personas_servicio_rutas.creditos_vivos,
+    "reglas": personas_lectura.reglas, "permisos": personas_lectura.permisos,
+    "con_actividad": personas_lectura.con_actividad, "mercadeo_personas": personas_lectura.mercadeo_personas,
 }
 ERROR_LLAVE = {"error": "llave de servicio inválida"}
 # Pieza 1 del equipo en Personas (3-dic-2026): una llave por lector, leída una vez al arrancar. Ver `personas_equipo.py`.
@@ -702,7 +717,11 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._enviar(400, error)
             codigo, cuerpo = personas_servicio_rutas.buscar(base, self._pedido(), fuera=fuera)
             return self._enviar(codigo, cuerpo)
-        codigo, cuerpo = FUNCIONES[nombre](base, self._pedido())
+        if nombre in SIN_CUERPO_ES_VACIO and not int(self.headers.get("Content-Length") or 0):
+            pedido = {}
+        else:
+            pedido = self._pedido()
+        codigo, cuerpo = FUNCIONES[nombre](base, pedido)
         return self._enviar(codigo, cuerpo)
 
     def do_PATCH(self):
@@ -750,6 +769,12 @@ class Manejador(BaseHTTPRequestHandler):
             return self._enviar(200, {"ok": True})
         # La consulta se lee como la App (`Handler.parse`): `dict(parse_qsl(...))`, sin los valores vacíos.
         consulta = dict(urllib.parse.parse_qsl(url.query))
+        if ruta == personas_proveedores.RUTA:
+            # La llave y la identidad se miran ANTES de leer. La dirección cruda decide si trae parámetros (como la App).
+            rechazo = personas_proveedores.puerta(self.headers, LLAVE_COMPRAS)
+            if rechazo:
+                return self._enviar(*rechazo)
+            return self._enviar(*personas_proveedores.lista(base, "?" in self.path))
         # Las pantallas de Personas (pieza 1): la entrada por pase, el armazón, sus archivos y las rutas `/ui/api/…` (todo detrás de la cookie).
         if ruta == personas_pagina.RUTA_ENTRADA:
             return self._enviar_pagina(personas_pagina.entrar(consulta.get("c", "")))
