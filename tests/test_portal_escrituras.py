@@ -104,6 +104,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import escenarios_portal_escrituras as esc  # noqa: E402
+import doble_nocodb  # noqa: E402
 import reloj  # noqa: E402  (el día de hoy fijado: ver tests/reloj.py)
 import servidor  # noqa: E402  (la tabla real: K0, H1, H2 y Q1 comparan con ella)
 import personas  # noqa: E402
@@ -311,11 +312,19 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                 real, errores = _correr_escenario(escenario, pasos)
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 self.assertEqual(len(real), len(foto["pasos"]))
+                real = doble_nocodb.tras_el_esquema(real, foto["pasos"])
+                de_foto = doble_nocodb.sin_esquema(foto["pasos"])
                 for r in real:
                     for q in r["pedidos"]:
                         self.assertTrue(_cuandos_son_iso(q), "un «cuando» que no es fecha ISO con zona: %r" % q)
-                for r, f in zip(real, foto["pasos"]):
+                for r, f in zip(real, de_foto):
                     self.assertEqual(r["status"], f["status"])
+                    if nombre == "crear_lectura_caida":
+                        # La foto se paraba al leer la estructura («No se pudo leer cómo es la tabla»). La estructura ya es local:
+                        # con las lecturas caídas, falla al comprobar las fichas y tampoco crea nada.
+                        self.assertEqual(r["respuesta"]["motivo"], "no_se_pudo_comprobar")
+                        self.assertEqual([q for q in r["pedidos"] if q["metodo"] != "GET"], [])
+                        continue
                     real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], f["respuesta"])
                     self.assertEqual(esc.normalizar(real_r), foto_r)
                     self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")
@@ -334,7 +343,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                 real, errores = esc.ejecutar(escenario, reloj.comando_programa(dia), cwd=str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 self.assertEqual(len(real), len(foto["pasos"]))
-                for r, f in zip(real, foto["pasos"]):
+                for r, f in zip(real, doble_nocodb.sin_esquema(foto["pasos"])):
                     self.assertEqual(esc.normalizar(r["respuesta"], dia), f["respuesta"], "respuesta distinta con el día %s" % dia)
                     self.assertEqual(esc.normalizar(r["pedidos"], dia), f["pedidos"], "pedidos distintos con el día %s" % dia)
                     self.assertTrue(_cuandos_son_iso(r["pedidos"]), "un «cuando» que no es fecha ISO con zona")

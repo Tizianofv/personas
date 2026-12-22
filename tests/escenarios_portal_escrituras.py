@@ -215,7 +215,7 @@ CLAVE_UNION = "union-prueba-0001"          # formato válido (`[A-Za-z0-9_-]{8,6
 CLAVE_AVISO_UNION = "aviso-" + "c" * 40    # formato válido de aviso; no existe en el doble
 
 ESCENARIOS_UNION = [
-    {"nombre": "unir_sin_registro", "pasos": [
+    {"nombre": "unir_sin_registro", "entorno": {"NOCODB_T_UNIONES_PERSONAS": ""}, "pasos": [
         _p(RUTA_UNIR, {"otra": 12, "clave": CLAVE_UNION}),
         _p(RUTA_CONTINUAR, {}),
         _p(RUTA_DESHACER, {}),
@@ -591,7 +591,8 @@ def ejecutar(escenario, comando, cwd, entorno_extra=None):
     with tempfile.TemporaryFile() as errores_de_arranque:
         entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
-        proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        entorno, comando_de_la_prueba = doble_nocodb.con_esquema_del_doble(entorno, comando)
+        proceso = subprocess.Popen(comando_de_la_prueba, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
         try:
             _esperar_arriba(puerto, proceso)

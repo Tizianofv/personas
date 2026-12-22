@@ -6,6 +6,7 @@ columnas propias, esta prueba sale roja y dice cuáles le faltan a la tabla o le
 Las columnas de enlace, de sistema, de respaldo y de marcador (`_nc_ph_`) no son propias: no se comparan.
 """
 import os
+import subprocess
 import sys
 import unittest
 
@@ -67,6 +68,17 @@ class EsquemaPersonas(unittest.TestCase):
         finally:
             base.nc = original
         self.assertEqual(llamadas, [])
+
+    def test_los_ids_de_las_tablas_propias_no_salen_de_variables(self):
+        nombres = ("BANDEJA_PERSONAS", "UNIONES_PERSONAS", "PERSONAS_QUITADAS", "PERSONAS_ANOTACIONES", "MERCADEO_ENVIOS")
+        for valor in ("otra-tabla", ""):
+            entorno = dict(os.environ, **{"NOCODB_T_" + n: valor for n in nombres})
+            r = subprocess.run([sys.executable, "-B", "-c",
+                                "import sys; sys.path.insert(0, '.'); import base; print(base.T_BANDEJA_PERSONAS, "
+                                "base.T_UNIONES_PERSONAS, base.T_PERSONAS_QUITADAS, base.T_PERSONAS_ANOTACIONES, "
+                                "hasattr(base, 'T_MERCADEO_ENVIOS'))"], cwd=RAIZ, env=entorno, capture_output=True, text=True)
+            self.assertEqual(r.stdout.split(), ["m7nvyimvxky528o", "mpsc4pvux3tz2jb", "mmq4jcvsoluyeiz", "mvwveewawqnzjb6",
+                                                "False"], r.stderr)
 
     def test_las_columnas_propias_son_las_de_la_tabla_de_postgres(self):
         url = pg_prueba.url()

@@ -179,7 +179,8 @@ def ejecutar(escenario, lado, comando, cwd):
     with tempfile.TemporaryFile() as errores_de_arranque:
         entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
-        proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        entorno, comando_de_la_prueba = doble_nocodb.con_esquema_del_doble(entorno, comando)
+        proceso = subprocess.Popen(comando_de_la_prueba, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
         try:
             esc._esperar_arriba(puerto, proceso)

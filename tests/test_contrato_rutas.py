@@ -78,7 +78,8 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
     entorno.update(extra_entorno or {})
     programa = str(script or (RAIZ / "servidor.py"))
     entorno = pg_prueba.con_url(entorno)
-    proceso = subprocess.Popen([sys.executable, "-B", programa, *argumentos], cwd=str(RAIZ), env=entorno,
+    entorno, comando = doble_mod.con_esquema_del_doble(entorno, [sys.executable, "-B", programa, *argumentos])
+    proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
         if proceso.poll() is not None:

@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import escenarios_escrituras as esc  # noqa: E402
+import doble_nocodb  # noqa: E402
 import base  # noqa: E402
 import servidor  # noqa: E402  (la tabla real de rutas de escritura: K0 compara con ella)
 
@@ -69,7 +70,7 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 # P4b: el PATCH de la ficha que va directo a Postgres también llega al doble (el espía del proceso lo anota como lo
                 # anotaba NocoDB), así que la foto se compara entera.
-                esperados = list(self.por_nombre[escenario["nombre"]]["pasos"])
+                esperados = doble_nocodb.sin_esquema(self.por_nombre[escenario["nombre"]]["pasos"])
                 self.assertEqual(len(pasos), len(esperados))
                 for real, foto in zip(pasos, esperados):
                     self.assertEqual(real, foto)

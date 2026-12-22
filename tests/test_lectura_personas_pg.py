@@ -275,10 +275,10 @@ class TestRutaSinRespaldo(_Base):
             return {"list": [], "pageInfo": {"isLastPage": True, "totalRows": 0}}
         base._nc_directo = doble
         try:
-            base.nc("GET", "/api/v2/tables/%s/records" % base.T_BANDEJA_PERSONAS, query={"limit": 1})
+            base.nc("GET", "/api/v2/tables/%s/records" % base.T_SESIONES, query={"limit": 1})
         finally:
             base._nc_directo = viejo
-        self.assertEqual(visto, [("GET", "/api/v2/tables/%s/records" % base.T_BANDEJA_PERSONAS)])
+        self.assertEqual(visto, [("GET", "/api/v2/tables/%s/records" % base.T_SESIONES)])
 
     def test_L8_escritura_a_personas_sigue_a_nocodb(self):
         viejo = base._nc_directo

@@ -534,7 +534,7 @@ def _leer_tabla_pg(nombre, id_una, query):
 
 # ---------- Tablas propias de Personas directo en Postgres (P3 de `escrituras-directas`, 19-dic-2026) ----------
 # `bandeja_personas`, `personas_quitadas`, `uniones_personas` y `personas_anotaciones` se leen y se escriben en la base por esta
-# puerta, con la forma que daba NocoDB. Se reconocen por el id de NocoDB de su variable (`NOCODB_T_...`), el mismo que llega en la ruta.
+# puerta, con la forma que daba NocoDB. Se reconocen por su id de NocoDB (fijo en este archivo), el mismo que llega en la ruta.
 # Sin enlaces: una ruta `/links/` o un `DELETE` se rechaza con 400, no se ignora (ningún llamador de estas cuatro lo usa).
 # Las columnas salen de la base (information_schema): un nombre que la base no tiene es 400 y no se guarda nada.
 ESCRITOR_PG = "personas"            # created_by / updated_by: quién escribe (NocoDB ponía el usuario del token)
@@ -545,7 +545,7 @@ _PG_TEXTO = ("text", "character varying")
 
 
 def _tablas_propias_ids():
-    """{id de NocoDB: tabla de Postgres} de las cuatro tablas propias, con los ids que tenga cada variable ahora. Las vacías, fuera."""
+    """{id de NocoDB: tabla de Postgres} de las cuatro tablas propias, con los ids fijos de arriba."""
     pares = ((T_BANDEJA_PERSONAS, "bandeja_personas"), (T_PERSONAS_QUITADAS, "personas_quitadas"),
              (T_UNIONES_PERSONAS, "uniones_personas"), (T_PERSONAS_ANOTACIONES, "personas_anotaciones"))
     return {tid: tabla for tid, tabla in pares if tid}

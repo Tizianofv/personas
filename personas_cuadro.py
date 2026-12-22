@@ -8,7 +8,7 @@ a la App. Es un port: mismos renglones, mismos motivos, misma cuenta de datos y 
 las funciones de la App y las corre con las mismas filas: si dan otra cosa, la prueba es roja.
 
 Contestación (`cuadro_de_la_entrada` devuelve `(código, cuerpo)`):
-  - sin bandeja configurada (`NOCODB_T_BANDEJA_PERSONAS` vacía): 503 `CUADRO_SIN_BANDEJA`, sin leer nada;
+  - sin bandeja (`base.T_BANDEJA_PERSONAS` vacío): 503 `CUADRO_SIN_BANDEJA`, sin leer nada;
   - la bandeja no confirma que leyó toda la lista (`_EntradaSinConfirmar`): 503 `CUADRO_SIN_CONFIRMAR`, sin conteo inventado;
   - cualquier otro fallo de NocoDB: 502 `CUADRO_BANDEJA_CAIDA`;
   - 200 con `total`, `personas`, `completo`, `renglones` y `por_resolver`.

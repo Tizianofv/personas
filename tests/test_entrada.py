@@ -25,6 +25,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 import escenarios_entrada as esc  # noqa: E402
+import doble_nocodb  # noqa: E402
 import reloj  # noqa: E402  (el día de hoy fijado para el programa: `dicho_el` no depende del día en que se corre)
 
 COMANDO = reloj.comando_programa()
@@ -44,6 +45,7 @@ class TestEntrada(unittest.TestCase):
 
     def test_E2_los_escenarios_contestan_lo_mismo_que_la_app(self):
         foto = {e["nombre"]: e["pasos"] for e in _foto()["escenarios"]}
+        foto = {k: doble_nocodb.sin_esquema(v) for k, v in foto.items()}
         self.assertEqual(sorted(foto), sorted(e["nombre"] for e in esc.ESCENARIOS), "la foto y los escenarios no son los mismos")
         for escenario in esc.ESCENARIOS:
             with self.subTest(escenario=escenario["nombre"]):
@@ -64,7 +66,7 @@ class TestEntrada(unittest.TestCase):
         (la de la foto y otra), y en los dos casos, normalizado con SU día, contesta lo que la foto guarda."""
         nombre = "escribir_crea_y_repite_sin_duplicar"
         escenario = next(e for e in esc.ESCENARIOS if e["nombre"] == nombre)
-        esperado = next(e for e in _foto()["escenarios"] if e["nombre"] == nombre)["pasos"]
+        esperado = doble_nocodb.sin_esquema(next(e for e in _foto()["escenarios"] if e["nombre"] == nombre)["pasos"])
         for dia in (reloj.DIA_FIJO, "2026-11-20"):
             with self.subTest(dia=dia):
                 pasos, errores = esc.ejecutar(escenario, "programa", reloj.comando_programa(dia), cwd=str(RAIZ))

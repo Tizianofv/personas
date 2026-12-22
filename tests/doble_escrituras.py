@@ -183,6 +183,8 @@ class DobleEscrituras:
                 self.caidas_servidas = getattr(self, "caidas_servidas", 0) + 1
 
     def responder(self, metodo, ruta, query, cuerpo):
+        if ruta == "/prueba/esquema-personas":      # no es NocoDB: lo pide el lanzador de las pruebas (`reloj.py`); no se anota
+            return 200, list(self.meta.get(doble_nocodb.T_PERSONAS, []))
         if pg_prueba.es_ruta_de_tabla_propia(ruta):      # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí
             with self._cerrojo:
                 self.errores.append("%s: %s %s" % (pg_prueba.ERROR_PROPIA_POR_HTTP, metodo, ruta))

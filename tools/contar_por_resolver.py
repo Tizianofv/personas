@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """CUÁNTAS FILAS `por_resolver` CERRARÍAN LAS REGLAS `cubierto` Y `completar`, Y EN QUÉ ESTADO. Modo que solo cuenta, solo lectura.
 
-Uso (con las variables de Personas puestas: `NOCODB_BASE`, `NOCODB_TOKEN`, `NOCODB_T_BANDEJA_PERSONAS`):
+Uso (con las variables de Personas puestas: `NOCODB_BASE`, `NOCODB_TOKEN`):
     /usr/bin/python3 -B tools/contar_por_resolver.py
 
 Qué hace: pide las decisiones (`personas_por_resolver.calcular`) y, por cada una de clase `cubierto` o `completar`, llama a `cerrar` con
@@ -37,8 +37,8 @@ import personas_por_resolver as por_resolver  # noqa: E402
 
 
 def main():
-    if not base.T_BANDEJA_PERSONAS or not base.NOCODB_BASE:
-        print("falta NOCODB_BASE o NOCODB_T_BANDEJA_PERSONAS")
+    if not base.NOCODB_BASE:
+        print("falta NOCODB_BASE")
         return 2
     try:
         lista, marcas = por_resolver.calcular()

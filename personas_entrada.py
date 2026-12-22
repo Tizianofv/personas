@@ -426,7 +426,7 @@ def entrada_de_natalia(pedido):
     """`POST /api/servicio/personas/entrada`, después de la llave (que mira `servidor.py`). Devuelve `(código, cuerpo)`.
 
     Mismo orden que la App después de su llave: la forma del pedido (`{"fila": n}`, solo esa clave, `n` entero mayor que 0), la bandeja
-    configurada (`NOCODB_T_BANDEJA_PERSONAS`, o 503), la entrada, y al final el contador de escrituras se pone en cero (como la App: el
+    configurada (`base.T_BANDEJA_PERSONAS`, o 503), la entrada, y al final el contador de escrituras se pone en cero (como la App: el
     texto de los errores de esta ruta no se reescribe por las escrituras de la bandeja que ya hizo)."""
     fila = pedido.get("fila") if isinstance(pedido, dict) and set(pedido) == {"fila"} else None
     if not isinstance(fila, int) or isinstance(fila, bool) or fila < 1:

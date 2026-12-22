@@ -83,8 +83,11 @@ def _sin_columna_de_precio():
     original = doble_nocodb.COLUMNAS_META
     doble_nocodb.COLUMNAS_META = {k: ([c for c in v if c["title"] != "Precio_referencia"] if k == doble_nocodb.T_PERSONAS else v)
                                   for k, v in original.items()}
+    # El cálculo corre en este proceso y lee la estructura del archivo de Personas: a esa también se le quita la columna.
+    esquema = [c for c in base.esquema_personas() if c["title"] != "Precio_referencia"]
     try:
-        yield
+        with mock.patch.object(base, "esquema_personas", lambda: esquema):
+            yield
     finally:
         doble_nocodb.COLUMNAS_META = original
 

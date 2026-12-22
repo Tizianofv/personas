@@ -215,7 +215,11 @@ def ejecutar(escenario, comando, cwd, entorno_base=None):
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
         entorno = pg_prueba.con_url(entorno)
-        proceso = subprocess.Popen(comando, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        # La foto se sacó sin la tabla de anotaciones (no había variable): el lanzador la deja vacía.
+        entorno["NOCODB_T_PERSONAS_ANOTACIONES"] = ""
+        entorno = doble_nocodb.anadir_tablas_vacias(entorno)
+        entorno, comando_de_la_prueba = doble_nocodb.con_esquema_del_doble(entorno, comando)
+        proceso = subprocess.Popen(comando_de_la_prueba, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errores_de_arranque)
         caida_pg = bool(escenario.get("caida_escritura_pg"))
         try:

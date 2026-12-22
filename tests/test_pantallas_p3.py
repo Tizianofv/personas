@@ -77,7 +77,7 @@ class Nueva(tp.PruebaConMundo):
         self.assertIsInstance(d["id"], int)
         # Dos escrituras: la ficha y su anotación de origen (la misma que el portal). Solo la ficha cuenta como «una».
         self.assertEqual(len(_escrituras(self.m)), 2)
-        self.assertEqual(len([p for p in _escrituras(self.m) if "anotaciones" not in p["ruta"]]), 1)
+        self.assertEqual(len([p for p in _escrituras(self.m) if doble_nocodb.TABLA_ANOTACIONES not in p["ruta"]]), 1)
         cod2, _, bruto2 = self.m.pedir("GET", UI + "/%d" % d["id"], cookie=self.cookie)
         self.assertEqual(cod2, 200)
         self.assertEqual(tp.json_de(bruto2)["nombre"], "Pantalla Nueva")

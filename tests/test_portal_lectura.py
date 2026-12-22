@@ -302,12 +302,18 @@ class ElPortalDeLectura(unittest.TestCase):
                     codigo, cuerpo = _pedir(puerto, _url(pedido), _cabeceras(tipo=_tipo_del_pedido(pedido)))
                 finally:
                     ctr._parar(proceso, doble)
+                if pedido["nombre"] == "sesion_instrumentos_caida":
+                    # Lo único que leía de NocoDB era la estructura, que ahora vive en `esquema_personas.json`: con NocoDB caído la
+                    # ruta contesta 200 con las opciones y no le pide nada.
+                    self.assertEqual((codigo, list(cuerpo)), (200, ["instrumentos"]))
+                    self.assertEqual(doble.caidas_servidas, 0)
+                    continue
                 texto_nuevo = str(cuerpo.get("error", "")) if isinstance(cuerpo, dict) else ""
                 if (pedido["status"] == 500 and str(pedido["respuesta"].get("error", "")).startswith("NocoDB 500 en GET")
                         and texto_nuevo.startswith("no se pudo leer Personas en Postgres (")):
                     # Motivo: la foto (código viejo) dice «NocoDB 500 en GET /records», frase que sería falsa ahora que la lectura
                     # de Personas va por Postgres. Se exige el mismo 500 y la misma forma; solo el texto cambia a Postgres.
-                    # Los demás pedidos (p. ej. la meta, que sigue en NocoDB) se comparan completos.
+                    # Los demás pedidos se comparan completos.
                     self.assertEqual(codigo, 500)
                     self.assertEqual(set(cuerpo), {"error"})
                 else:
@@ -431,7 +437,8 @@ class ElFlagDeIdentidadManda(unittest.TestCase):
         try:
             with mock.patch.object(servidor, "PORTAL_LECTURA", tabla), \
                     mock.patch.object(servidor, "LLAVE_PERSONAS_PORTAL", LLAVE_PORTAL), \
-                    mock.patch.object(base, "NOCODB_BASE", url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"):
+                    mock.patch.object(base, "NOCODB_BASE", url), mock.patch.object(base, "NOCODB_TOKEN", "token-de-prueba"), \
+                    mock.patch.object(base, "esquema_personas", lambda: list(doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS])):
                 codigo, cuerpo = _pedir(servidor_http.server_address[1], "/api/portal-personas/nueva", _cabeceras(quien=None, tipo=None))
                 nueva = [p for p in _foto()["pedidos"] if p["ruta"] == "/api/portal-personas/nueva"][0]
                 self.assertEqual((codigo, cuerpo), (nueva["status"], nueva["respuesta"]))

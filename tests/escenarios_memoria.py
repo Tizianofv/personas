@@ -127,7 +127,8 @@ def ejecutar(escenario, cwd):
     entorno.update(escenario.get("entorno", {}))
     with tempfile.TemporaryFile() as errores_de_arranque:
         entorno = pg_prueba.con_url(entorno)
-        proceso = subprocess.Popen(reloj.comando_programa(), cwd=cwd, env=entorno, stdin=subprocess.DEVNULL,
+        entorno, comando_de_la_prueba = doble_nocodb.con_esquema_del_doble(entorno, reloj.comando_programa())
+        proceso = subprocess.Popen(comando_de_la_prueba, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.DEVNULL, stderr=errores_de_arranque)
         try:
             esc._esperar_arriba(puerto, proceso)

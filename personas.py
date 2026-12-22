@@ -420,7 +420,7 @@ _PORTAL_TIPOS_DE_ENLACE = frozenset({"LinkToAnotherRecord", "Links", "ForeignKey
 
 
 def portal_columnas_sin_clasificar(columnas_meta):
-    """Títulos de columnas reales (la lista de `/meta/tables/<id>`) que no están en ningún cubo. Las de
+    """Títulos de columnas reales (la lista de `esquema_personas.json`) que no están en ningún cubo. Las de
     infraestructura (`system`) y las de enlace (por su tipo, no por su nombre) no cuentan."""
     conocidas = set(PORTAL_COLUMNAS_VISIBLES) | set(_base.PORTAL_COLUMNAS_VETADAS) | PORTAL_COLUMNAS_NO_DATO
     sin = set()
@@ -1881,7 +1881,7 @@ PUERTA_AVISO_FICHA_NUEVA = {
     "misma_persona": "La ficha nueva de este dato y la n.º {otra} parecen la misma persona: falta unirlas.",
 }
 
-# LA BANDEJA (tabla de NocoDB que crea la sala; su id llega por `NOCODB_T_BANDEJA_PERSONAS`): nombre de columna → tipo de NocoDB.
+# LA BANDEJA (tabla propia; su id está fijo en `base.py`): nombre de columna → tipo de NocoDB.
 # Es la fuente de verdad de la definición: `comprobar_bandeja.py` la compara con la tabla real.
 BANDEJA_COLUMNAS = {
     "clave": "SingleLineText", "origen": "SingleLineText", "id_whatsapp": "SingleLineText",
@@ -2906,7 +2906,7 @@ def por_resolver_grupos(filas):
 
 
 def _por_resolver_tabla():
-    """La tabla de la bandeja (`''` si no está conectada). Es la única forma en que «Por resolver» llega a la variable `T_BANDEJA_PERSONAS`."""
+    """La tabla de la bandeja. Es la única forma en que «Por resolver» llega a `T_BANDEJA_PERSONAS`."""
     return _base.T_BANDEJA_PERSONAS
 
 
@@ -3330,7 +3330,7 @@ UNION_SIN_CONTAR = {"contado": False, "que": ["asistencias", "sesiones", "proyec
 
 
 def union_clasificar_columnas(columnas_meta):
-    """`(clases, sin_clasificar, ausentes)` de la lista real de columnas (la meta de `personas`).
+    """`(clases, sin_clasificar, ausentes)` de la lista de columnas de `personas` (`esquema_personas.json`).
     `clases` es `{columna: clase}` de las que tienen regla y existen; `sin_clasificar` son los títulos que no tienen regla
     ni son del sistema, de enlace o de `PORTAL_COLUMNAS_NO_DATO`; `ausentes` son columnas con regla que la tabla no trae."""
     clases, sin = {}, set()
@@ -5394,7 +5394,7 @@ def recibir_y_unir(dato, solo_contar=False, planeados=None):
 
 # ---------- LAS ANOTACIONES DE PERSONAS (permiso, baja y por dónde entró) — PIEZA 1: LEER (la escritura es la PIEZA 2, más abajo) ----------
 # Diseño aprobado por Tiziano: `disenos/mercadeo/DISENO-personas-permiso-baja-origen.md` (secciones 4.1 a 4.3).
-# LOS DATOS VIVEN EN UNA TABLA APARTE (`personas_anotaciones`, la crea la sala; su id llega por `NOCODB_T_PERSONAS_ANOTACIONES`) y NO en
+# LOS DATOS VIVEN EN UNA TABLA APARTE (`personas_anotaciones`, la crea la sala; su id está fijo en `base.py`) y NO en
 # columnas de `personas`: una columna nueva ahí bloquea todas las uniones (`union_clasificar_columnas`). Las funciones de ESTA pieza solo LEEN: ninguna
 # escribe nada, ni en `personas` ni en la tabla de anotaciones (lo vigilan `tests/test_anotaciones_leer.py` y `LasCincoRutas`). Quien escribe la tabla es
 # `anotar_permiso` (permiso), `anotar_foto` (foto, D19a) y `anotar_origen_al_nacer` (origen), y nadie más.
@@ -5593,8 +5593,8 @@ def _anotaciones_leer(persona_id, tabla):
 
 
 def _permiso_de_la_ficha_sin_levantar(persona_id):
-    """Lo que la ficha del portal muestra bajo la clave `mercadeo` (solo para VER), o `None` si no hay dónde leer (la variable
-    `NOCODB_T_PERSONAS_ANOTACIONES` está vacía: la ficha queda como siempre, sin la clave). No levanta (salvo `BaseException`) y NUNCA contesta «sin preguntar»
+    """Lo que la ficha del portal muestra bajo la clave `mercadeo` (solo para VER), o `None` si no hay dónde leer (el id de
+    las anotaciones está vacío: la ficha queda como siempre, sin la clave). No levanta (salvo `BaseException`) y NUNCA contesta «sin preguntar»
     porque algo falló: cualquier error de lectura (NocoDB caído o con otro código, una respuesta rara, un total que no cuadra, una cadena de
     uniones rota) da `{"sabido": False, "motivo": …}`. Lee la tabla de anotaciones y las marcas de unión de TODAS las fichas
     (`Id` y `unida_a`) cada vez, sin caché."""
@@ -6180,8 +6180,8 @@ def anotar_origen_al_nacer(ficha_id, origen):
     """Escribe el renglón `clase = origen` de la ficha que ACABA de nacer y devuelve `"si"` o `"no"`. NO levanta (salvo `_base.SoloLectura`, que ya habría
     parado el `POST` de la ficha) y no relee. Deja UNA línea de registro `[PUERTA-FICHAS-ORIGEN] origen=<puerta> origen_anotado=<si|no>
     motivo=<…>` sin ningún dato de la persona (ni su `Id`); en el hilo del reloj de contactos de Google (`SILENCIO_PUERTA_REGISTRO`) esa
-    línea no sale, pero el `POST` de la anotación sí se hace igual (solo se calla el registro, no la escritura). Motivos del `no`: `sin_id` (la base no dijo el número de la ficha), `sin_tabla` (sin
-    `NOCODB_T_PERSONAS_ANOTACIONES`), `rechazo` (NocoDB contestó 4xx), `fallo` (5xx, sin red o cualquier otra cosa), `sin_renglon` (contestó sin el `Id`)."""
+    línea no sale, pero el `POST` de la anotación sí se hace igual (solo se calla el registro, no la escritura). Motivos del `no`: `sin_id` (la base no dijo el número de la ficha), `sin_tabla` (el id de las
+    anotaciones está vacío), `rechazo` (NocoDB contestó 4xx), `fallo` (5xx, sin red o cualquier otra cosa), `sin_renglon` (contestó sin el `Id`)."""
     if origen not in PUERTA_ORIGENES:
         origen = "desconocido"
     resultado, motivo, codigo = "no", "fallo", None

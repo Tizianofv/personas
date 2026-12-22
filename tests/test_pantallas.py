@@ -175,7 +175,8 @@ class Mundo:
         self.registro = tempfile.TemporaryFile()           # lo que el servidor imprime (`[PORTAL-PERSONA-EDITADA] … quien=…`)
         entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
-        self.proceso = subprocess.Popen(doble_nocodb.comando_servidor(entorno), cwd=str(RAIZ), env=entorno,
+        entorno, comando = doble_nocodb.con_esquema_del_doble(entorno, doble_nocodb.comando_servidor(entorno))
+        self.proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno,
                                         stdin=subprocess.DEVNULL, stdout=self.registro, stderr=subprocess.DEVNULL)
         for _ in range(100):
             if self.proceso.poll() is not None:

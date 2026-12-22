@@ -87,6 +87,21 @@ def anadir_tablas_vacias(entorno):
     return entorno
 
 
+def con_esquema_del_doble(entorno, comando=None):
+    """(entorno, comando) para que el programa lea la estructura que declara el doble. Solo cambia el comando del programa de este
+    árbol (`servidor.py` -> `tests/reloj.py`); el de la App u otro lanzador se deja como está."""
+    import sys
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    reloj = os.path.join(raiz, "tests", "reloj.py")
+    propio = [sys.executable, "-B", os.path.join(raiz, "servidor.py")]
+    comando = list(comando or propio)
+    if comando == propio:
+        comando = [sys.executable, "-B", reloj, "-"]
+    if reloj in comando:
+        entorno = dict(entorno, PRUEBA_ESQUEMA_DEL_DOBLE="1")
+    return entorno, comando
+
+
 def comando_servidor(entorno):
     """El comando que arranca el programa para una prueba que necesita un lanzador (con tablas vacías), o el `servidor.py` de siempre."""
     import sys
@@ -94,6 +109,36 @@ def comando_servidor(entorno):
     if "PRUEBA_TABLAS_VACIAS" in entorno:
         return [sys.executable, "-B", os.path.join(raiz, "tests", "reloj.py"), "2026-11-08"]
     return [sys.executable, "-B", os.path.join(raiz, "servidor.py")]
+
+
+def sin_esquema(pasos):
+    """Los pasos de una foto sin los GET de metadatos a NocoDB (`/api/v2/meta/tables/<t>`): Personas lee la estructura de su archivo
+    `esquema_personas.json`. Solo se quitan del lado de la FOTO; del lado real no se quita nada, así que uno que salga queda rojo."""
+    def limpio(p):
+        if "pedidos" not in p:
+            return p
+        return dict(p, pedidos=[q for q in p["pedidos"]
+                                if not _es_de_esquema(q)])
+    return [limpio(p) for p in pasos]
+
+
+def _es_de_esquema(q):
+    return q.get("metodo") == "GET" and str(q.get("ruta", "")).startswith("/api/v2/meta/tables/")
+
+
+def tras_el_esquema(reales, pasos_foto):
+    """Con NocoDB caído, en la foto el paso se paraba en el GET de metadatos. Hoy la estructura es local y el programa llega hasta la
+    primera lectura de datos, que falla igual. En esos pasos (la foto pidió SOLO el esquema) se exige una sola lectura de datos del
+    lado real y se quita; la respuesta se sigue comparando entera."""
+    salida = []
+    for real, foto in zip(reales, pasos_foto):
+        antes = foto.get("pedidos") or []
+        if antes and all(_es_de_esquema(q) for q in antes):
+            # O ninguna (el pedido se rechaza solo con la estructura) o una sola, de lectura de datos.
+            assert [(q["metodo"], "/records" in q["ruta"]) for q in real["pedidos"]] in ([], [("GET", True)]), real["pedidos"]
+            real = dict(real, pedidos=[])
+        salida.append(real)
+    return salida + list(reales[len(pasos_foto):])
 
 
 def pedidos_como_la_foto(pedidos, nombres=None):
@@ -261,6 +306,9 @@ class Doble:
         return [f for f in filas if cumple(f)]
 
     def responder(self, metodo, ruta, query):
+        if ruta == "/prueba/esquema-personas":      # no es NocoDB: lo pide el lanzador de las pruebas (`reloj.py`); no se cuenta
+            extra = [COLUMNA_INSTRUMENTO] if self.instrumentos else []
+            return 200, list(COLUMNAS_META[T_PERSONAS]) + extra
         # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí. Con `PERSONAS_GOLDEN_CODIGO_VIEJO=1` (la copia
         # del código de antes de las propias por Postgres) sí llega aquí: se contesta desde sus filas, como NocoDB.
         if pg_prueba.es_ruta_de_tabla_propia(ruta) and not SIRVE_PERSONAS:

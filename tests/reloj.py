@@ -66,11 +66,21 @@ if __name__ == "__main__":
     sys.path.insert(0, str(RAIZ))
     import base
     import personas
-    fijar(dia, base, personas)
+    if dia != "-":
+        fijar(dia, base, personas)
     # Escenarios «sin tabla»: la prueba pide que una constante de tabla quede vacía (`PRUEBA_TABLAS_VACIAS=BANDEJA_PERSONAS,...`).
     # Solo lo lee este lanzador de las pruebas; el programa no lee nada de esto.
     import os
     for nombre in filter(None, os.environ.get("PRUEBA_TABLAS_VACIAS", "").split(",")):
         setattr(base, "T_" + nombre, "")
+    # Las fotos se sacaron con las columnas que declara el doble, no con las de producción: con `PRUEBA_ESQUEMA_DEL_DOBLE` el programa
+    # las pide al doble (por un camino que el doble no anota como pedido). El archivo de verdad lo vigila `test_esquema_personas.py`.
+    if os.environ.get("PRUEBA_ESQUEMA_DEL_DOBLE"):
+        import json
+        import urllib.request
+        def esquema_del_doble():
+            with urllib.request.urlopen(base.NOCODB_BASE + "/prueba/esquema-personas", timeout=10) as r:
+                return json.load(r)
+        base.esquema_personas = esquema_del_doble
     sys.argv = [str(RAIZ / "servidor.py")]
     runpy.run_path(str(RAIZ / "servidor.py"), run_name="__main__")

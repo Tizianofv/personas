@@ -83,9 +83,9 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
             with self.subTest(escenario=escenario["nombre"]):
                 pasos, errores = em.ejecutar(escenario, str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                self.assertEqual([esc.normalizar(_sin_clave(p)) for p in pasos],
+                self.assertEqual([esc.normalizar(_sin_clave(p)) for p in doble_nocodb.tras_el_esquema(pasos, de_la_foto["pasos"])],
                                  esc.normalizar([_sin_clave(dict(p, pedidos=_sin_asistencias_de_nocodb(p["pedidos"])))
-                                                 for p in de_la_foto["pasos"]]))
+                                                 for p in doble_nocodb.sin_esquema(de_la_foto["pasos"])]))
                 for paso, de_foto in zip(pasos, de_la_foto["pasos"]):
                     lecturas_vieja = len(_asistencias_de_nocodb(de_foto["pedidos"]))
                     lecturas_nuevas = [s for s in paso["sesiones"] if s["metodo"] == "GET" and s["ruta"].startswith("/api/asistencias?")]

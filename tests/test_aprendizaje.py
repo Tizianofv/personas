@@ -19,6 +19,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import escenarios_aprendizaje as escenarios  # noqa: E402
+import doble_nocodb  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402  (servidor real, doble de NocoDB y normalización de la foto)
 import personas  # noqa: E402
 import personas_portal_escritura  # noqa: E402
@@ -60,7 +61,8 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
             with self.subTest(escenario=escenario["nombre"]):
                 pasos, errores = esc.ejecutar(escenario, reloj.comando_programa(), str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                self.assertEqual([esc.normalizar(p) for p in pasos], de_la_foto["pasos"])
+                self.assertEqual([esc.normalizar(p) for p in doble_nocodb.tras_el_esquema(pasos, de_la_foto["pasos"])],
+                                 doble_nocodb.sin_esquema(de_la_foto["pasos"]))
 
 
 class HermanosDeUnaVez(unittest.TestCase):
