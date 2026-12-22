@@ -33,6 +33,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        Credenciales busca fichas por nombre (`buscar`) y cambia la marca, el activo y los perfiles de una ficha que existe (`acceso`).
        Ninguna otra escritura: no crea fichas ni toca nombre, teléfono, chat ni notas (`personas_equipo.py`).
   GET  /api/servicio/personas/config                                     cabecera X-Personas-Lectura-Llave
+  POST /api/servicio/personas/opciones  {}                               cabecera X-Personas-Lectura-Llave: los campos de selección de la
+       ficha con sus opciones y si aceptan varias (`personas_lectura.opciones`).
   GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
 
 🔴 Cada ruta de lectura valida SU llave ANTES de leer el cuerpo. Sin la llave de su grupo, con otra, o con la variable vacía: 401
@@ -231,6 +233,8 @@ LUCY_SERVICIO_RUTAS = (LUCY_BUSCAR_RUTA, LUCY_FICHAS_RUTA)
 # Es la regla de hoy de `natalia/app_fichas.buscar` (seis campos `like`), no la de `/buscar` (Registro, con puntuación). Va fuera de
 # `LECTURA_POST` para no cambiar esa tabla ni sus llaves.
 BUSCAR_TEXTO_RUTA = "/api/servicio/personas/buscar-texto"
+# Las opciones de los campos de selección de la ficha (`personas_lectura.opciones`): llave de LECTURA. Fuera de `LECTURA_POST`, como buscar-texto.
+OPCIONES_RUTA = "/api/servicio/personas/opciones"
 FUNCIONES = {
     "identidad": personas_lectura.identidad, "fichas": personas_lectura.fichas,
     "pagina": personas_lectura.pagina, "anotaciones": personas_lectura.anotaciones,
@@ -604,6 +608,13 @@ class Manejador(BaseHTTPRequestHandler):
         codigo, cuerpo = personas_natalia.buscar_texto(self._pedido())
         return self._enviar(codigo, cuerpo)
 
+    def _opciones(self):
+        """`POST /api/servicio/personas/opciones`. La llave de LECTURA se mira ANTES del cuerpo; sin ella, 401."""
+        if not lucy_llave_valida(self.headers.get("X-Personas-Lectura-Llave"), LLAVE_PERSONAS_LECTURA):
+            return self._enviar(401, ERROR_LLAVE)
+        codigo, cuerpo = personas_lectura.opciones(base, self._pedido())
+        return self._enviar(codigo, cuerpo)
+
     def do_POST(self):
         base.estrenar_la_cuenta_de_escrituras()     # cada pedido empieza sin escrituras mandadas (como `estrenar_el_pedido` de la App)
         ruta = urllib.parse.urlsplit(self.path).path
@@ -611,6 +622,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._ui(ruta, {}, True)
         if ruta == BUSCAR_TEXTO_RUTA:
             return self._buscar_texto()
+        if ruta == OPCIONES_RUTA:
+            return self._opciones()
         if ruta == PROYECTOS_BUSCAR_RUTA:
             return self._proyectos_buscar()
         if ruta == PROYECTOS_NOMBRES_RUTA:

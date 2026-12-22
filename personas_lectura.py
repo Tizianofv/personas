@@ -10,6 +10,7 @@ Rutas (todas de SOLO LECTURA: ninguna escribe, ninguna pasa un `PATCH`, `POST` o
   POST /api/servicio/personas/pagina      {q, orden, desde, limite, ver, col}           → una página de la lista (`portal_personas_pagina`)
   POST /api/servicio/personas/anotaciones {campos?, where?}                             → filas de la tabla de anotaciones
   GET  /api/servicio/personas/config                                                    → constantes `PORTAL_*` y nombres de error
+  POST /api/servicio/personas/opciones    {}                                             → opciones de los campos de selección (`opciones`)
 
 Cada función devuelve `(codigo, cuerpo)`. `s` es el módulo `server`: se le pide cada nombre al momento de la llamada, igual que la
 puerta `mercadeo_personas.Puerta`, para que lo que una prueba reemplaza en `server` lo vea la ruta.
@@ -121,6 +122,35 @@ def fichas(s, cuerpo):
     if pedidos is not None:
         filas = [f for f in filas if f.get("Id") in pedidos]
     return 200, [personas.sin_columnas_del_equipo(f) for f in filas]
+
+
+TIPOS_DE_SELECCION = {"SingleSelect": False, "MultiSelect": True}     # uidt -> ¿acepta varias?
+
+
+def opciones(s, cuerpo):
+    """POST /api/servicio/personas/opciones con `{}`: las opciones de TODOS los campos de selección de la ficha.
+
+    200 {"campos": {"<columna>": {"varias": true|false, "opciones": ["…", …]}, …}}. Los campos salen del esquema de Personas
+    (`esquema_personas.json`, por `_opciones_select`): todo `SingleSelect` y `MultiSelect`, sin lista escrita aquí. No lee la base ni
+    NocoDB. Si no se puede dar completo (ningún campo de selección, o uno sin opciones): 502 con `ERROR_FIJO_LECTURA`; nunca 200 con
+    un mapa o una lista vacía. `equipo_perfiles` sale con la lista del esquema, pero Personas no valida ese campo contra ella
+    (`base.normalizar_perfil`). Otro cuerpo: 400."""
+    if cuerpo != {}:
+        return 400, {"ok": False, "error": "El pedido de opciones es {}."}
+    try:
+        campos = {}
+        for col in s._opciones_select(s.T_PERSONAS, None, columnas=s.TODAS_LAS_COLUMNAS):
+            if col.get("uidt") not in TIPOS_DE_SELECCION:
+                continue
+            lista = s._opciones_de_columna(col)
+            if not lista or not all(isinstance(o, str) and o for o in lista):
+                raise ValueError("campo de selección sin opciones")
+            campos[col["title"]] = {"varias": TIPOS_DE_SELECCION[col["uidt"]], "opciones": lista}
+        if not campos:
+            raise ValueError("sin campos de selección")
+    except Exception:                                    # noqa: BLE001 — nunca una respuesta a medias
+        return 502, dict(ERROR_FIJO_LECTURA)
+    return 200, {"campos": campos}
 
 
 def _campos_validos(campos):
