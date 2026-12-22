@@ -50,6 +50,12 @@ PERSONAS_LECTURA_LLAVE = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
 PERSONAS_REGISTRO_ESCRITURA_LLAVE = os.environ.get("PERSONAS_REGISTRO_ESCRITURA_LLAVE", "").strip()
 SESIONES_TOPE_SEG = 10
 
+# Caja es dueña de los pagos: Personas lee y cambia de ficha los de una ficha por su puerta (`pagos_caja.py`), sin respaldo a NocoDB.
+# Sin dirección o sin llave no se llama. El tope de espera es el del diseño (`disenos/cerrar-nocodb/UNIR-FICHAS.md`).
+CAJA_URL = os.environ.get("CAJA_URL", "").strip().rstrip("/")
+PERSONAS_CAJA_LLAVE = os.environ.get("PERSONAS_CAJA_LLAVE", "").strip()
+CAJA_TOPE_SEG = 10
+
 # Mercadeo (P7, `lecturas_duenos.py`): los envíos por salir de una ficha los pide Personas a su ruta. La dirección es la misma
 # variable que usan Natalia y la App (`MERCADEO_URL`); sin valor, la ruta nace cerrada. La llave es la de Personas para esa
 # ruta (no `PERSONAS_MERCADEO_LLAVE`, que es la otra puerta de Mercadeo hacia Personas).

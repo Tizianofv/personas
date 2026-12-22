@@ -29,6 +29,8 @@ import re
 import threading
 import urllib.parse
 
+import base
+import doble_caja
 import doble_nocodb
 import pg_prueba
 import doble_natalia as _doble_natalia
@@ -217,6 +219,9 @@ class DobleEscrituras:
                         return 404, {"msg": "doble: tabla desconocida"}
                     return 200, {"id": meta.group(1), "columns": self.meta.get(meta.group(1), [])}
             enlace = re.fullmatch(r"/api/v2/tables/([^/]+)/links/([^/]+)/records/(\d+)", ruta)
+            if enlace and enlace.group(2) in (base.L_PERSONA_PAGOS, base.L_PERSONA_INSCRIPCIONES):
+                self.errores.append("pagos o inscripciones pedidos a NocoDB (los pagos son de Caja): %s %s" % (metodo, ruta))
+                return 500, {"msg": "doble: eso ya no va por NocoDB"}
             if metodo in ("POST", "DELETE") and enlace:
                 # P11-6f: un enlace se liga (POST) o se desliga (DELETE) con una lista de {"Id": n}; lo que quede es lo que el GET devuelve.
                 registro = int(enlace.group(3))
@@ -295,11 +300,18 @@ class DobleEscrituras:
             self.errores.append("método no soportado en el doble de escrituras: %s %s" % (metodo, ruta))
             return 405, {"msg": "doble: método no soportado"}
 
+    def _anotar_caja(self, cambios):
+        """Un cambio de pagos que Caja guardó, entre los pedidos del doble y en su orden."""
+        self.pedidos.append({"metodo": "POST", "ruta": "caja_pagos", "query": {}, "cuerpo": cambios, "origen": "caja"})
+
     def arrancar(self):
         # El conteo de conversaciones lo pide Personas a Natalia (no a NocoDB): este doble apunta Personas a un Natalia sin filas,
         # que cuenta lo mismo que la tabla vacía de antes.
         self._natalia = _doble_natalia.DobleNatalia()
         self._deshacer_natalia = _doble_natalia.activar_en_personas(self._natalia.arrancar())
+        self.caja = doble_caja.DobleCaja(self.enlaces, self._anotar_caja)
+        self.caja.caida = "GET" in self.caidas
+        self._deshacer_caja = doble_caja.activar_en_personas(self.caja)
         doble = self
 
         class Manejador(http.server.BaseHTTPRequestHandler):
@@ -353,6 +365,8 @@ class DobleEscrituras:
         return url_doble
 
     def parar(self):
+        if getattr(self, "_deshacer_caja", None):
+            self._deshacer_caja()
         if getattr(self, "_deshacer_natalia", None):
             self._deshacer_natalia()
             self._natalia.parar()

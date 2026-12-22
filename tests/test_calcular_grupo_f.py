@@ -184,6 +184,9 @@ class Corrida:
         for p in self.doble.pedidos:
             if p["metodo"] not in METODOS_ESCRITURA:
                 continue
+            if p.get("origen") == "caja":            # los pagos: un pedido a la puerta de Caja, con sus cambios
+                filas.append({"tabla": "pagos", "metodo": "POST", "enlace": "caja:pagos", "valores": {"cambios": p["cuerpo"]}})
+                continue
             if p.get("origen") == "puente":          # P5: el enlace persona↔sesión, en el puente de Postgres, con la forma del enlace de NocoDB
                 filas.append({"tabla": NOMBRE_DE_TABLA[base.T_SESIONES], "metodo": p["metodo"], "enlace": NOMBRE_DE_ENLACE[base.L_MUSICOS],
                               "valores": {"registro": p["sesion"], "ligados": [p["persona"]]}})

@@ -404,6 +404,10 @@ def _en_forma_de_la_app(escrituras):
     `(filas, sin_valor)`. Una fila por registro; sin la columna `Id`; el número de una alta y lo que sale del reloj, en `sin_valor`."""
     filas, sin_valor = [], set()
     for e in escrituras:
+        if e.get("puerta") == "caja":
+            # Los pagos van por la puerta de Caja: UNA fila por pedido, con los cambios tal como se mandan.
+            filas.append({"tabla": "pagos", "metodo": "POST", "enlace": "caja:pagos", "valores": {"cambios": e["cambios"]}})
+            continue
         tabla, metodo = _nombre_logico(e["tabla"]), str(e["metodo"]).strip().upper()
         if e.get("enlace"):
             # P11-6f: un enlace (`enlace:L_…`) va con UNA fila por pedido, su registro y sus ligados, como lo compara la App (regla única).

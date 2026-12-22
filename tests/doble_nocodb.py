@@ -18,6 +18,7 @@ import urllib.request
 
 import pg_prueba
 import doble_natalia as _doble_natalia
+import doble_caja as _doble_caja
 
 LLAVE_LECTURA = "llave-de-prueba-lectura-personas"
 TABLA_ANOTACIONES = "mvwveewawqnzjb6"      # = base.T_PERSONAS_ANOTACIONES (id fijo de producción)
@@ -385,6 +386,7 @@ class Doble:
         # que cuenta lo mismo que la tabla vacía de antes.
         self._natalia = _doble_natalia.DobleNatalia()
         self._deshacer_natalia = _doble_natalia.activar_en_personas(self._natalia.arrancar())
+        self._deshacer_caja = _doble_caja.activar_en_personas(_doble_caja.DobleCaja({}))
         doble = self
 
         class Manejador(http.server.BaseHTTPRequestHandler):
@@ -441,6 +443,8 @@ class Doble:
         return url_doble
 
     def parar(self):
+        if getattr(self, "_deshacer_caja", None):
+            self._deshacer_caja()
         if getattr(self, "_deshacer_natalia", None):
             self._deshacer_natalia()
             self._natalia.parar()
