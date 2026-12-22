@@ -22,6 +22,15 @@ Cada respuesta de asegurar y de contacto trae `encontrada_por` (`telefono` | `te
 `duplicada` | null): Natalia la usa para mandar los mismos avisos de hoy. `ajenas` (solo al crear por contacto) cuenta las
 fichas que ya tenían el número dictado.
 
+  POST /api/servicio/personas/natalia/credito    {"id": n, "credito": x, "antes": y}   (`antes` es opcional)
+       Apunta el saldo de crédito de una ficha viva: escribe SOLO `credito` (y `updated_at`/`updated_by`). Cuánto y cuándo lo decide
+       Natalia. `credito`: número no negativo. `antes`: el saldo que Natalia leyó (null = vacío, que cuenta como 0); si la ficha ya no
+       lo tiene, 409 `conflicto` con el saldo de ahora y no escribe. Las respuestas de la ruta traen `guardado`: true, false, o null = no
+       se sabe (el 401 de la llave no lo trae y no escribe).
+       Ficha que no existe: 404. Unida o quitada: 409 `no_viva`. Sobrante de una unión sin terminar: 409 `en_union`.
+       Candados: el de las uniones (`_UNION_LOCK`: ninguna unión planea ni marca mientras se escribe), teléfono y ficha, más
+       `SELECT ... FOR UPDATE` sobre la fila (vale también contra quien escriba por fuera de este proceso).
+
 Candados (los mismos que la puerta de `personas.py`, en este orden: primero el de teléfono, luego el de la ficha): asegurar
 y contacto toman `_FICHA_TELEFONO_LOCK`; completar y contacto con `id` toman además `_candado_de_ficha(id)`. Así una ficha
 no se duplica por la ruta y la puerta a la vez, y la ruta no escribe sobre una ficha que la unión marca en ese momento.
@@ -31,9 +40,12 @@ son copias de `natalia/natalia/telefono.py` y `natalia/natalia/fichas.py` (6c682
 contra muchos números, y el cambio de la sala no toca esta copia sin cambiar esa prueba.
 """
 import contextlib
+import math
 import os
 import re
+import time
 from datetime import datetime, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import base as _base
@@ -47,6 +59,7 @@ ACCIONES_SERVICIO = {
     "contacto": "/api/servicio/personas/natalia/contacto",
     "bandeja_buscar": "/api/servicio/personas/natalia/bandeja/buscar",
     "bandeja_crear": "/api/servicio/personas/natalia/bandeja/crear",
+    "credito": "/api/servicio/personas/natalia/credito",
 }
 
 # ── Reglas de Natalia (copias; ver la cabecera) ─────────────────────────────────────────────
@@ -316,6 +329,150 @@ def completar(cuerpo):
         return 503, {"ok": False, "error": "Personas: %s" % e}
     except Exception as e:  # noqa: BLE001
         return 503, {"ok": False, "error": "Personas: no se pudo completar la ficha (%s)" % type(e).__name__}
+
+
+# ── El saldo de crédito ──────────────────────────────────────────────────────────────────────
+# Topes en segundos de cada espera (los candados, la fila y cada orden). Natalia corta a los 30 por pedido (`personas_lectura.TOPE_TOTAL_S`).
+TOPE_CANDADOS_S = 8.0
+TOPE_FILA_S = 4
+TOPE_ORDEN_S = 6
+_TABLA_UNIONES = "uniones_personas"
+
+
+class _Ocupado(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def _candados(*candados):
+    """Toma los candados en orden, con UN tope para todos; si no llega, `_Ocupado` (y no se escribió nada)."""
+    limite = time.monotonic() + TOPE_CANDADOS_S
+    tomados = []
+    try:
+        for c in candados:
+            if not c.acquire(timeout=max(0.0, limite - time.monotonic())):
+                raise _Ocupado()
+            tomados.append(c)
+        yield
+    finally:
+        for c in reversed(tomados):
+            c.release()
+
+
+def _monto(v):
+    """El número del pedido como `Decimal`, con sus decimales; `None` si no es un número finito."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    try:
+        if not math.isfinite(float(v)):
+            return None
+    except OverflowError:
+        return None
+    return Decimal(repr(v)) if isinstance(v, float) else Decimal(v)
+
+
+def _mismo_saldo(a, b):
+    """El margen con el que Natalia compara saldos (`credito.restar_todo_o_nada`): menos de medio centavo es lo mismo. Vacío es 0."""
+    return abs(Decimal(a or 0) - Decimal(b or 0)) < Decimal("0.005")
+
+
+def _topes(cur):
+    cur.execute("SET LOCAL lock_timeout = '%ds'" % TOPE_FILA_S)
+    cur.execute("SET LOCAL statement_timeout = '%ds'" % TOPE_ORDEN_S)
+
+
+def _saldo_de(cur, rid, cierre):
+    """(credito, unida_a, quitada_el) de la fila, bloqueada con `cierre`; `None` si no existe."""
+    from psycopg import sql
+    cur.execute(sql.SQL("SELECT credito, unida_a, quitada_el FROM {} WHERE id = %s AND __nc_deleted IS NOT TRUE {}").format(
+        _base._tabla_sql(_base.PG_TABLA_PERSONAS), sql.SQL(cierre)), (rid,))
+    return cur.fetchone()
+
+
+def _sin_guardar(codigo, **datos):
+    return codigo, dict({"ok": False, "guardado": False}, **datos)
+
+
+def _no_se_sabe():
+    return 503, {"ok": False, "guardado": None, "sin_confirmar": True, "error": "Personas: no se sabe si se guardó el saldo"}
+
+
+def _saldo_tras_commit_fallido(rid, antes, nuevo):
+    """El `COMMIT` no contestó. Se relee la fila con `FOR SHARE`: espera a que la transacción cortada termine (guardada o no), así
+    que lo leído es definitivo. Si no se puede leer, no se sabe."""
+    try:
+        with _transaccion() as con:
+            with con.cursor() as cur:
+                _topes(cur)
+                fila = _saldo_de(cur, rid, "FOR SHARE")
+    except Exception:  # noqa: BLE001
+        return _no_se_sabe()
+    if fila is None:
+        return _no_se_sabe()
+    quedo = fila[0]
+    if quedo is not None and quedo == nuevo:
+        return 200, {"ok": True, "guardado": True, "id": rid, "credito": _base._pg_valor(quedo)}
+    if quedo == antes:
+        return _sin_guardar(503, error="Personas: no se guardó el saldo (se cortó al guardar)")
+    return _no_se_sabe()
+
+
+def _decidir_saldo(cur, rid, nuevo, cuerpo, visibles_de):
+    """Dentro de la transacción y con la fila bloqueada: la respuesta si no se escribe, o `None` y la fila de antes si se puede."""
+    fila = _saldo_de(cur, rid, "FOR UPDATE")
+    if fila is None:
+        return _sin_guardar(404, estado="no_existe"), None
+    actual, unida_a, quitada_el = fila
+    if unida_a or quitada_el:
+        visibles = visibles_de(cur)
+        viva = _ficha_viva_de(cur, _fila(cur, rid, visibles), visibles)
+        return _sin_guardar(409, estado="no_viva", motivo="quitada" if quitada_el else "unida", viva=viva), None
+    from psycopg import sql
+    cur.execute(sql.SQL("SELECT 1 FROM {} WHERE sobra_id = %s AND estado = 'en_curso' AND __nc_deleted IS NOT TRUE LIMIT 1").format(
+        _base._tabla_sql(_TABLA_UNIONES)), (rid,))
+    if cur.fetchone() is not None:
+        return _sin_guardar(409, estado="en_union"), None
+    if "antes" in cuerpo and not _mismo_saldo(actual, _monto(cuerpo["antes"]) if cuerpo["antes"] is not None else None):
+        return _sin_guardar(409, estado="conflicto", id=rid, credito=_base._pg_valor(actual)), None
+    return None, actual
+
+
+def credito(cuerpo):
+    if not (isinstance(cuerpo, dict) and {"id", "credito"} <= set(cuerpo) <= {"id", "credito", "antes"}):
+        return _sin_guardar(400, error="el pedido es {\"id\": n, \"credito\": número, \"antes\": número (opcional)}")
+    rid = cuerpo["id"]
+    if not isinstance(rid, int) or isinstance(rid, bool) or not 1 <= rid < 2 ** 63:
+        return _sin_guardar(400, error="id: entero mayor que 0")
+    nuevo = _monto(cuerpo["credito"])
+    if nuevo is None or nuevo < 0:
+        return _sin_guardar(400, error="credito: número no negativo")
+    if cuerpo.get("antes") is not None and _monto(cuerpo["antes"]) is None:
+        return _sin_guardar(400, error="antes: número o null")
+    try:
+        with _candados(_personas._UNION_LOCK, _personas._FICHA_TELEFONO_LOCK, _personas._candado_de_ficha(rid)):
+            con = _conectar()
+            try:
+                with con.cursor() as cur:
+                    _topes(cur)
+                    respuesta, antes = _decidir_saldo(cur, rid, nuevo, cuerpo, _columnas_visibles)
+                    if respuesta is not None:
+                        return respuesta
+                    _actualizar(cur, rid, {"credito": nuevo})
+                    quedo = _saldo_de(cur, rid, "")[0]          # releído: lo que el COMMIT va a dejar (la fila sigue bloqueada)
+                try:
+                    con.commit()
+                except Exception:  # noqa: BLE001 — no se sabe si entró: se pregunta a la base
+                    con.close()
+                    return _saldo_tras_commit_fallido(rid, antes, quedo)
+                return 200, {"ok": True, "guardado": True, "id": rid, "credito": _base._pg_valor(quedo)}
+            finally:
+                con.close()                                     # sin COMMIT, cerrar la conexión deshace
+    except _Ocupado:
+        return _sin_guardar(503, error="Personas: no se guardó el saldo (ocupado, hay otra escritura o una unión en curso)")
+    except _SinBase as e:
+        return _sin_guardar(503, error="Personas: %s" % e)
+    except Exception as e:  # noqa: BLE001 — antes del COMMIT: nada quedó; el texto puede traer datos de la base y no sale
+        return _sin_guardar(503, error="Personas: no se guardó el saldo (%s)" % type(e).__name__)
 
 
 CAMPOS_CONTACTO = ("id", "identidad", "telefono", "bsuid", "nombre", "email", "numero_confirmado")
