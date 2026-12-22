@@ -10,6 +10,7 @@ el A2 del contrato (Sesiones todavía no lo publica; contra la de hoy no viaja n
   N5  cortada tras guardar en la llamada que junta: no se borra la de la que sobra; terminar no duplica nada.
   N6  ninguna copia tiene fecha y no hay nada que juntar: la unión termina sin llamar a A2 (como hoy).
   N7  A2 rechaza o la base de Sesiones cae al juntar: la de la que sobra sigue.
+  N8  el plan lleva los campos desde que anota la asistencia, antes de tocarla.
 """
 import json
 import sys
@@ -57,6 +58,15 @@ def posts(c):
 
 
 class UnionConCamara(unittest.TestCase):
+    def test_N8_el_plan_los_lleva_desde_que_anota_la_asistencia(self):
+        with gf.Corrida(tablas={base.T_ASISTENCIAS: [fila(901, 12, **CAMARA)]}) as c:
+            codigo, datos = unir(c)
+            self.assertEqual(codigo, 200, datos)
+            planes = [json.loads(p["cuerpo"]["plan"]) for p in c.doble.pedidos
+                      if p["metodo"] in ("POST", "PATCH") and "plan" in (p.get("cuerpo") or {})]
+            primero = next(x["asistencias"] for x in planes if x.get("asistencias"))
+            self.assertEqual([campos(e) for e in primero], [CAMARA])
+
     def test_N1_mover_y_deshacer_conservan_los_campos(self):
         with gf.Corrida(tablas={base.T_ASISTENCIAS: [fila(901, 12, **CAMARA)]}) as c:
             codigo, datos = unir(c)
