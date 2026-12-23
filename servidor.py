@@ -7,6 +7,7 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/identidad, /fichas, /pagina, /anotaciones   cabecera X-Personas-Lectura-Llave  (PERSONAS_LECTURA_LLAVE)
        /fichas trae todas las fichas (unidas y quitadas incluidas, con `unida_a` y `quitada_el`); no lee `?fuera`.
   POST /api/servicio/personas/credito, /buscar, /bandeja, /creditos-vivos cabecera X-Personas-Registro-Llave (PERSONAS_REGISTRO_LLAVE)
+       /creditos-vivos acepta además X-Finanzas-Personas-Llave (FINANZAS_PERSONAS_LLAVE), que no abre ninguna otra ruta.
        Con `?fuera=1` (solo /buscar y /textos, con sus mismas llaves) salen también las fichas unidas y las quitadas, cada una con
        `unida_a` (número o null) y `quitada_el` (fecha o null). Sin el parámetro (o con `fuera=0`), la respuesta es la de siempre.
        Otro valor, o más de uno: 400 sin leer NocoDB (`fuera_de_la_consulta`).
@@ -163,6 +164,10 @@ LLAVE_PERSONAS_PORTAL = os.environ.get("PERSONAS_PORTAL_LLAVE", "").strip()
 # La búsqueda para Finanzas (10-dic-2026): llave PROPIA que abre SOLO `buscar` (`LLAVES_SOLO_BUSCAR`), por la misma cabecera de Registro
 # (`X-Personas-Registro-Llave`). Las otras tres de Registro, `textos`, el equipo y toda escritura no la aceptan. Vacía, no abre nada.
 LLAVE_PERSONAS_BUSCAR = os.environ.get("PERSONAS_BUSCAR_LLAVE", "").strip()
+# Finanzas, solo leer (22-dic-2026, contrato del reporte mensual, sección 6): llave PROPIA, en cabecera propia, que abre SOLO
+# `creditos-vivos`. La de Registro, que también escribe, no la recibe Finanzas. Vacía, no abre nada.
+LLAVE_FINANZAS_PERSONAS = os.environ.get("FINANZAS_PERSONAS_LLAVE", "").strip()
+CABECERA_FINANZAS_PERSONAS = "X-Finanzas-Personas-Llave"
 # La entrada de Natalia (`personas_entrada.py`): llave propia del grupo. Vacía, la ruta nace cerrada (401).
 LLAVE_PERSONAS_ENTRADA = os.environ.get("PERSONAS_ENTRADA_LLAVE", "").strip()
 # Las escrituras de Natalia sobre la ficha y la bandeja (`personas_natalia.py`): llave propia, convive con la de `/memoria`.
@@ -755,7 +760,8 @@ class Manejador(BaseHTTPRequestHandler):
         if nombre in REGISTRO_NOMBRES:
             pedida = self.headers.get("X-Personas-Registro-Llave")
             if not (lucy_llave_valida(pedida, LLAVE_PERSONAS_REGISTRO)
-                    or (nombre == "buscar" and lucy_llave_valida(pedida, LLAVE_PERSONAS_BUSCAR))):
+                    or (nombre == "buscar" and lucy_llave_valida(pedida, LLAVE_PERSONAS_BUSCAR))
+                    or (nombre == "creditos_vivos" and lucy_llave_valida(self.headers.get(CABECERA_FINANZAS_PERSONAS), LLAVE_FINANZAS_PERSONAS))):
                 return self._enviar(401, ERROR_LLAVE)
         elif not lucy_llave_valida(self.headers.get("X-Personas-Lectura-Llave"), LLAVE_PERSONAS_LECTURA):
             return self._enviar(401, ERROR_LLAVE)

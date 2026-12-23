@@ -40,8 +40,8 @@ def _texto_fuentes():
 
 
 def cabeceras_de_llave():
-    """Todas las cabeceras `X-Personas-...-Llave` que aparecen en el código del programa."""
-    return sorted(set(re.findall(r"X-Personas-[A-Za-z-]*Llave", _texto_fuentes())))
+    """Todas las cabeceras `X-...-Llave` que aparecen en el código del programa."""
+    return sorted(set(re.findall(r"X-[A-Za-z-]*Llave", _texto_fuentes())))
 
 
 def variables_de_llave():
