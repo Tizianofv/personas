@@ -98,7 +98,7 @@ class PlanViejo(unittest.TestCase):
 class SinTextos(unittest.TestCase):
     def test_N4_la_pantalla_no_nombra_proyectos(self):
         for p in (RAIZ / "pagina").iterdir():
-            self.assertNotIn("proyect", p.read_text(encoding="utf-8").lower(), p.name)
+            self.assertNotIn(b"proyect", p.read_bytes().lower(), p.name)      # en bytes: en `pagina/` también está el logo
 
 
 if __name__ == "__main__":

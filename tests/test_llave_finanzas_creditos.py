@@ -82,8 +82,8 @@ def rutas_con_llave():
 
 
 def rutas_sin_llave():
-    """Lo que el servidor contesta sin llave: salud, entrada por pase, páginas y un estático."""
-    rutas = [servidor.SALUD_RUTA, personas_pagina.RUTA_ENTRADA, "/no-existe"]
+    """Lo que el servidor contesta sin llave: salud, entrada por pase, «Salir», páginas y un estático."""
+    rutas = [servidor.SALUD_RUTA, personas_pagina.RUTA_ENTRADA, personas_pagina.RUTA_SALIR, "/no-existe"]
     rutas += [fin._concreta(p.replace(r"\d{1,9}", "1")) for p in personas_pagina.RUTAS_DE_PAGINA]
     rutas += sorted(personas_pagina.ESTATICOS)
     return [("GET", r) for r in rutas]
