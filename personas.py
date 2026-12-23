@@ -5861,7 +5861,7 @@ def anotar_permiso_de_formulario(ficha_id, canal=FORMULARIO_PERMISO_CANAL):
 
 # ---------- LAS ANOTACIONES DE PERSONAS — PIEZA 5: LA BAJA QUE LLEGA DE NATALIA (Campañas A5) ----------
 # Diseño aprobado: `disenos/mercadeo-campanas/DISENO.md`, pieza A5. `POST /api/servicio/mercadeo/baja` (de servidor a servidor, `X-Mercadeo-Llave`): cuando un cliente le dice a Natalia
-# «no me escriban más», Natalia manda `{identidad, dicho_el, clave}` y la App anota `baja` (canal `whatsapp`, quien «Natalia») en TODAS las fichas de esa identidad.
+# «no me escriban más», Natalia manda `{identidad, dicho_el, clave}` (desde el 22-dic-2026 directo a Personas, `POST /api/servicio/personas/mercadeo/baja`) y se anota `baja` (canal `whatsapp`, quien «Natalia») en TODAS las fichas de esa identidad.
 # No hay un segundo escritor de la tabla de anotaciones: cada ficha se anota con `anotar_permiso` (la misma puerta que usa la pantalla, con sus candados, su relectura y su «ya estaba»);
 # esta pieza solo (1) encuentra las fichas de la identidad con la regla de Leads (`numeros_de_identidades_estricto` + `clave_telefono` sobre las casillas de `LEADS_CASILLAS_DE_TELEFONO`)
 # y (2) pone `visto`, que una baja no necesita del que llama: se prueba con `null` y, si la ficha ya tenía otro permiso, se repite UNA vez con el renglón que la respuesta 409 dice.

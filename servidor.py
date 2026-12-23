@@ -27,8 +27,8 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        «quitada») o {id, estado «no_existe»}. Una ficha unida sale como la que quedó (`id`), con `unida_desde` = el id pedido (orden de
        Tiziano, 18-dic-2026: «Persona debe pasar todos los datos a quien sea que se los pida»); tope de 50 ids (`NOMBRES_IDS_MAX`).
   POST /api/servicio/personas/equipo/miembros, /equipo/chat   cabecera X-Personas-Equipo-Llave (llave por lector:
-       PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO, _RECONOCIMIENTO: esta solo abre `miembros`). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
-       de las fichas con la marca de miembro. Ninguna de las cuatro vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.
+       PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO, _RECONOCIMIENTO, _FINANZAS: las dos últimas solo abren `miembros`). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
+       de las fichas con la marca de miembro. Con todas vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.
   POST /api/servicio/personas/reconocimiento/buscar, /fichas-por-id, /crear   cabecera X-Personas-Reconocimiento-Llave
        (PERSONAS_RECONOCIMIENTO_LLAVE; no abre nada más): `personas_reconocimiento.py`. Vacía o mala: 401, sin leer el cuerpo.
   POST /api/servicio/personas/equipo/buscar, /equipo/acceso   misma cabecera, SOLO la llave de Registro (lector «registro»); otra llave: 401.
@@ -103,8 +103,8 @@ lo porta `personas_cuadro.py` desde la pieza 3c (`CuadroPersonas`, `cuadro_rengl
 MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/personas/mercadeo/baja` y `POST /api/servicio/personas/mercadeo/foto`,
 con la cabecera X-Personas-Mercadeo-Llave (PERSONAS_MERCADEO_LLAVE), mirada antes del cuerpo. Son las funciones `baja_de_natalia` y
 `foto_de_natalia` de la App (`Handler.mercadeo_baja` y `Handler.mercadeo_foto` en `8c9d21a`); las anotaciones de baja, foto y permiso las
-escribe `anotar_permiso` / `anotar_foto`. Respuestas y escrituras: `contrato_dorado/mercadeo.json`. El reenvío desde la App NO está hecho.
-La App sigue atendiendo estas dos rutas; el programa no las ve.
+escribe `anotar_permiso` / `anotar_foto`. Respuestas y escrituras: `contrato_dorado/mercadeo.json`. Desde el 22-dic-2026 Natalia tiene
+esa llave y pide la baja directo aquí.
 
 LA MEMORIA DE NATALIA (P8a-1, `personas_memoria.py`): `POST /api/servicio/personas/memoria` con `{"id", "base", "cambios"}`, cabecera
 X-Personas-Natalia-Llave (PERSONAS_NATALIA_LLAVE) y X-Personas-Natalia-Quien (la identidad; el `quien` del cuerpo no se lee). La llave se
@@ -627,7 +627,7 @@ class Manejador(BaseHTTPRequestHandler):
         else:
             lector = personas_equipo.lector_de_la_llave(self.headers.get(personas_equipo.CABECERA_EQUIPO_LLAVE), LLAVES_EQUIPO)
             if (lector is None or (ruta in personas_equipo.RUTAS_DE_CREDENCIALES and lector != personas_equipo.LECTOR_DE_CREDENCIALES)
-                    or (lector == personas_equipo.LECTOR_SOLO_MIEMBROS and ruta != personas_equipo.EQUIPO_MIEMBROS_RUTA)):
+                    or (lector in personas_equipo.LECTORES_SOLO_MIEMBROS and ruta != personas_equipo.EQUIPO_MIEMBROS_RUTA)):
                 codigo, cuerpo = 401, ERROR_LLAVE
             elif ruta == personas_equipo.EQUIPO_MIEMBROS_RUTA:
                 codigo, cuerpo = personas_equipo.miembros(base, self._pedido(), lector)

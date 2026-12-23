@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """La pieza 1 del equipo en Personas (`POST .../equipo/miembros` y `POST .../equipo/chat`) de `servidor.py`, con `personas_equipo.py`.
 
-Una llave por lector (`PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`), cabecera `X-Personas-Equipo-Llave`.
+Una llave por lector (`PERSONAS_EQUIPO_LLAVE_PROYECTOS`, `_LUCY`, `_NATALIA`, `_REGISTRO`, `_RECONOCIMIENTO`, `_FINANZAS`), cabecera `X-Personas-Equipo-Llave`.
 Todo con el doble de NocoDB de `tests/doble_nocodb.py` (127.0.0.1). El servidor es un proceso aparte; las fichas del equipo se
 añaden a la tabla del doble de ESTE proceso (el doble vive aquí), y se quitan al terminar.
 
-  Q1  con las cuatro llaves VACÍAS: 503 con cualquier cabecera, y no se lee NocoDB.
+  Q1  con todas las llaves VACÍAS: 503 con cualquier cabecera, y no se lee NocoDB.
   Q2  con llave vacía, mala, la de otro lector (Registro en Lucy, etc.) o sin cabecera: 401, y no se lee NocoDB (ambas rutas).
   Q3  con la llave de cada lector: 200 en `miembros`; la línea `[EQUIPO]` dice el lector (no la llave) y el código.
   Q4  `miembros` trae SOLO las fichas con la marca: no las que no la tienen, no las unidas, y sí las que tienen chat vacío o perfil raro.
@@ -13,6 +13,8 @@ añaden a la tabla del doble de ESTE proceso (el doble vive aquí), y se quitan 
   Q5b SOLO la llave de Registro recibe `telefono`, el principal de la ficha, normalizado; si la casilla no es un teléfono, `null`; el secundario no sale.
       Las otras tres llaves no reciben el campo (ni `null`).
   Q5c `/equipo/chat` no trae `telefono`.
+  Q5d la llave de Finanzas (`PERSONAS_EQUIPO_LLAVE_FINANZAS`) abre `miembros`, sin `telefono`; en `chat`, `buscar` y `acceso` da 401
+      sin leer. Con SOLO esa variable vacía no abre nada y los demás lectores siguen; con SOLO esa puesta, abre ella y ninguna otra.
   Q6  perfiles: lo guardado, normalizado y en su orden (sin lista cerrada desde 7-dic-2026); `activo` es verdadero solo si la ficha lo tiene en verdadero.
   Q7  `chat` con el texto de la ficha (y con el número en JSON) da la ficha del miembro ACTIVO con ese chat, y nada más.
   Q8  `chat` de un miembro INACTIVO, de una ficha sin marca, de una ficha unida, o inexistente: `persona` = null.
@@ -251,6 +253,21 @@ class TestEquipoEnPersonas(unittest.TestCase):
         self.assertEqual(codigo, 200)
         self.assertNotIn("telefono", cuerpo["persona"])
 
+    # Q5d: Finanzas lee la lista de miembros y nada más
+    def test_Q5d_finanzas_solo_miembros(self):
+        codigo, cuerpo = self.srv.pedir(RUTA_MIEMBROS, {}, LLAVES["finanzas"])
+        self.assertEqual(codigo, 200)
+        self.assertEqual({m["id"] for m in cuerpo["miembros"]}, IDS_EQUIPO)
+        for m in cuerpo["miembros"]:
+            self.assertEqual(set(m), CAMPOS_MIEMBRO)
+        for ruta, pedido in ((RUTA_CHAT, {"chat": "700001"}),
+                             (personas_equipo.EQUIPO_BUSCAR_RUTA, {"q": "Tecnico", "limite": 5}),
+                             (personas_equipo.EQUIPO_ACCESO_RUTA, {"persona_id": 101, "equipo": True, "activo": True, "perfiles": []})):
+            antes = self.srv.doble.lecturas
+            codigo, resp = self.srv.pedir(ruta, pedido, LLAVES["finanzas"])
+            self.assertEqual((codigo, resp), (401, ERROR_LLAVE), ruta)
+            self.assertEqual(self.srv.doble.lecturas, antes, ruta)
+
     # Q6: perfiles, chat y activo
     def test_Q6_puesto_chat_y_activo(self):
         codigo, cuerpo = self.srv.pedir(RUTA_MIEMBROS, {}, LLAVES["registro"])
@@ -393,6 +410,32 @@ class TestLoQueExisteHoy(unittest.TestCase):
         cuerpo = {}
         personas_escrituras.campos_persona(datos, cuerpo)
         self.assertFalse(set(cuerpo) & set(C.values()), "campos_persona lleva la marca al cuerpo: %s" % sorted(cuerpo))
+
+
+class TestLlaveDeFinanzasSola(unittest.TestCase):
+    """Q5d, la variable: el nombre `PERSONAS_EQUIPO_LLAVE_FINANZAS` es el del contrato con Finanzas."""
+
+    def test_Q5d_sin_su_variable_no_abre_y_los_demas_siguen(self):
+        srv = _Servidor(dict(LLAVES, finanzas=""))
+        try:
+            for llave in (None, "", LLAVES["finanzas"]):
+                antes = srv.doble.lecturas
+                self.assertEqual(srv.pedir(RUTA_MIEMBROS, {}, llave), (401, ERROR_LLAVE), llave)
+                self.assertEqual(srv.doble.lecturas, antes)
+            for lector in LLAVES:
+                if lector != "finanzas":
+                    self.assertEqual(srv.pedir(RUTA_MIEMBROS, {}, LLAVES[lector])[0], 200, lector)
+        finally:
+            srv.parar()
+
+    def test_Q5d_con_solo_su_variable_abre_ella_y_ninguna_otra(self):
+        srv = _Servidor(dict({lector: "" for lector in LLAVES}, finanzas=LLAVES["finanzas"]))
+        try:
+            self.assertEqual(srv.pedir(RUTA_MIEMBROS, {}, LLAVES["finanzas"])[0], 200)
+            for llave in (None, "", "x", LLAVES["registro"], LLAVES["finanzas"] + "-cambiada"):
+                self.assertEqual(srv.pedir(RUTA_MIEMBROS, {}, llave), (401, ERROR_LLAVE), llave)
+        finally:
+            srv.parar()
 
 
 class TestEquipoSinLlaves(unittest.TestCase):
