@@ -2,12 +2,6 @@ body{margin:0;background:#f3f4f1;font-family:"Figtree",system-ui,sans-serif;colo
 a{color:#0b6a63}a:hover{color:#084f4a}
 button,input,select,textarea{font-family:inherit}
 button{cursor:pointer}
-.cab{background:#fff;border-bottom:1px solid #dfe3de;padding:0 24px;height:60px;display:flex;align-items:center;gap:20px}
-.marca{font:700 15px/1 "Bricolage Grotesque",sans-serif;letter-spacing:.02em}
-.cab nav{display:flex;gap:4px;flex-wrap:wrap}
-.cab nav a{padding:8px 12px;border-radius:8px;text-decoration:none;color:#5f6a65;font-size:14px}
-.cab nav a.activa{color:#16201c;background:#eef0ec;font-weight:600}
-.cab nav a[href=""]{display:none}
 .raiz{max-width:1280px;width:100%;box-sizing:border-box;margin:0 auto;padding:24px 24px 40px;display:flex;flex-direction:column;gap:16px}
 .raiz.ficha{max-width:1200px;gap:18px}
 .sin-entrada{max-width:560px;padding-top:80px}
@@ -68,3 +62,44 @@ h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
 .fila-op{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #eceee9;border-radius:10px;background:#fff;color:#16201c;font-size:14px;text-align:left}
 .fila-op:hover{background:#f7f8f5}
 @media (max-width:760px){.cols2,.campos{grid-template-columns:1fr}}
+/* La barra única (GAL System). Copiar ENTERO en la hoja de cada programa. Todo lleva el prefijo gsb. Sin JavaScript. Solo claro. */
+.gsb,.gsb *{box-sizing:border-box}
+.gsb{position:relative;display:flex;align-items:center;gap:16px;width:100%;height:60px;margin:0;padding:0 24px;background:#fff;border:0;border-bottom:1px solid #dfe3de;box-shadow:none;font:400 14px/1.2 "Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;color:#16201c;text-align:left;justify-content:flex-start;flex-wrap:nowrap;flex:0 0 auto}
+.gsb.gsb--fija{position:sticky;top:0;z-index:10}
+.gsb .gsb-casa{display:flex;align-items:center;height:44px;flex:0 0 auto;text-decoration:none}
+.gsb .gsb-logo{display:block;height:18px;width:auto;max-width:none;margin:0;font:700 13px/18px "Bricolage Grotesque",system-ui,sans-serif;color:#16201c;white-space:nowrap}
+.gsb .gsb-links{display:flex;flex-wrap:nowrap;gap:2px;margin:0;padding:0;min-width:0;overflow:visible}
+.gsb .gsb-links a{display:block;padding:8px 10px;margin:0;border:0;border-radius:8px;background:none;color:#5f6a65;font-family:inherit;font-size:14px;font-weight:400;line-height:1.2;text-decoration:none;white-space:nowrap}
+.gsb .gsb-links a:hover{background:#f7f8f5;color:#5f6a65}
+.gsb .gsb-links a[aria-current="page"]{background:#eef0ec;color:#16201c;font-weight:600}
+.gsb .gsb-der{display:flex;align-items:center;gap:10px;margin:0 0 0 auto;flex:0 0 auto}
+.gsb details{position:relative;margin:0;padding:0}
+.gsb summary{list-style:none;cursor:pointer;margin:0;user-select:none}
+.gsb summary::-webkit-details-marker{display:none}
+.gsb summary::marker{content:""}
+/* «cerrar tocando afuera» sin guion: con el menú abierto, el propio botón cubre la pantalla por detrás del menú */
+.gsb details[open]>summary::before{content:"";position:fixed;inset:0;z-index:55;cursor:default}
+.gsb a:focus-visible,.gsb summary:focus-visible,.gsb button:focus-visible{outline:2px solid #16201c;outline-offset:1px}
+.gsb .gsb-btn{display:inline-flex;align-items:center;justify-content:center;width:auto;height:34px;margin:0;padding:0 12px;border:1px solid #cfd5cf;border-radius:9px;background:#fff;color:#16201c;font-family:inherit;font-size:13px;font-weight:600;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer}
+.gsb .gsb-btn:hover{color:#16201c}
+.gsb .gsb-ini{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#0f7c74;color:#fff;font-size:13px;font-weight:700;flex:none}
+.gsb.gsb--roja .gsb-ini{background:#eb2129}
+.gsb .gsb-nom{margin:0;padding:0;border:0;background:none;color:#16201c;font-family:inherit;font-size:14px;font-weight:600;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.gsb .gsb-horas{font-size:13px;color:#5f6a65;white-space:nowrap}
+.gsb .gsb-menu{position:absolute;left:0;top:42px;z-index:60;display:block;width:220px;max-height:calc(100vh - 68px);overflow-y:auto;margin:0;padding:6px;background:#fff;border:1px solid #dfe3de;border-radius:12px;box-shadow:0 8px 24px rgba(22,32,28,.12);text-align:left}
+.gsb .gsb-menu.gsb-menu--der{left:auto;right:0}
+.gsb .gsb-menu a,.gsb .gsb-menu button{display:flex;align-items:center;width:100%;height:44px;margin:0;padding:0 12px;border:0;border-radius:8px;background:none;color:#16201c;font-family:inherit;font-size:14px;font-weight:400;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer}
+.gsb .gsb-menu a:hover,.gsb .gsb-menu button:hover,.gsb .gsb-menu a[aria-current="page"]{background:#eef0ec;color:#16201c}
+.gsb .gsb-menu a[aria-current="page"]{font-weight:600}
+.gsb .gsb-quien{display:block;padding:8px 12px;font-size:14px;font-weight:600}
+.gsb .gsb-quien small{font-size:14px;font-weight:400;color:#5f6a65}
+.gsb .gsb-prog,.gsb .gsb-cuenta{display:none}
+.gsb .gsb-cuenta>summary{display:flex;align-items:center;height:44px}
+.gsb .gsb-cuenta .gsb-menu{top:48px}
+@media (max-width:1439px){.gsb{padding:0 20px}.gsb .gsb-links{gap:0}.gsb .gsb-links a{padding:8px 8px}.gsb .gsb-der{gap:8px}.gsb .gsb-lar{display:none}}
+/* Sesiones con más de seis programas además de Inicio (clase gsb--larga): siempre juntos, porque lleva más botones a la derecha */
+.gsb.gsb--larga{gap:12px;padding:0 20px}.gsb.gsb--larga .gsb-links{gap:0}.gsb.gsb--larga .gsb-links a{padding:8px 6px}.gsb.gsb--larga .gsb-der{gap:8px}
+@media (max-width:1599px){.gsb.gsb--larga .gsb-lar{display:none}}
+@media (max-width:1399px){.gsb.gsb--larga .gsb-links{display:none}.gsb.gsb--larga .gsb-prog{display:block}}
+@media (max-width:1279px){.gsb .gsb-links{display:none}.gsb .gsb-prog{display:block}}
+@media (max-width:819px){.gsb,.gsb.gsb--larga{padding:0 12px;gap:8px}.gsb .gsb-logo{height:14px;line-height:14px;font-size:10px}.gsb .gsb-prog .gsb-btn{padding:0 9px}.gsb .gsb-prog .gsb-menu{width:188px}.gsb .gsb-com{display:none}.gsb .gsb-cuenta{display:block}.gsb .gsb-der{gap:8px}}

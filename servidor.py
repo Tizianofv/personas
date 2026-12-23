@@ -124,7 +124,8 @@ LAS PANTALLAS (pieza 1 de `disenos/personas-interfaz/NOTAS.md`, `personas_pagina
 boleto de Sesiones y pone la cookie `personas_sesion`), `GET /`, `/personas` y `/personas/<id>` (el armazón, con cookie), `/ui/personas.js`
 y `/ui/personas.css` (sin cookie, sin datos) y `/ui/api/portal-personas…` (la lista y la ficha por GET y `…/<id>/editar` por POST: la
 misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las demás rutas del portal dan 404 ahí). Variables: CREDENCIALES_CANJE_URL,
-CREDENCIALES_LLAVE_SERVICIO y PERSONAS_LLAVE_SESION. Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
+CREDENCIALES_LLAVE_SERVICIO, PERSONAS_LLAVE_SESION y RAILWAY_SERVICE_CREDENCIALES_URL (los enlaces de la barra de arriba; «Salir» es
+`GET /personas/salir`). Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
 
 Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), PERSONAS_CUENTA_LLAVE,
 PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, COMPRAS_LLAVE_SERVICIO, y para la ruta de
@@ -832,6 +833,8 @@ class Manejador(BaseHTTPRequestHandler):
         # Las pantallas de Personas (pieza 1): la entrada por pase, el armazón, sus archivos y las rutas `/ui/api/…` (todo detrás de la cookie).
         if ruta == personas_pagina.RUTA_ENTRADA:
             return self._enviar_pagina(personas_pagina.entrar(consulta.get("c", "")))
+        if ruta == personas_pagina.RUTA_SALIR:
+            return self._enviar_pagina(personas_pagina.salir(consulta.get("t", ""), self.headers))
         if ruta.startswith(personas_pagina.UI_API):
             return self._ui(ruta, consulta, False)
         estatico = personas_pagina.estatico(ruta)

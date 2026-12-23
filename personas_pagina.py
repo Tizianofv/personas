@@ -24,6 +24,10 @@ que el servidor va a negar.
 Variables (solo nombres): CREDENCIALES_CANJE_URL, CREDENCIALES_LLAVE_SERVICIO (la llave del canje), PERSONAS_LLAVE_SESION (la que firma
 la cookie). Si falta una de las tres: 503 y un aviso en los registros con el nombre de la variable que falta; no se llama a nadie.
 Nada de lo que llega (boleto, cookie, cuerpo) va a registros.
+
+LA BARRA DE ARRIBA (`disenos/barra-interfaz/CONTRATO.md`): `barra_cliente.py` (copia de la pieza común) le pide a Credenciales
+`POST /barra` los programas de la persona de la cookie; `barra` la arma en `app.html`. Si no se saben, salen «Inicio» y «Personas».
+«Salir» es `GET /personas/salir?t=`. Las direcciones que abre el navegador salen de `RAILWAY_SERVICE_CREDENCIALES_URL`.
 """
 from __future__ import annotations
 
@@ -40,6 +44,8 @@ import urllib.error
 import urllib.request
 from typing import NamedTuple
 
+import barra_cliente
+
 registro = logging.getLogger(__name__)
 
 PERMISO = "personas"
@@ -53,6 +59,8 @@ VARIABLE_LLAVE = "PERSONAS_LLAVE_SESION"
 CABECERA_LLAVE_CANJE = "X-Credenciales-Llave"
 RUTA_ENTRADA = "/entrar-personas"
 RUTA_LISTA = "/personas"
+RUTA_SALIR = "/personas/salir"       # el «Salir» de la barra de arriba (`disenos/barra-interfaz/CONTRATO.md`)
+RUTA_LOGO = "/ui/logo.png"
 CABECERA_UI = "X-Personas-Ui"
 CARPETA_PAGINA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pagina")
 
@@ -63,6 +71,7 @@ RUTAS_DE_PAGINA = (r"/", RUTA_LISTA, r"/personas/(\d{1,9})", r"/personas/borrada
 ESTATICOS = {
     "/ui/personas.css": ("personas.css", "text/css; charset=utf-8"),
     "/ui/personas.js": ("personas.js", "application/javascript; charset=utf-8"),
+    RUTA_LOGO: ("logo.png", "image/png"),
 }
 # Lo que las pantallas pueden pedir al programa. Son NOMBRES de `servidor.PORTAL_LECTURA` / `PORTAL_ESCRITURA`; una prueba exige que existan allí.
 UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`
@@ -204,6 +213,48 @@ def _plantilla(nombre: str) -> str:
         return f.read()
 
 
+def _enlaces(programas) -> str:
+    return "".join('<a href="%s"%s>%s</a>' % (html.escape(p["url"]), ' aria-current="page"' if p["id"] == PERMISO else "",
+                                             html.escape(p["nombre"])) for p in programas)
+
+
+def barra(tid) -> str:
+    """La barra de arriba, con la forma de `disenos/barra-interfaz/pieza/barra.html`. Los programas y las iniciales son los que da
+    Credenciales (`barra_cliente.lista`); si no se saben, solo «Inicio» y «Personas». No decide permisos."""
+    inicio = barra_cliente.direccion_publica() + "/"
+    datos = barra_cliente.lista(tid) or {"nombre": "", "iniciales": "", "programas": []}
+    programas = datos["programas"] or [{"id": "inicio", "nombre": "Inicio", "url": inicio}]
+    if not any(p["id"] == PERMISO for p in programas):
+        programas.append({"id": PERMISO, "nombre": "Personas", "url": RUTA_LISTA})
+    enlaces = _enlaces(programas)
+    salir_a = html.escape(barra_cliente.enlace_salir(tid, RUTA_SALIR))
+    quien, ini = html.escape(datos["nombre"]), html.escape(datos["iniciales"])
+    if ini:
+        derecha = ('<span class="gsb-ini gsb-com" title="%s">%s</span><a class="gsb-btn gsb-com" href="%s">Salir</a>'
+                   '<details class="gsb-cuenta"><summary aria-label="Tu cuenta"><span class="gsb-ini">%s</span></summary>'
+                   '<div class="gsb-menu gsb-menu--der"><span class="gsb-quien">%s</span><a href="%s">Salir</a></div></details>'
+                   % (quien, ini, salir_a, ini, quien, salir_a))
+    else:
+        derecha = '<a class="gsb-btn" href="%s">Salir</a>' % salir_a
+    return ('<header class="gsb">'
+            '<a class="gsb-casa" href="%s"><img class="gsb-logo" src="%s" alt="Caribbean Dream Studios"></a>'
+            '<nav class="gsb-links" aria-label="Programas">%s</nav>'
+            '<details class="gsb-prog"><summary class="gsb-btn" aria-label="Estás en Personas. Cambiar de programa">Personas ▾</summary>'
+            '<nav class="gsb-menu" aria-label="Programas">%s</nav></details>'
+            '<div class="gsb-der">%s</div></header>' % (html.escape(inicio), RUTA_LOGO, enlaces, enlaces, derecha))
+
+
+def salir(t: str, cabeceras) -> Respuesta:
+    """`GET /personas/salir?t=`: borra la cookie de Personas solo si `t` es el de la persona de esa cookie, y manda al «Salir» de
+    Credenciales (que cierra la sesión de la entrada única)."""
+    yo = persona_de_cookie(cabeceras)
+    borrar, destino = barra_cliente.al_salir(yo.get("tecnico_id") if yo else None, t)
+    extra = {"Location": destino, "Cache-Control": "no-store"}
+    if borrar:
+        extra["Set-Cookie"] = f"{NOMBRE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+    return Respuesta(302, "text/plain; charset=utf-8", b"", extra)
+
+
 def es_ruta_de_pagina(ruta: str) -> bool:
     return any(re.fullmatch(p, ruta) for p in RUTAS_DE_PAGINA)
 
@@ -212,12 +263,12 @@ def pagina(ruta: str, cabeceras) -> Respuesta:
     """`GET /`, `/personas` o `/personas/<id>`: el armazón si la cookie es buena; si no, 401 con «entra desde Sesiones»; 503 sin llave."""
     if not os.environ.get(VARIABLE_LLAVE, ""):
         return _solo_texto(503, "la entrada de Personas no está configurada")
-    base = os.environ.get(VARIABLE_CANJE, "")
-    sesiones = html.escape(base.rstrip("/") + "/") if base.startswith(("http://", "https://")) else ""
-    if persona_de_cookie(cabeceras) is None:
-        cuerpo = _plantilla("sin_entrada.html").replace("{{sesiones}}", sesiones)
+    yo = persona_de_cookie(cabeceras)
+    if yo is None:
+        publica = barra_cliente.direccion_publica()
+        cuerpo = _plantilla("sin_entrada.html").replace("{{sesiones}}", html.escape(publica + "/") if publica else "")
         return Respuesta(401, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {})
-    cuerpo = _plantilla("app.html").replace("{{sesiones}}", sesiones)
+    cuerpo = _plantilla("app.html").replace("{{barra}}", barra(yo.get("tecnico_id")))
     return Respuesta(200, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
 
 

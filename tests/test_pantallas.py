@@ -73,6 +73,7 @@ class SesionesFalso:
             BOLETO_OTRO_MODULO: {"nivel": "total", "chat": 1, "tecnico_id": 9, "nombre": "Sin Personas", "permisos": ["mercadeo"]},
         }
         self.canjes = 0
+        self.barra = None          # a dónde reenviar `POST /barra` (`tests/test_barra.py`); sin ello, 404: la barra sale sin lista
         dueno = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -80,6 +81,28 @@ class SesionesFalso:
                 pass
 
             def do_POST(self):
+                if self.path == "/barra":          # la barra de arriba de las pantallas: no es un canje
+                    largo = int(self.headers.get("Content-Length") or 0)
+                    cuerpo = self.rfile.read(largo)
+                    codigo, datos = 404, b"{}"
+                    if dueno.barra:
+                        pedido = urllib.request.Request(dueno.barra + "/barra", data=cuerpo, method="POST",
+                                                        headers={"X-Credenciales-Llave": self.headers.get("X-Credenciales-Llave") or ""})
+                        try:
+                            with urllib.request.urlopen(pedido, timeout=10) as r:
+                                codigo, datos = r.status, r.read()
+                        except urllib.error.HTTPError as e:
+                            codigo, datos = e.code, e.read()
+                        except OSError:
+                            return
+                    self.send_response(codigo)
+                    self.send_header("Content-Length", str(len(datos)))
+                    self.end_headers()
+                    try:
+                        self.wfile.write(datos)
+                    except OSError:
+                        pass
+                    return
                 dueno.canjes += 1
                 largo = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -352,9 +375,12 @@ class Puertas(PruebaConMundo):
         self.assertTrue(self.m.sin_tocar_nocodb())
 
     def test_la_pagina_sin_cookie_manda_a_sesiones(self):
-        c, _, cuerpo = self.m.pedir("GET", "/personas")
+        m = Mundo({"RAILWAY_SERVICE_CREDENCIALES_URL": "credenciales.prueba.invalid"})
+        self.addCleanup(m.cerrar)
+        c, _, cuerpo = m.pedir("GET", "/personas")
         self.assertEqual(c, 401)
-        self.assertIn(self.m.sesiones.url.encode(), cuerpo)
+        self.assertIn(b'href="https://credenciales.prueba.invalid/"', cuerpo)      # la pública: la interna no abre en el navegador
+        self.assertNotIn(m.sesiones.url.encode(), cuerpo)
         self.assertIn("Entra a Personas desde Sesiones".encode(), cuerpo)
 
 
@@ -530,7 +556,8 @@ class Pagina(unittest.TestCase):
             self.assertTrue((RAIZ / "pagina" / archivo).is_file(), ruta)
         for plantilla in ("app.html", "sin_entrada.html"):
             self.assertTrue((RAIZ / "pagina" / plantilla).is_file(), plantilla)
-        html = (RAIZ / "pagina" / "app.html").read_text(encoding="utf-8")
+        # El logo lo pone la barra, que arma `personas_pagina.barra` dentro de `app.html`.
+        html = (RAIZ / "pagina" / "app.html").read_text(encoding="utf-8").replace("{{barra}}", personas_pagina.barra(None))
         for ruta in personas_pagina.ESTATICOS:
             self.assertIn(ruta, html)
 
