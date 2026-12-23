@@ -260,7 +260,7 @@ def es_ruta_de_pagina(ruta: str) -> bool:
 
 
 def pagina(ruta: str, cabeceras) -> Respuesta:
-    """`GET /`, `/personas` o `/personas/<id>`: el armazón si la cookie es buena; si no, 401 con «entra desde Sesiones»; 503 sin llave."""
+    """`GET /`, `/personas` o `/personas/<id>`: el armazón si la cookie es buena; si no, 401 con «entra desde Inicio»; 503 sin llave."""
     if not os.environ.get(VARIABLE_LLAVE, ""):
         return _solo_texto(503, "la entrada de Personas no está configurada")
     yo = persona_de_cookie(cabeceras)

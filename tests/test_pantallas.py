@@ -9,7 +9,7 @@ cookie que el programa pone al canjear: nada de la cookie se arma a mano salvo e
   E1  boleto bueno: 302 a `/personas` con la cookie `personas_sesion` (HttpOnly, SameSite=Lax); con ella abren `/`, `/personas` y
       `/personas/<id>` (200, sin guardar en caché); el HTML no lleva datos de nadie.
   E2  boleto que no sirve (desconocido, ya usado, vacío, sin `c`, Sesiones caído): 401 y SIN cookie. Boleto sin el permiso: 403 y SIN cookie.
-  E3  sin cookie, con cookie de firma ajena o con cookie rota: la página da 401 («entra desde Sesiones») y `/ui/api` da 401, con cero
+  E3  sin cookie, con cookie de firma ajena o con cookie rota: la página da 401 («entra desde Inicio») y `/ui/api` da 401, con cero
       pedidos a NocoDB. La llave del portal NO abre `/ui/api` y la cookie NO abre las rutas del portal (`/api/portal-personas`).
   E4  sin las dos variables: 503 en la entrada y en la página; con la de la llave de sesión vacía, también en `/ui/api`.
   E5  (en proceso) la cookie vencida y la que no trae el permiso no valen; el nombre de la firma pierde el «·».
@@ -381,7 +381,7 @@ class Puertas(PruebaConMundo):
         self.assertEqual(c, 401)
         self.assertIn(b'href="https://credenciales.prueba.invalid/"', cuerpo)      # la pública: la interna no abre en el navegador
         self.assertNotIn(m.sesiones.url.encode(), cuerpo)
-        self.assertIn("Entra a Personas desde Sesiones".encode(), cuerpo)
+        self.assertIn("Entra a Personas desde Inicio".encode(), cuerpo)
 
 
 class Lectura(PruebaConMundo):
