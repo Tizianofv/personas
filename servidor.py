@@ -105,8 +105,8 @@ MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/person
 con la cabecera X-Personas-Mercadeo-Llave (PERSONAS_MERCADEO_LLAVE), mirada antes del cuerpo. Son las funciones `baja_de_natalia` y
 `foto_de_natalia` de la App (`Handler.mercadeo_baja` y `Handler.mercadeo_foto` en `8c9d21a`); las anotaciones de baja, foto y permiso las
 escribe `anotar_permiso` / `anotar_foto`. Respuestas y escrituras: `contrato_dorado/mercadeo.json`. El programa Mercadeo pide por ficha, con
-la llave MERCADEO_ENVIOS_PERSONAS_LLAVE (misma cabecera) y X-Personas-Mercadeo-Quien: `.../mercadeo/ficha/baja`, `.../ficha/quitar-baja` y `.../ficha/foto`. Desde el 22-dic-2026 Natalia tiene
-esa llave y pide la baja directo aquí.
+la llave MERCADEO_ENVIOS_PERSONAS_LLAVE (misma cabecera) y X-Personas-Mercadeo-Quien: `.../mercadeo/ficha/baja`, `.../ficha/quitar-baja` y `.../ficha/foto`. Desde el 22-dic-2026 Natalia
+ tiene PERSONAS_MERCADEO_LLAVE y pide la baja directo en las dos primeras; las de ficha no le abren.
 
 LA MEMORIA DE NATALIA (P8a-1, `personas_memoria.py`): `POST /api/servicio/personas/memoria` con `{"id", "base", "cambios"}`, cabecera
 X-Personas-Natalia-Llave (PERSONAS_NATALIA_LLAVE) y X-Personas-Natalia-Quien (la identidad; el `quien` del cuerpo no se lee). La llave se
