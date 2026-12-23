@@ -1,28 +1,19 @@
 # -*- coding: utf-8 -*-
 """P11-proveedores: `editar` del cálculo para las DOS rutas de Proveedores que la App nombra igual (`personas_cuenta.RUTAS_ALTERNAS`):
-`POST /api/proveedores/<id>/editar` y `POST /api/personas/<id>/precio-referencia` (`registro/server.py` 11547-11548).
+`POST /api/proveedores/<id>/editar` y `POST /api/personas/<id>/precio-referencia` (las dos rutas salieron de la App: Proveedores lo pide Compras a Personas).
 
 Qué garantiza y con qué prueba:
   G1  PAREJA: para un cuerpo que la validación de la App acepta, lo que el cálculo dice es EXACTAMENTE lo que escribe la escritura del
       programa (`personas.editar_persona_portal`, la del portal), en el mismo doble de NocoDB. Clases: `ParejaConLaEscritura`.
   G2  CERO ESCRITURAS: el cálculo no manda ninguna escritura, ni con la base caída en lecturas ni en escrituras.
   G3  RECHAZOS: un cuerpo que la validación de la App rechaza da el mismo código y el mismo cuerpo, sin escribir. Los valores esperados
-      de estos rechazos están FIJADOS A MANO (copiados de `registro/proveedores.py`, `proveedores_validar`).
-  G4  CONTRATO CON LA APP (sólo con `PERSONAS_APP_RAMA`): las reglas, los textos y los patrones de ruta son los de la App (lectura de su
-      código con `ast`), y para cada cuerpo de la tabla, la App en vivo (su `Handler.do_POST`, con sus guardas de sesión dadas por
-      buenas, como en `tools/generar_portal_escrituras_de_la_app.py`) contesta lo mismo que el cálculo y escribe lo mismo.
-      Sin `PERSONAS_APP_RAMA` la clase se SALTA (`skipped`), y la sala la corre con la variable puesta.
+      de estos rechazos están FIJADOS A MANO (copiados de cuando la App los validaba).
   G5  REGISTRO: `RUTAS_ALTERNAS["editar"]` tiene las dos rutas; `CALCULOS` y `RUTAS` no cambian (la prueba C6 lo vigila).
 
 Lo que NO ve (declarado): la llave de envío y la firma del servidor (`clave_envio` y `firma_escrita` de la App: los pone o los exige la
 ruta, antes de llegar a la validación; el cálculo no los repite). Las lecturas de NocoDB no se comparan, solo las escrituras.
 """
-import base64
 import contextlib
-import ast
-import json
-import os
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -33,15 +24,12 @@ sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ / "tools"))
 import base  # noqa: E402
-import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402
-import generar_portal_escrituras_de_la_app as gen  # noqa: E402
 import personas  # noqa: E402
 import personas_cuenta  # noqa: E402
 from test_calcular_grupo_a import Corrida, forma_app  # noqa: E402
 
-RAMA = os.environ.get("PERSONAS_APP_RAMA", "").strip()
 QUIEN = "Prueba"
 COLUMNA = esc.COLUMNA_PRECIO
 METODOS_ESCRITURA = ("POST", "PATCH", "PUT", "DELETE")
@@ -223,132 +211,6 @@ class ParejaConLaEscritura(unittest.TestCase):
                 codigo, _ = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS["precio_nuevo"]), QUIEN)
                 self.assertEqual(codigo, 400)
                 self.assertEqual(c.escrituras(), [])
-
-
-# ---------- G4: la App en vivo (solo con PERSONAS_APP_RAMA) ----------
-
-_PARCHE_EN_EL_DRIVER = [
-    ("    def veredicto(self):\n",
-     "    def entra_personas(self):\n        return True\n    def entra_proveedores(self):\n        return True\n"
-     "    def _motivo_compras_proveedores(self):\n        return None\n    def veredicto(self):\n"),
-    ("        self._quien = quien\n", "        self._quien = quien\n        self.command = 'POST'\n"),
-    # Un administrador HOY es una persona individual con `rol = "admin"` (`credencial.py`: `Veredicto.entra` es `clase == INDIVIDUAL`,
-    # y `abre_areas_de_admin` y `autorizado_admin` miran `rol == "admin"`). La clase ADMIN y el PIN de administración se quitaron
-    # en la App (`credencial.py` ya no tiene `ADMIN`; 51ebf8a, 9d4ad3a, 21-nov-2026), así que el doble usa lo que la App hace hoy.
-    # El doble de antes (`SimpleNamespace(entra=True, es_admin=True)`) no traía `clase`, y desde e099f85 (21-nov-2026) el reenvío
-    # de Compras (`server.py` `_cabeceras_identidad_compras` → `registro_caja_reenvio.identidad_de`) lee `veredicto.clase` antes de
-    # cualquier bandera: la App contestaba 500 en las dos rutas de Proveedores. Medido con `git archive` de `e099f85^` (200) y `e099f85` (500).
-    ("types.SimpleNamespace(entra=True, es_admin=True)",
-     "server.credencial.Veredicto(server.credencial.INDIVIDUAL, 1, 'Administracion de prueba', '', rol='admin')"),
-]
-
-
-def _driver_de_la_app():
-    texto = gen.DRIVER
-    for antes, despues in _PARCHE_EN_EL_DRIVER:
-        if texto.count(despues) == 1 and texto.count(antes) == 0:
-            continue   # el driver ya trae el cambio (tools/generar_portal_escrituras_de_la_app.py lo aplica igual)
-        assert texto.count(antes) == 1, antes
-        texto = texto.replace(antes, despues)
-    return texto
-
-
-TOPE_APP_S = 240   # tope de UNA App en vivo (arranque y una petición). Pasado el tope, la prueba sale roja; nunca espera sin fin.
-
-
-def _app(doble, ruta, cuerpo):
-    """Una petición POST a la App (un proceso por petición, como la foto): `(codigo, respuesta, escrituras)`. Las escrituras son las del
-    doble de la App en esa petición. Si la App no contesta en `TOPE_APP_S`, `subprocess.run` mata el proceso y aquí sale un AssertionError."""
-    antes = len(doble.pedidos)
-    entrada = json.dumps({"ruta": ruta, "quien": QUIEN, "metodo": "POST",
-                          "datos_b64": base64.b64encode(json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")).decode("ascii")}) + "\n"
-    entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
-               "NOCODB_BASE": doble.url, "NOCODB_TOKEN": "token-de-prueba", "APP_PIN": "pin-de-prueba",
-               "NOCODB_T_PERSONAS_ANOTACIONES": esc.ENTORNO_BASE["NOCODB_T_PERSONAS_ANOTACIONES"],
-               "NOCODB_T_PERSONAS_QUITADAS": esc.ENTORNO_BASE["NOCODB_T_PERSONAS_QUITADAS"],
-               "NOCODB_T_BANDEJA_PERSONAS": esc.ENTORNO_BASE["NOCODB_T_BANDEJA_PERSONAS"]}
-    try:
-        proceso = subprocess.run([sys.executable, "-I", "-B", "-c", _driver_de_la_app()], cwd=RAMA, env=entorno, input=entrada,
-                                 capture_output=True, text=True, encoding="utf-8", timeout=TOPE_APP_S)
-    except subprocess.TimeoutExpired:
-        raise AssertionError("la App en vivo no contestó en %d s a %s (cuerpo %s); el proceso se mató" % (TOPE_APP_S, ruta, cuerpo))
-    lineas = [l for l in proceso.stdout.splitlines() if l.startswith("PASO ")]
-    if proceso.returncode != 0 or len(lineas) != 1:
-        raise AssertionError("la App no contestó (%s) a %s: %s" % (proceso.returncode, ruta, proceso.stderr[-600:]))
-    dato = json.loads(lineas[0][len("PASO "):])
-    return dato["status"], esc.normalizar(dato["respuesta"]), _escrituras_de(doble_nocodb.pedidos_como_la_foto(doble.pedidos[antes:]))
-
-
-@unittest.skipUnless(RAMA, "falta PERSONAS_APP_RAMA: sin la App no hay contraste en vivo (G4)")
-class ContratoConLaApp(unittest.TestCase):
-    """G4: las constantes y los patrones de la App (lectura con `ast`), y la App en vivo contra el cálculo. Sin `subTest` en las
-    pruebas en vivo: la primera diferencia o el primer tope corta la prueba, con el cuerpo y la ruta en el mensaje."""
-
-    def _constantes(self, archivo):
-        arbol = ast.parse((Path(RAMA) / archivo).read_text(encoding="utf-8"))
-        salida = {}
-        for nodo in arbol.body:
-            if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1 and isinstance(nodo.targets[0], ast.Name):
-                try:
-                    salida[nodo.targets[0].id] = ast.literal_eval(nodo.value)
-                except ValueError:
-                    pass
-        return salida
-
-    def test_reglas_y_textos_son_los_de_la_app(self):
-        prov = self._constantes("proveedores.py")
-        pers = self._constantes("personas.py")
-        self.assertEqual(prov["PROVEEDORES_EDITABLES"], personas_cuenta.PROVEEDORES_EDITABLES)
-        self.assertEqual(prov["PROVEEDORES_SIN_COLUMNA"], personas_cuenta.PROVEEDORES_SIN_COLUMNA)
-        self.assertEqual(pers["FICHA_ERROR_SIN_ESCRIBIR"], personas_cuenta._FICHA_ERROR_SIN_ESCRIBIR)
-        self.assertEqual(prov["PROVEEDORES_SIN_COLUMNA"], FIJO_SIN_COLUMNA)
-        self.assertEqual(pers["FICHA_ERROR_SIN_ESCRIBIR"], FIJO_SIN_ESCRIBIR)
-
-    def test_patrones_de_ruta_son_los_de_la_app(self):
-        prov = self._constantes("proveedores.py")
-        pers = self._constantes("personas.py")
-        pat_prov, pat_precio = personas_cuenta.RUTAS_ALTERNAS["editar"]
-        self.assertEqual(pat_prov.pattern, prov["PROVEEDORES_RUTA"] + r"/(\d{1,9})/editar")
-        self.assertEqual(pat_precio.pattern, pers["PERSONAS_PRECIO_REFERENCIA_PATRON"])
-
-    def test_la_app_y_el_calculo_contestan_lo_mismo_y_escriben_lo_mismo(self):
-        """Para cada cuerpo y cada ruta, un doble FRESCO de la App sembrado con la base del cuerpo (y otro para el cálculo). Si la App
-        rechaza: el mismo código y cuerpo, y ninguna escritura. Si la App escribe: el cálculo dice esas mismas escrituras."""
-        for nombre, cuerpo in CUERPOS.items():
-            for ruta in RUTAS:
-                etiqueta = "cuerpo=%s ruta=%s" % (nombre, ruta)
-                doble_app = doble_escrituras.DobleEscrituras(columnas_personas=[COLUMNA])
-                doble_app.url = doble_app.arrancar()
-                try:
-                    _sembrar(doble_app, cuerpo)
-                    codigo_app, datos_app, escrituras_app = _app(doble_app, ruta, dict(cuerpo))
-                finally:
-                    doble_app.parar()
-                with _Sembrada(cuerpo, columnas_personas=[COLUMNA]) as c:
-                    codigo_c, datos_c = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, cuerpo), QUIEN)
-                    escrituras_c = c.escrituras()
-                self.assertEqual(escrituras_c, [], "G2 (%s)" % etiqueta)
-                if codigo_app == 200:
-                    self.assertEqual(codigo_c, 200, "G1 contra la App: código (%s)" % etiqueta)
-                    self.assertEqual(datos_c["escrituras"], forma_app(escrituras_app), "G1 contra la App (%s)" % etiqueta)
-                else:
-                    self.assertEqual(escrituras_app, [], "la App rechazó y escribió (%s)" % etiqueta)
-                    self.assertEqual((codigo_c, datos_c), (codigo_app, datos_app), "G3 contra la App (%s)" % etiqueta)
-
-    def test_la_app_sin_columna_de_precio_da_lo_mismo_que_el_calculo(self):
-        for ruta in RUTAS:
-            with _sin_columna_de_precio():
-                doble_app = doble_escrituras.DobleEscrituras(columnas_personas=())
-            doble_app.url = doble_app.arrancar()
-            try:
-                codigo_app, datos_app, escrituras_app = _app(doble_app, ruta, dict(CUERPOS["precio_nuevo"]))
-            finally:
-                doble_app.parar()
-            with _sin_columna_de_precio(), Corrida(columnas_personas=()) as c:
-                codigo_c, datos_c = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS["precio_nuevo"]), QUIEN)
-            self.assertEqual(escrituras_app, [], "la App sin columna escribió (%s)" % ruta)
-            self.assertEqual((codigo_c, datos_c), (codigo_app, datos_app), "sin columna (%s)" % ruta)
-            self.assertEqual(c.escrituras(), [], "el cálculo sin columna escribió (%s)" % ruta)
 
 
 if __name__ == "__main__":

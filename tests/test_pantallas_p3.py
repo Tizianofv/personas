@@ -139,6 +139,10 @@ class PorResolver(tp.PruebaConMundo):
     @classmethod
     def setUpClass(cls):
         cls.m = tp.Mundo(entorno_extra=dict(esc.ENTORNO_BORRAR))
+        # Las fichas de partida no tienen repetidas: dos con el mismo nombre, para que haya un grupo que resolver y reabrir.
+        filas = [dict(f) for f in cls.m.doble.tablas[doble_nocodb.T_PERSONAS]]
+        filas += [dict(filas[0], Id=i, nombre="Repetida De Prueba", telefono="", email="") for i in (901, 902)]
+        cls.m.doble.tablas[doble_nocodb.T_PERSONAS] = filas
         cls.cookie = cls.m.entrar(tp.BOLETO_BUENO)
 
     def setUp(self):
@@ -153,8 +157,7 @@ class PorResolver(tp.PruebaConMundo):
 
     def test_r2_resolver_y_reabrir_por_la_pantalla_cambian_la_lista(self):
         d = tp.json_de(self.m.pedir("GET", UI + "/por-resolver", cookie=self.cookie)[2])
-        if not d["abiertos"]:
-            self.skipTest("el doble no tiene un grupo abierto: se mira en el navegador")
+        self.assertEqual(len(d["abiertos"]), 1, d)
         clave = d["abiertos"][0]["clave"]
         cod, _, bruto = self.m.pedir("POST", UI + "/por-resolver/resolver", cookie=self.cookie, cuerpo={"clave": clave}, ui=True)
         self.assertEqual((cod, tp.json_de(bruto).get("estado")), (200, "resuelto"), bruto[:200])

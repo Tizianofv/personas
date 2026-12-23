@@ -5,22 +5,18 @@ Estático (esta máquina no tiene node): la lista de escrituras sale del código
   AC1  cada `method: "POST"` del JS cae en una de las rutas que esta prueba conoce (y no hay ninguna nueva sin clasificar).
   AC2  las que preguntan antes (la pregunta de la página, o la confirmación del servidor 409 `pide_confirmar`) tienen su pregunta
        en el archivo, antes de la escritura, y la escritura sin pregunta es la que hoy tampoco pregunta.
-  AC3  las preguntas que hoy hace la pantalla vieja (`registro/pantalla/app/03-personas.js`, solo lectura, con PERSONAS_APP_RAMA)
-       siguen en la nueva con su mismo texto.
+  AC3  las preguntas que hacía la pantalla vieja de la App (ya quitada de allá) siguen en la nueva con su mismo texto.
   AC4  los textos que faltaban (Mercadeo: «Vuelve a sin preguntar», «Anotar baja», «Mirar de nuevo»; progreso «Borrando…»
        y «Deshaciendo el borrado…») están en la página.
 
 Lo que NO ve: que el botón de verdad pregunte en un navegador (eso va en el recorrido del reporte).
 """
-import os
 import re
 import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 JS = RAIZ / "pagina" / "personas.js"
-APP = os.environ.get("PERSONAS_APP_RAMA", "")
-VIEJA = Path(APP) / "pantalla" / "app" / "03-personas.js" if APP else None
 
 # Cada escritura del JS: fragmento que la identifica (lo que va en la llamada), y la pregunta que hoy existe antes (o None).
 # (fragmento, marca, motivo). La marca debe aparecer en el archivo ANTES de la llamada (en las 4.000 letras de antes).
@@ -41,7 +37,7 @@ ACCIONES = [
     ('accion(ruta + "/unir/deshacer"', "preguntaDeshacer", "deshacer desde la ficha: pregunta «¿Deshacer la unión?» antes (como hoy)"),
     ('accion(ruta + "/unir/continuar"', None, "terminar la unión: sin pregunta, como hoy"),
 ]
-# Preguntas de la pantalla vieja que la nueva tiene que conservar (texto exacto de hoy).
+# Preguntas de la pantalla vieja que la nueva tiene que conservar (texto exacto).
 PREGUNTAS_VIEJAS = ["¿Borrar a", "¿Deshacer la unión?", "¿Deshacer la unión que quedó a medias?", "Hay cambios sin guardar en esta ficha. ¿Descartarlos?"]
 # Textos que faltaban y ahora deben estar.
 CONSTRUIDOS = ["Vuelve a sin preguntar", "Anotar baja", "Mirar de nuevo", "Borrando… No cierres ni toques nada hasta que termine.",
@@ -101,14 +97,11 @@ class Preguntas(unittest.TestCase):
                         "la escritura de deshacer va antes de la pregunta")
 
 
-@unittest.skipUnless(VIEJA is not None and VIEJA.exists(), "falta PERSONAS_APP_RAMA (la pantalla vieja)")
-class ComoHoy(unittest.TestCase):
-    def test_ac3_las_preguntas_de_hoy_siguen_con_su_texto(self):
-        vieja = VIEJA.read_text(encoding="utf-8")
+class ComoAntes(unittest.TestCase):
+    def test_ac3_las_preguntas_de_antes_siguen_con_su_texto(self):
         t = _texto()
         for p in PREGUNTAS_VIEJAS:
-            self.assertIn(p, vieja, "la pantalla vieja ya no tiene «%s»: revisar la lista" % p)
-            self.assertIn(p, t, "la pantalla nueva no tiene la pregunta «%s»" % p)
+            self.assertIn(p, t, "la pantalla no tiene la pregunta «%s»" % p)
 
 
 class Construidos(unittest.TestCase):

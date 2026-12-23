@@ -255,7 +255,7 @@ class ContratoConLaEntrada(unittest.TestCase):
 
 
 class ContratoConLaAnotacion(unittest.TestCase):
-    """K1d y K2d (grupo d): permiso, baja y foto. La App los reconoce con su `escritura_de_personas_para_cuenta` (K1d) y la comparación de la
+    """K1d y K2d (grupo d): permiso, baja y foto. La App reconoce `permiso` con su `escritura_de_personas_para_cuenta` (K1d) y la comparación de la
     App da `coincide` entre lo que calcula el programa, por el cliente real de la App contra el servidor real, y lo que la escritura del
     programa mandó a NocoDB, capturado en el doble (K2d). La escritura de la App en vivo no se corre (frontera de siempre)."""
 
@@ -264,13 +264,11 @@ class ContratoConLaAnotacion(unittest.TestCase):
         if not self.rama:
             self.skipTest("falta la variable PERSONAS_APP_RAMA: la rama de la App (registro) para el contrato. Sin ella no hay contrato real.")
 
-    def test_K1d_la_App_reconoce_permiso_baja_y_foto_con_la_ruta_del_programa(self):
+    def test_K1d_la_App_reconoce_permiso_con_la_ruta_del_programa(self):
+        """Solo `permiso`: la baja y la foto de Mercadeo salieron de la App (`4c88f9ed`, Natalia las manda ya a Personas)."""
         import test_calcular_grupo_d as gd  # noqa: E402
-        casos = [{"op": "ruta", "metodo": "POST", "ruta": gd.ruta_de("permiso", 2)},
-                 {"op": "ruta", "metodo": "POST", "ruta": gd.ruta_de("baja", 0)},
-                 {"op": "ruta", "metodo": "POST", "ruta": gd.ruta_de("foto", 0)}]
-        respuestas = preguntar_a_la_app(self.rama, casos)
-        self.assertEqual([r["escritura"] for r in respuestas], ["permiso", "baja", "foto"])
+        respuestas = preguntar_a_la_app(self.rama, [{"op": "ruta", "metodo": "POST", "ruta": gd.ruta_de("permiso", 2)}])
+        self.assertEqual([r["escritura"] for r in respuestas], ["permiso"])
 
     def test_K2d_permiso_baja_y_foto_coinciden_con_el_cliente_real_de_la_App(self):
         import test_calcular_grupo_d as gd  # noqa: E402

@@ -2,8 +2,8 @@
 """EL PRECIO DE REFERENCIA QUE GUARDA COMPRAS (`POST /api/personas/<id>/precio-referencia`), contra `servidor.py` como proceso y
 Postgres de prueba. Datos inventados.
 
-  P0  la misma petición a la App (que hoy reenvía a Personas) y a Personas: mismo código, mismo JSON, misma fila. Sin
-      `PERSONAS_APP_RAMA` se salta.
+  P0  cada pedido de la tabla contesta el código, el JSON y deja las filas de la foto (`foto_precio_referencia.json`: lo que
+      contestaban igual la App y Personas cuando la App reenviaba, `72a002b8^`); repetir un envío dice que ya estaba guardado.
   P1  guarda y lo dice; deja quién lo cambió (de la identidad firmada, no del cuerpo).
   P2  llave o identidad malas: rechazo y la fila intacta.
   P3  ficha que no existe o guardada aparte, precio mal escrito, pedido mal armado: rechazo y la fila intacta.
@@ -15,16 +15,12 @@ Postgres de prueba. Datos inventados.
 """
 import copy
 import json
-import os
 import socket
-import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -35,7 +31,6 @@ sys.path.insert(0, str(RAIZ))
 import pg_prueba  # noqa: E402
 import doble_nocodb as doble_mod  # noqa: E402
 import datos_lo_de_mercadeo as datos  # noqa: E402
-import test_lo_de_mercadeo_app as app_local  # noqa: E402
 
 LLAVE_PORTAL = "llave-portal-de-prueba"
 
@@ -409,42 +404,19 @@ class Lenta(_ConServidor):
         self.assertEqual((codigo, cuerpo["estado"], precio()), (200, "guardado", 1750), cuerpo)
 
 
-@unittest.skipUnless(app_local.APP and os.path.exists(os.path.join(app_local.APP, "server.py")),
-                     "sin PERSONAS_APP_RAMA: no hay App con que comparar")
-class ComoLaApp(unittest.TestCase):
-    """La App como está en producción: con `PERSONAS_SERVICIO_ESCRITURAS=1` valida y reenvía la escritura a Personas."""
+FOTO_P0 = json.loads((Path(__file__).resolve().parent / "foto_precio_referencia.json").read_text(encoding="utf-8"))
 
+
+class CadaPedido(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls._sirve = doble_mod.SIRVE_PERSONAS
         doble_mod.SIRVE_PERSONAS = True
         cls.s = servidor({"PERSONAS_PORTAL_LLAVE": LLAVE_PORTAL})
-        puerto = datos.puerto_libre()
-        entorno = dict(datos.LLAVES, NOCODB_BASE=cls.s.url_doble, NOCODB_TOKEN="token-de-prueba", APP_PIN="0000",
-                       NOCODB_T_PERSONAS_ANOTACIONES=doble_mod.TABLA_ANOTACIONES, PYTHONDONTWRITEBYTECODE="1",
-                       PERSONAS_SERVICIO_ESCRITURAS="1", PERSONAS_BASE=cls.s.url, PERSONAS_PORTAL_LLAVE=LLAVE_PORTAL,
-                       PATH="/usr/bin:/bin", LANG="C.UTF-8")
-        cls.app = subprocess.Popen([sys.executable, "-B", "-c", app_local.LANZADOR_APP, app_local.APP, str(puerto)],
-                                   cwd=app_local.APP, env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        cls.url_app = "http://127.0.0.1:%d" % puerto
-        for _ in range(150):
-            try:
-                urllib.request.urlopen(cls.url_app + "/", timeout=2).close()
-                return
-            except urllib.error.HTTPError:
-                return
-            except OSError:
-                if cls.app.poll() is not None:
-                    break
-                time.sleep(0.2)
-        cls.tearDownClass()
-        raise RuntimeError("la App no levantó")
 
     @classmethod
     def tearDownClass(cls):
         doble_mod.SIRVE_PERSONAS = cls._sirve
-        cls.app.terminate()
-        cls.app.wait(timeout=10)
         cls.s.parar()
 
     def _una(self, url, pid, cuerpo, cab):
@@ -456,7 +428,7 @@ class ComoLaApp(unittest.TestCase):
                 salida["ficha"].pop(k, None)
         return codigo, salida, [(i, p) for i, p, _, _ in precios()]
 
-    def test_P0_la_misma_peticion_la_misma_respuesta(self):
+    def test_P0_cada_pedido_contesta_lo_de_la_foto(self):
         casos = [(2, pedido(), {}), (5, pedido(5, "900.50", "800.5"), {}), (2, pedido(nuevo="1500"), {}), (2, pedido(nuevo=""), {}),
                  (999, pedido(999), {}), (3, pedido(3, "10", ""), {}), (2, pedido(nuevo="-1"), {}), (2, pedido(nuevo="1,5"), {}),
                  (2, pedido(antes="1400"), {}), (2, pedido(pid=5), {}), (2, pedido(clave=""), {}), (2, {}, {}), (2, [1], {}),
@@ -465,24 +437,22 @@ class ComoLaApp(unittest.TestCase):
                  (2, pedido(), {"llave": "otra"}), (2, pedido(), {"llave": ""}), (2, pedido(), {"identidad": False}),
                  (2, pedido(), {"firmada_con": "otra"}), (2, pedido(), {"hace": 4000})]
         vistos = set()
-        for n, (pid, cuerpo, kw) in enumerate(casos):
-            dos = []
-            for lado, url in (("app", self.url_app), ("personas", self.s.url)):
-                c = copy.deepcopy(cuerpo)
-                if isinstance(c, dict) and c.get("clave_envio"):
-                    c["clave_envio"] = "%s-%d" % (lado, n)
-                dos.append(self._una(url, pid, c, datos.compras(**kw)))
+        self.assertEqual(len(casos), len(FOTO_P0), "la tabla de casos y la foto no tienen el mismo largo")
+        for n, ((pid, cuerpo, kw), foto) in enumerate(zip(casos, FOTO_P0)):
+            c = copy.deepcopy(cuerpo)
+            if isinstance(c, dict) and c.get("clave_envio"):
+                c["clave_envio"] = "personas-%d" % n
+            dio = self._una(self.s.url, pid, c, datos.compras(**kw))
             with self.subTest(n=n, cuerpo=cuerpo, cabeceras=kw):
-                self.assertEqual(dos[0], dos[1])
-            vistos.add((dos[1][0], dos[1][1].get("estado")))
+                self.assertEqual(json.loads(json.dumps(dio, default=float)), foto)
+            vistos.add((dio[0], dio[1].get("estado")))
         for esperado in ((200, "guardado"), (200, "sin_cambios"), (404, None), (409, None), (422, None), (400, None), (401, None),
                          (403, None)):
             self.assertIn(esperado, vistos)
-        # repetir el mismo envío: los dos dicen que ya estaba guardado
-        for lado, url in (("app", self.url_app), ("personas", self.s.url)):
-            self._una(url, 2, pedido(clave="rep-" + lado), datos.compras())
-            codigo, salida = datos.pedir(url, "POST", ruta(2), pedido(clave="rep-" + lado), datos.compras())
-            self.assertEqual((codigo, salida["estado"], salida["ya_guardado"]), (200, "guardado", True), (lado, salida))
+        # repetir el mismo envío: dice que ya estaba guardado
+        self._una(self.s.url, 2, pedido(clave="rep"), datos.compras())
+        codigo, salida = datos.pedir(self.s.url, "POST", ruta(2), pedido(clave="rep"), datos.compras())
+        self.assertEqual((codigo, salida["estado"], salida["ya_guardado"]), (200, "guardado", True), salida)
 
 
 if __name__ == "__main__":
