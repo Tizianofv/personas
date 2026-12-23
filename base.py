@@ -612,8 +612,8 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
     finally:
         con.close()
 
-# P5 (`disenos/cerrar-nocodb`): el enlace persona↔sesión (`_nc_m2m_sesiones_personas`, `L_MUSICOS` en NocoDB) se lee y se escribe en
-# Postgres, con la misma clave que usa la App (`(personas_id, sesiones_id)`). Lo que cambia es el medio: la lógica de unir y deshacer no.
+# El enlace persona↔sesión (`_nc_m2m_sesiones_personas`, `L_MUSICOS` en NocoDB) es de Sesiones. Personas lo LEE de Postgres, con la clave
+# `(personas_id, sesiones_id)`, y no lo escribe: ligar y desligar se le piden a Sesiones (`asistencias_sesiones.cambiar_enlaces`).
 PUENTE_SESIONES = "_nc_m2m_sesiones_personas"
 
 
@@ -635,43 +635,6 @@ def sesiones_de_persona(persona_id):
         raise
     except Exception as e:  # noqa: BLE001
         raise ErrorDeLecturaPg("no se pudo leer el enlace persona-sesión (%s)" % type(e).__name__) from e
-
-
-def escribir_enlace_sesion(ligar, persona_id, sesion_id):
-    """P5: liga (`ligar=True`, INSERT ... ON CONFLICT DO NOTHING: nunca duplica) o desliga (DELETE) la ficha `persona_id` con la sesión
-    `sesion_id` en el puente, en una transacción. Mismos errores que `_escribir_tabla_pg`: sin conexión no salió (503, no cuenta);
-    una falla después de mandar cuenta como mandada (503)."""
-    import psycopg
-    from psycopg import sql
-    url = os.environ.get("DATABASE_URL", "").strip()
-    _mi_pedido.escrituras = escrituras_mandadas_en_este_pedido() + 1
-
-    def _no_salio():
-        _mi_pedido.escrituras = max(0, escrituras_mandadas_en_este_pedido() - 1)
-
-    if not url:
-        _no_salio()
-        raise ErrorDeNocodb(503, "Personas: falta DATABASE_URL; el enlace persona-sesión no se guardó")
-    try:
-        con = psycopg.connect(url, connect_timeout=10)
-    except Exception as e:  # noqa: BLE001
-        _no_salio()
-        raise ErrorDeNocodb(503, "Personas: no se pudo conectar a Postgres para el enlace persona-sesión (%s)" % type(e).__name__) from e
-    try:
-        with con:
-            with con.cursor() as cur:
-                if ligar:
-                    cur.execute(sql.SQL("INSERT INTO {} (personas_id, sesiones_id) VALUES (%s, %s) ON CONFLICT DO NOTHING").format(
-                        _puente_sesiones_sql()), (int(persona_id), int(sesion_id)))
-                else:
-                    cur.execute(sql.SQL("DELETE FROM {} WHERE personas_id = %s AND sesiones_id = %s").format(
-                        _puente_sesiones_sql()), (int(persona_id), int(sesion_id)))
-    except (psycopg.DataError, psycopg.IntegrityError, psycopg.ProgrammingError) as e:
-        raise ErrorDeNocodb(400, "Personas: Postgres rechazó el enlace persona-sesión (%s)" % type(e).__name__) from e
-    except Exception as e:  # noqa: BLE001 — se mandó y no se sabe si quedó: cuenta como mandada
-        raise ErrorDeNocodb(503, "Personas: no se pudo guardar el enlace persona-sesión (%s)" % type(e).__name__) from e
-    finally:
-        con.close()
 
 
 # Copiado de mercadeo.py:1321 (en la App, server.py lo re-exporta).

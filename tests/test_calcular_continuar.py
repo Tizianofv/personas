@@ -60,8 +60,8 @@ class CorridaCon(gf.Corrida):
 
     def __init__(self, falla=None, **kw):
         super().__init__(**kw)
-        if falla and falla[0] == "PUENTE":       # P5: `("PUENTE", ligar, cuál vez)`: la escritura del puente de sesiones cae
-            self.falla_puente = [falla[1], falla[2], 0]
+        if falla and falla[0] == "PUENTE":       # `("PUENTE", ligar, cuál vez)`: el pedido de enlaces a Sesiones que lleva esa acción cae
+            self.sesiones.falla_enlaces = ["ligar" if falla[1] else "desligar", falla[2], 0]
         elif falla:
             _con_falla(self.doble, *falla)
 

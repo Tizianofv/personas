@@ -9,6 +9,9 @@ App de verdad):
   · POST /api/asistencias  cabecera X-Personas-Registro-Escritura-Llave            → 201 {ok, Id, ya_estaba: false} | 200 {ok, Id, ya_estaba: true} | 401 | 400
   · DELETE /api/asistencias/<Id> (sin cuerpo) cabecera X-Personas-Registro-Escritura-Llave SIEMPRE → 200 {ok: true} | 404 {error:
     "Esa asistencia ya no existe."} | 401 | 503 solo_lectura. Borra la fila (y su enlace, que aquí no existe).
+  · POST /api/asistencias/enlaces  la misma llave de escritura, {cambios: [{accion, persona_id, sesion_id}]} → 200 {ok, ligados, desligados}
+    | 400 | 401 | 404 {personas_no_existen, sesiones_no_existen} | 503. Todos o ninguno, en el puente del Postgres de prueba (`pg_prueba`),
+    que es donde Personas lo lee. La puerta de verdad la prueba `tests/test_enlaces_puerta_real.py`.
   · la llave se mira ANTES de leer el cuerpo; sin llave o con otra, nada se lee ni se escribe.
 
 Las filas viven en `filas`, la MISMA lista que el doble de NocoDB usa para `asistencias` (`tablas[T_ASISTENCIAS]`): lo que escribe
@@ -70,6 +73,10 @@ class DobleSesiones:
         self.peticiones = []         # el método de cada pedido que llegó (también los rechazados por llave)
         self.cortes = 0
         self.falla_en = None         # (metodo, cuál vez): esa vez responde 500 SIN guardar (la base no contesta), como `_con_falla`
+        self.sesiones_muertas = set()      # sesiones que ya no existen: ligarlas da 404 con la lista
+        self.personas_que_no_existen = set()
+        self.falla_enlaces = None          # [accion, cuál vez, veces vistas]: ese pedido de enlaces contesta 503 sin guardar nada
+        self.sin_puerta_de_enlaces = False     # una Sesiones sin la puerta: 404 sin listas
         self.falla_escritura_503 = False   # las escrituras contestan 503 «no se guardó nada» (la base de Sesiones cae): como el real
         self._cuenta = 0
         self.duenos = None           # el doble de los dueños (P7): las rutas /api/servicio/ las contesta él, en este mismo servidor
@@ -110,6 +117,38 @@ class DobleSesiones:
             elif cuerpo.get("origen", "persona") == "persona":
                 f["confirmada_por"] = cuerpo.get("registrado_por") or "una persona"
 
+    def _enlaces(self, cuerpo):
+        import pg_prueba
+        import psycopg
+        cambios = cuerpo.get("cambios") if isinstance(cuerpo, dict) else None
+        if not isinstance(cambios, list) or not cambios or len(cambios) > 2000 or not all(
+                isinstance(c, dict) and c.get("accion") in ("ligar", "desligar")
+                and all(type(c.get(k)) is int and 0 < c[k] < 2 ** 31 for k in ("persona_id", "sesion_id")) for c in cambios):
+            return 400, {"error": "cambios mal armados"}
+        parejas = {}
+        for c in cambios:
+            if parejas.setdefault((c["persona_id"], c["sesion_id"]), c["accion"]) != c["accion"]:
+                return 400, {"error": "la misma pareja para ligar y para desligar"}
+        if self.falla_enlaces and any(c["accion"] == self.falla_enlaces[0] for c in cambios):
+            self.falla_enlaces[2] += 1
+            if self.falla_enlaces[2] == self.falla_enlaces[1]:
+                return 503, {"error": "doble: la base no contesta", "solo_lectura": True, "sin_confirmar": False}
+        personas = sorted({p for (p, _s), a in parejas.items() if a == "ligar" and p in self.personas_que_no_existen})
+        sesiones = sorted({s for (_p, s), a in parejas.items() if a == "ligar" and s in self.sesiones_muertas})
+        if personas or sesiones:
+            return 404, {"error": "no existen", "personas_no_existen": personas, "sesiones_no_existen": sesiones}
+        tabla = '"%s"."%s"' % (pg_prueba.ESQUEMA, pg_prueba.PUENTE_SESIONES)
+        ligados = desligados = 0
+        with psycopg.connect(pg_prueba.url(), connect_timeout=10) as con, con.cursor() as cur:
+            for (p, s), a in parejas.items():
+                if a == "ligar":
+                    cur.execute("INSERT INTO " + tabla + " (personas_id, sesiones_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", (p, s))
+                    ligados += cur.rowcount
+                else:
+                    cur.execute("DELETE FROM " + tabla + " WHERE personas_id = %s AND sesiones_id = %s", (p, s))
+                    desligados += cur.rowcount
+        return 200, {"ok": True, "ligados": ligados, "desligados": desligados}
+
     def _borrar(self, id_asistencia):
         for f in self.filas:
             if str(f.get("Id")) == str(id_asistencia):
@@ -140,6 +179,13 @@ class DobleSesiones:
                 return 400, {"error": "falta persona_id (un número)"}, False
             return 200, self._leer(persona), False
         cuerpo = cuerpo_crudo()
+        if id_ruta == "enlaces" and metodo == "POST":
+            if self.sin_puerta_de_enlaces:
+                return 404, {"error": "no encontrado"}, False
+            if self.falla_escritura_503:
+                return 503, {"error": "no se pudo guardar", "solo_lectura": True, "sin_confirmar": False}, False
+            codigo, datos = self._enlaces(cuerpo)
+            return codigo, datos, self.corte_tras_guardar and codigo == 200
         if metodo == "DELETE" and id_ruta is None:
             return 405, {"error": "doble: DELETE sin Id"}, False
         if self.falla_en and self.falla_en[0] == metodo:

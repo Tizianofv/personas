@@ -75,6 +75,10 @@
   }
 
   // Un fallo de escritura. El 502 `sin_confirmar` (el pedido ya salió y no se sabe si quedó) no trae `error`: se dice aparte.
+  // Unir o deshacer puede dejar sin mover enlaces a sesiones que Sesiones dice que ya no existen: se dice cuántos.
+  function colaSinSesion(r) { var n = ((r && r.sesiones_que_no_existen) || []).length; return n ? "&sinsesion=" + n : ""; }
+  function notaSinSesion(n) { return n > 0 ? " Ojo: " + n + " sesión(es) de estas fichas ya no existen: ese enlace no se pasó de ficha." : ""; }
+
   function textoDeEscritura(err) {
     if (err && err.data && err.data.sin_confirmar === true) return "No se pudo confirmar si quedó hecho. Abre la ficha y mira cómo quedó antes de repetirlo.";
     return textoDeFallo(err);
@@ -599,7 +603,7 @@
     var HECHOS = { unir: "Unidas: quedó una sola ficha.", continuar: "Unión terminada: quedó una sola ficha.",
                    deshacer: "Unión deshecha: cada ficha volvió a estar sola.", devolver: "Devuelta. Vuelve a salir en la lista, con su mismo número de ficha." };
     var hecho = new URLSearchParams(location.search).get("hecho");
-    if (hecho && Object.prototype.hasOwnProperty.call(HECHOS, hecho)) mensajeHecho = HECHOS[hecho];
+    if (hecho && Object.prototype.hasOwnProperty.call(HECHOS, hecho)) mensajeHecho = HECHOS[hecho] + notaSinSesion(Number(new URLSearchParams(location.search).get("sinsesion")));
     api("/ui/api/yo").then(function (r) {
       puedeBorrar = !!(r && Array.isArray(r.permisos) && r.permisos.indexOf("borrar_fichas") !== -1);
       if (st.dato && modo === "ficha") pintar();
@@ -669,7 +673,7 @@
       st.enviando = true; st.mensaje = null; pintar();
       api(ruta, { method: "POST", body: JSON.stringify(cuerpo) }).then(function (r) {
         if (!r || r.ok !== true) { st.enviando = false; st.mensaje = { tipo: "error", texto: "La respuesta del servidor no confirma que se hizo. Abre la ficha y mira cómo quedó." }; return pintar(); }
-        location.replace("/personas/" + encodeURIComponent(destino) + "?hecho=" + hecho_);
+        location.replace("/personas/" + encodeURIComponent(destino) + "?hecho=" + hecho_ + colaSinSesion(r));
       }, function (err) {
         st.enviando = false; st.mensaje = { tipo: "error", texto: textoDeEscritura(err) }; pintar();
       });
@@ -822,7 +826,7 @@
       api(API + "/" + encodeURIComponent(st.dato.id) + "/unir", { method: "POST",
         body: JSON.stringify(Object.assign({ otra: U.otra.Id, queda: r.queda.id, resoluciones: resol, clave: U.clave }, U.aviso ? { aviso: U.aviso } : {})) }).then(function (res) {
         if (!res || res.estado !== "unida") { U.enviando = false; U.errorEnvio = "La respuesta del servidor no confirma que se unió. Abre la ficha y mira cómo quedó antes de repetirlo."; return pintarUnir(); }
-        location.replace("/personas/" + encodeURIComponent(r.queda.id) + "?hecho=unir");
+        location.replace("/personas/" + encodeURIComponent(r.queda.id) + "?hecho=unir" + colaSinSesion(res));
       }, function (err) {
         U.enviando = false; U.errorEnvio = textoDeEscritura(err); pintarUnir();
       });
@@ -1061,7 +1065,7 @@
       st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
       api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra, aviso: a.clave }) }).then(function (r) {
         st.enviando = false;
-        if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola.";
+        if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola." + notaSinSesion((r.sesiones_que_no_existen || []).length);
         else if (r && r.ok === true) st.error = "La unión quedó a medias. Abre la ficha y repite «Deshacer la unión» para terminarla.";
         else st.error = "La respuesta del servidor no confirma que se deshizo: no des por hecho que quedó así.";
         cargar();

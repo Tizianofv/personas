@@ -139,10 +139,6 @@ class Corrida:
             mock.patch.object(base, "hoy_str", lambda: FECHA),
             mock.patch.object(personas, "_ahora_utc", lambda: AHORA),
         ]
-        # P5: el enlace persona↔sesión va al puente de Postgres; el espía deja pasar la escritura de verdad y la anota en los pedidos.
-        self.falla_puente = None           # [ligar, cuál vez, veces vistas]: la escritura del puente cae antes de tocar la base
-        self.parches.append(mock.patch.object(base, "escribir_enlace_sesion", self._puente_espia(base.escribir_enlace_sesion)))
-
     def __enter__(self):
         for p in self.parches:
             p.start()
@@ -157,24 +153,15 @@ class Corrida:
         _limpiar_caches()
         return False
 
-    def _puente_espia(self, original):
-        """La escritura del enlace persona↔sesión (P5). Si `falla_puente` casa, cae (503) antes de tocar la base. Si no, la escritura de
-        verdad, y el pedido queda en `doble.pedidos` en su orden, en la forma de un enlace de NocoDB (`escrituras()` la lee así)."""
-        corrida = self
-
-        def espia(ligar, persona_id, sesion_id):
-            falla = corrida.falla_puente
-            if falla is not None and falla[0] == bool(ligar):
-                falla[2] += 1
-                if falla[2] == falla[1]:
-                    raise base.ErrorDeNocodb(503, "falla a propósito en el puente de sesiones")
-            original(ligar, persona_id, sesion_id)
-            corrida.doble.pedidos.append({"metodo": "POST" if ligar else "DELETE", "ruta": "puente_sesiones", "query": {}, "cuerpo": None,
-                                          "origen": "puente", "persona": int(persona_id), "sesion": int(sesion_id)})
-        return espia
-
     def _anotar_sesiones(self, metodo, ruta, cuerpo, codigo):
         """Una escritura de Sesiones, en la forma de NocoDB que lee `escrituras()` (la tabla de asistencias, sin enlace)."""
+        if ruta == doble_sesiones.RUTA + "/enlaces":
+            # El enlace persona↔sesión, por Sesiones: un pedido con todos los cambios. `escrituras()` los lee uno por uno, con la forma
+            # de un enlace de NocoDB, que es como los dice el cálculo.
+            for x in (cuerpo["cambios"] if codigo == 200 else []):
+                self.doble.pedidos.append({"metodo": "POST" if x["accion"] == "ligar" else "DELETE", "ruta": "puente_sesiones", "query": {},
+                                           "cuerpo": None, "origen": "puente", "persona": x["persona_id"], "sesion": x["sesion_id"]})
+            return
         self.doble.pedidos.append({"metodo": metodo, "ruta": ruta, "query": {}, "cuerpo": cuerpo, "origen": "sesiones", "codigo": codigo})
 
     def escrituras(self):
@@ -187,7 +174,7 @@ class Corrida:
             if p.get("origen") == "caja":            # los pagos: un pedido a la puerta de Caja, con sus cambios
                 filas.append({"tabla": "pagos", "metodo": "POST", "enlace": "caja:pagos", "valores": {"cambios": p["cuerpo"]}})
                 continue
-            if p.get("origen") == "puente":          # P5: el enlace persona↔sesión, en el puente de Postgres, con la forma del enlace de NocoDB
+            if p.get("origen") == "puente":          # el enlace persona↔sesión (pedido a Sesiones), con la forma del enlace de NocoDB
                 filas.append({"tabla": NOMBRE_DE_TABLA[base.T_SESIONES], "metodo": p["metodo"], "enlace": NOMBRE_DE_ENLACE[base.L_MUSICOS],
                               "valores": {"registro": p["sesion"], "ligados": [p["persona"]]}})
                 continue

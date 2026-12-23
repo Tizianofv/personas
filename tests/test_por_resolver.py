@@ -375,7 +375,7 @@ class TestGuion(unittest.TestCase):
             self.assertNotRegex(p.stdout, r"\d{9,}")
             # Las conexiones del guion no pueden escribir: con el guion importado, Postgres rechaza una escritura.
             escribe = ("import sys, runpy; runpy.run_path(%r); import base\n"
-                       "try:\n    base.escribir_enlace_sesion(True, 1, 1); print('ESCRIBIO')\n"
+                       "try:\n    base.escribir_columnas_de_ficha({'Id': 1, 'caras': '[]'}); print('ESCRIBIO')\n"
                        "except base.ErrorDeNocodb as e:\n    print('RECHAZADA', type(e.__cause__).__name__)\n" % str(GUION))
             q = subprocess.run([sys.executable, "-B", "-c", escribe], env=entorno, capture_output=True, text=True, timeout=60, cwd=str(RAIZ))
             self.assertIn("RECHAZADA ReadOnlySqlTransaction", q.stdout, q.stdout + q.stderr[-600:])

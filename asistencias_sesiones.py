@@ -15,6 +15,9 @@ rutas que Sesiones publicó (commit `abcbc2aa`, `server.py` → `asistencias_ser
     asistencia y su enlace persona↔sesión); 404 si ya no existe; 503 con `sin_confirmar` (puede o no haber quedado: se relee).
     Su presencia decide la ruta: sin esa cabecera la App lo trata como pedido de la pantalla. (Forma de la rama
     `trabajo/asistencias-borrar-llave` del repo registro, en revisión; publicada no está aún.)
+  · `POST /api/asistencias/enlaces` `{cambios: [{accion: "ligar"|"desligar", persona_id, sesion_id}]}`  cabecera
+    `X-Personas-Registro-Escritura-Llave`  → 200 `{ok: true, ...}`: quién estuvo en qué sesión, todos los cambios o ninguno
+    (`cambiar_enlaces`). El enlace es de Sesiones: Personas no lo escribe. Contrato: `disenos/mudanza-cierre/ENLACE-PERSONA-SESION.md`.
   · `PATCH /api/asistencias` NO lo usa Personas: la unión necesita la copia con el nombre de la que queda (decisión de la sala).
 
 Las llaves salen de `base` (`PERSONAS_LECTURA_LLAVE`, `PERSONAS_REGISTRO_ESCRITURA_LLAVE`) y la dirección de `base.SESIONES_BASE`.
@@ -34,6 +37,7 @@ import urllib.request
 import base as _base
 
 RUTA = "/api/asistencias"
+RUTA_ENLACES = "/api/asistencias/enlaces"
 # Los campos que la cámara (programa Reconocimiento) le suma a una asistencia (CONTRATOS.md 2.4). Todos opcionales: una Sesiones que
 # todavía no los manda en el GET ni los lee en el POST sigue igual. Personas los copia en toda copia de asistencia, tal como llegan.
 CAMPOS_CAMARA = ("participacion", "origen", "confirmada_por", "confirmada_el", "enlaces_camara")
@@ -61,6 +65,10 @@ class SesionesRechazo(RuntimeError):
         super().__init__("Sesiones contestó %s" % codigo)
         self.codigo = codigo
         self.cuerpo = cuerpo
+
+
+class SesionesSinPersona(SesionesRechazo):
+    """Sesiones dice que una ficha que se quería ligar no existe (404 con `personas_no_existen`). No cambió nada."""
 
 
 def _pedir(metodo, cabecera, llave, query=None, cuerpo=None, ruta=RUTA):
@@ -112,6 +120,38 @@ def leer_todas():
     if not isinstance(datos, list) or not all(isinstance(f, dict) for f in datos):
         raise SesionesNoContesto("Sesiones no mandó la lista completa de asistencias")
     return datos
+
+
+def cambiar_enlaces(cambios):
+    """Liga y desliga en el enlace persona↔sesión por Sesiones. `cambios` = `[(accion, persona_id, sesion_id)]`, `accion` "ligar" o
+    "desligar": todos en un pedido, todos o ninguno, y repetirlo no duplica. Sin cambios no se llama.
+
+    Devuelve las sesiones que Sesiones dice que no existen (o están borradas) y que por eso NO se tocaron: de ellas se quita del
+    pedido el ligar y también el desligar, y se repite con el resto. Este pedido no quita un enlace viejo a una sesión que ya
+    no está. Solo un 200 `{ok: true}` es «quedó»; todo lo demás levanta (`SesionesSinPersona`, `SesionesRechazo`,
+    `SesionesNoContesto`, `SesionesSinLlave`)."""
+    pendientes = [{"accion": a, "persona_id": int(p), "sesion_id": int(s)} for a, p, s in cambios]
+    no_existen = set()
+    while pendientes:
+        try:
+            _codigo, datos = _pedir("POST", "X-Personas-Registro-Escritura-Llave", _base.PERSONAS_REGISTRO_ESCRITURA_LLAVE,
+                                    cuerpo={"cambios": pendientes}, ruta=RUTA_ENLACES)
+        except SesionesRechazo as e:
+            if e.codigo != 404 or not isinstance(e.cuerpo, dict):
+                raise
+            if e.cuerpo.get("personas_no_existen"):
+                raise SesionesSinPersona(e.codigo, e.cuerpo) from None
+            dichas = e.cuerpo.get("sesiones_no_existen") or []
+            faltan = {c["sesion_id"] for c in pendientes if c["accion"] == "ligar" and c["sesion_id"] in dichas}
+            if not faltan:                  # 404 sin las listas: esa Sesiones no tiene la puerta
+                raise
+            no_existen |= faltan
+            pendientes = [c for c in pendientes if c["sesion_id"] not in faltan]
+            continue
+        if not isinstance(datos, dict) or datos.get("ok") is not True:
+            raise SesionesNoContesto("Sesiones no confirmó el cambio de los enlaces")
+        break
+    return no_existen
 
 
 def cuerpo_de_alta(sesion_id, persona_id, checkin_at, titulo, registrado_por, camara=None):
