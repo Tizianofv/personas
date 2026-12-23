@@ -136,11 +136,11 @@ class Intermedio:
 
             do_GET = do_POST = do_DELETE = _atender
 
-        class S(http.server.ThreadingHTTPServer):
+        class ServidorDePrueba(http.server.ThreadingHTTPServer):
             request_queue_size = 64
             daemon_threads = True
 
-        self.servidor = S(("127.0.0.1", 0), M)
+        self.servidor = ServidorDePrueba(("127.0.0.1", 0), M)
         threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
         self.url = "http://127.0.0.1:%d" % self.servidor.server_address[1]
 
