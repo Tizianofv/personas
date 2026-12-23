@@ -53,6 +53,12 @@ def candado_del_modulo(arbol):
     return {"funciones": funciones, "constantes": constantes}
 
 
+def al_interprete_de_ahora(forma):
+    """La misma forma, con cada texto vuelto a escribir por el `ast.unparse` del intérprete que corre. La foto guarda texto, y ese
+    texto cambia de una versión de Python a otra sin que cambie el código (3.9 escribe `for (k, e) in`; 3.14, `for k, e in`)."""
+    return {grupo: {nombre: ast.unparse(ast.parse(texto)) for nombre, texto in forma[grupo].items()} for grupo in forma}
+
+
 def candado_de_la_app(arbol):
     """La forma del candado de la App (`server.py`): las funciones de módulo y `Handler.una_vez` (sin `self`, con sus parámetros
     renombrados a los del programa)."""

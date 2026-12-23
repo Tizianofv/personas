@@ -553,7 +553,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
         """Compara las funciones y constantes NOMBRADAS del candado. NO compara el enlace a nivel de módulo de `copy`, `time`,
         `hashlib`, `json` y `threading`: reasignarlos queda fuera (frontera declarada; la burla SH pasa esta prueba)."""
         arbol = ast.parse((RAIZ / "personas_portal_escritura.py").read_text(encoding="utf-8"))
-        self.assertEqual(candado.candado_del_modulo(arbol), self.foto["candado_de_la_app"])
+        self.assertEqual(candado.candado_del_modulo(arbol), candado.al_interprete_de_ahora(self.foto["candado_de_la_app"]))
 
     def test_B1_no_hay_usos_de_una_vez_fuera_de_los_sitios(self):
         """Ve `Name`, `Attribute`, `alias` y `FunctionDef`. NO ve accesos por cadena (`globals()[...]`, `getattr`): pasan (la burla
