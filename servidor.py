@@ -104,7 +104,8 @@ lo porta `personas_cuadro.py` desde la pieza 3c (`CuadroPersonas`, `cuadro_rengl
 MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/personas/mercadeo/baja` y `POST /api/servicio/personas/mercadeo/foto`,
 con la cabecera X-Personas-Mercadeo-Llave (PERSONAS_MERCADEO_LLAVE), mirada antes del cuerpo. Son las funciones `baja_de_natalia` y
 `foto_de_natalia` de la App (`Handler.mercadeo_baja` y `Handler.mercadeo_foto` en `8c9d21a`); las anotaciones de baja, foto y permiso las
-escribe `anotar_permiso` / `anotar_foto`. Respuestas y escrituras: `contrato_dorado/mercadeo.json`. Desde el 22-dic-2026 Natalia tiene
+escribe `anotar_permiso` / `anotar_foto`. Respuestas y escrituras: `contrato_dorado/mercadeo.json`. El programa Mercadeo pide por ficha, con
+X-Personas-Mercadeo-Quien además de la llave: `.../mercadeo/ficha/baja`, `.../ficha/quitar-baja` y `.../ficha/foto`. Desde el 22-dic-2026 Natalia tiene
 esa llave y pide la baja directo aquí.
 
 LA MEMORIA DE NATALIA (P8a-1, `personas_memoria.py`): `POST /api/servicio/personas/memoria` con `{"id", "base", "cambios"}`, cabecera
@@ -188,6 +189,13 @@ MERCADEO_RUTAS = {
     "/api/servicio/personas/mercadeo/baja": personas_mercadeo.baja,
     "/api/servicio/personas/mercadeo/foto": personas_mercadeo.foto,
 }
+# Lo que pide el programa Mercadeo desde su pantalla, por ficha: misma llave que arriba y además quién aprieta el botón (cabecera).
+MERCADEO_FICHA_RUTAS = {
+    "/api/servicio/personas/mercadeo/ficha/baja": personas_mercadeo.baja_de_ficha,
+    "/api/servicio/personas/mercadeo/ficha/quitar-baja": personas_mercadeo.quitar_baja_de_ficha,
+    "/api/servicio/personas/mercadeo/ficha/foto": personas_mercadeo.foto_de_ficha,
+}
+ERROR_QUIEN_MERCADEO = {"ok": False, "estado": "pedido_malo", "error": "Falta saber quién anota. No se anotó nada."}
 # La memoria de Natalia (P8a-1, `personas_memoria.py`): llave propia, NO la del portal ni la de la entrada. Vacía, la ruta nace cerrada (401).
 LLAVE_PERSONAS_NATALIA = os.environ.get("PERSONAS_NATALIA_LLAVE", "").strip()
 MEMORIA_RUTA = "/api/servicio/personas/memoria"
@@ -741,6 +749,13 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._enviar(401, ERROR_LLAVE)
             codigo, cuerpo = MERCADEO_RUTAS[ruta](self._pedido())
             return self._enviar(codigo, cuerpo)
+        if ruta in MERCADEO_FICHA_RUTAS:
+            if not lucy_llave_valida(self.headers.get("X-Personas-Mercadeo-Llave"), LLAVE_PERSONAS_MERCADEO):
+                return self._enviar(401, ERROR_LLAVE)
+            quien = quien_de_la_cabecera(self.headers.get("X-Personas-Mercadeo-Quien"))
+            if not quien:
+                return self._enviar(400, ERROR_QUIEN_MERCADEO)
+            return self._enviar(*MERCADEO_FICHA_RUTAS[ruta](self._pedido(), quien))
         if ruta in ESCRITURA_RUTAS:
             # La llave de escrituras se mira ANTES de leer el cuerpo (como `personas_escritura_post` de la App).
             if not lucy_llave_valida(self.headers.get("X-Personas-Registro-Escritura-Llave"), LLAVE_PERSONAS_ESCRITURA_REGISTRO):

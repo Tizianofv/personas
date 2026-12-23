@@ -62,7 +62,7 @@ def rutas_del_servidor():
         rutas.add(("POST", ruta))
     for ruta in servidor.ESCRITURA_RUTAS:
         rutas.add(("POST", ruta))
-    for ruta in servidor.MERCADEO_RUTAS:
+    for ruta in list(servidor.MERCADEO_RUTAS) + list(servidor.MERCADEO_FICHA_RUTAS):
         rutas.add(("POST", ruta))
     for ruta in (servidor.PROYECTOS_BUSCAR_RUTA, servidor.PROYECTOS_NOMBRES_RUTA, servidor.TEXTOS_RUTA, servidor.ENTRADA_RUTA,
                  servidor.BUSCAR_TEXTO_RUTA, servidor.OPCIONES_RUTA, servidor.COLUMNAS_RUTA,

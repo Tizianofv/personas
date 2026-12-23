@@ -5719,7 +5719,7 @@ def _anotar_leer(ficha_id, tabla, previstas=None):
     return leido
 
 
-def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None):
+def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None, solo_quitar_baja=False):
     """Anota el permiso (`sin_preguntar` | `si` | `no` | `baja`) de la persona de la ficha `ficha_id`. Devuelve `(codigo, dict)`. El orden:
       1. Se valida el pedido (`_anotar_pedido`), sin leer ni escribir: 400. Sin la variable de la tabla: 503 `sin_tabla`.
       2. Se lee el grupo de la ficha (ella más las que hoy están unidas a ella; la ficha propia, una unida a otra o la que sobró dan el mismo grupo).
@@ -5743,6 +5743,8 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None):
     (medido por el testigo el 13-oct-2026). Cada pedido, repetido o no, se contesta leyendo ahora. Un reenvío (misma `clave_envio` o no; esa clave se acepta y se
     ignora) no escribe dos veces: si lo pedido ya es verdad contesta `ya_estaba`, y si no, `visto` ya no coincide (el primer envío cambió el renglón) y contesta 409 `cambio`
     con el estado de ahora. Un envío que quedó en `sin_confirmar` se puede reintentar: escribe si hace falta.
+    `solo_quitar_baja` (lo usa la ruta de Mercadeo «quitar la baja»): solo escribe si hay una baja que quitar (el grupo lee `baja`, o lee `sin_preguntar` y a alguna
+    ficha suelta le queda una). Sin ella, bajo los mismos candados y sin escribir: 200 `ya_estaba` si el grupo lee `sin_preguntar`, 409 `no_hay_baja` si lee `si` o `no`.
     «Ya estaba» y «anotado» siempre traen `mercadeo`, el estado releído. Un 409 trae el estado actual para que la pantalla se ponga al día.
     FRONTERAS: (a) los candados son de ESTE proceso; con más de una réplica dos personas anotando a la vez en réplicas distintas no se serializan
     (el segundo pedido igual se ve con `visto` viejo si el primero ya escribió, pero no hay candado que lo garantice); (b) un `POST` rechazado por NocoDB se
@@ -5790,6 +5792,10 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None):
                 return _anotar_no_se_supo(_NoSeSupo(propio["motivo"]))
             propios[i] = propio["permiso"]
         faltan = [i for i in sorted(grupo) if propios[i] != valor]       # las fichas que NO leen lo pedido
+        if solo_quitar_baja and estado["permiso"] != "baja" and not (estado["permiso"] == "sin_preguntar" and "baja" in propios.values()):
+            if estado["permiso"] == "sin_preguntar":
+                return 200, {"ok": True, "estado": "ya_estaba", "mercadeo": estado}
+            return _anotar_no(409, "no_hay_baja", "Esta persona no tiene una baja que quitar. " + _ANOTAR_SIN, mercadeo=estado, motivo="no_hay_baja")
         if estado["permiso"] == valor and not faltan:
             return 200, dict({"ok": True, "estado": "ya_estaba", "mercadeo": estado}, **({"escrituras": []} if solo_contar else {}))
         # COMPLETAR: la persona (el grupo) ya lee lo pedido pero alguna ficha suelta no. Completar no cambia lo que el grupo lee (el renglón más nuevo ya es lo pedido),
@@ -5849,16 +5855,22 @@ FORMULARIO_PERMISO_QUIEN = "natalia"
 FORMULARIO_PERMISO_CANAL = "formulario"
 
 
-def anotar_permiso_de_formulario(ficha_id, canal=FORMULARIO_PERMISO_CANAL):
-    """`anotar_permiso(si, canal, quien natalia)` en la ficha `ficha_id`. El canal lo pone quien llama: `formulario` (F6-2) o `web` (W2, `ENTRADA_PERMISO_CANAL`).
-    Devuelve `(codigo, dict)` igual que `anotar_permiso`."""
+def anotar_permiso_sin_visto(ficha_id, cuerpo, quien, **como):
+    """`anotar_permiso` para quien no tiene una pantalla con el `visto` delante: se prueba `null` y, si la respuesta es el 409 «cambió mientras
+    lo mirabas», se repite UNA vez con el renglón que manda hoy. No agrega `confirmo`: quitar una baja sigue pidiéndolo."""
     visto = None
-    for _intento in range(2):                       # UNA sola llamada a `anotar_permiso` en el código: la repetición es este bucle
-        codigo, datos = anotar_permiso(ficha_id, {"valor": "si", "canal": canal, "visto": visto}, FORMULARIO_PERMISO_QUIEN)
+    for _intento in range(2):
+        codigo, datos = anotar_permiso(ficha_id, dict(cuerpo, visto=visto), quien, **como)
         if not (codigo == 409 and datos.get("motivo") == "cambio_mientras_mirabas" and isinstance(datos.get("mercadeo"), dict)):
             break
         visto = datos["mercadeo"].get("renglon_visto")
     return codigo, datos
+
+
+def anotar_permiso_de_formulario(ficha_id, canal=FORMULARIO_PERMISO_CANAL):
+    """`anotar_permiso(si, canal, quien natalia)` en la ficha `ficha_id`. El canal lo pone quien llama: `formulario` (F6-2) o `web` (W2, `ENTRADA_PERMISO_CANAL`).
+    Devuelve `(codigo, dict)` igual que `anotar_permiso`."""
+    return anotar_permiso_sin_visto(ficha_id, {"valor": "si", "canal": canal}, FORMULARIO_PERMISO_QUIEN)
 
 
 # ---------- LAS ANOTACIONES DE PERSONAS — PIEZA 5: LA BAJA QUE LLEGA DE NATALIA (Campañas A5) ----------
@@ -5909,15 +5921,9 @@ def _baja_fichas_de(identidad):
 
 
 def _baja_anotar_una(ficha, dicho_el, solo_contar=False, previstas=None):
-    """`anotar_permiso(baja)` en esa ficha. Sin `visto` del que llama: se prueba `null` y, si la respuesta es el 409 «cambió» con el renglón que manda hoy, se repite una vez con ese."""
-    visto = None
-    for _intento in range(2):                       # UNA sola llamada a `anotar_permiso` en el código: la repetición es este bucle
-        codigo, datos = anotar_permiso(ficha, {"valor": "baja", "canal": "whatsapp", "dicho_el": dicho_el, "visto": visto}, BAJA_NATALIA_QUIEN,
-                                       solo_contar=solo_contar, previstas=previstas)
-        if not (codigo == 409 and datos.get("motivo") == "cambio_mientras_mirabas" and isinstance(datos.get("mercadeo"), dict)):
-            break
-        visto = datos["mercadeo"].get("renglon_visto")
-    return codigo, datos
+    """`anotar_permiso(baja)` en esa ficha, sin `visto` del que llama (`anotar_permiso_sin_visto`)."""
+    return anotar_permiso_sin_visto(ficha, {"valor": "baja", "canal": "whatsapp", "dicho_el": dicho_el}, BAJA_NATALIA_QUIEN,
+                                    solo_contar=solo_contar, previstas=previstas)
 
 
 def baja_de_natalia(cuerpo, solo_contar=False):
@@ -5961,8 +5967,8 @@ def baja_de_natalia(cuerpo, solo_contar=False):
 # Diseño aprobado: `disenos/mercadeo-gai/DISENO.md` §6.5, §7, §11 (fila D19a) y §11.1 («Natalia no anota un permiso que el cliente no dio»).
 # Es un renglón `clase = foto` en LA MISMA tabla de anotaciones: sus columnas ya existen, así que no hay columna nueva que crear. `valor` es `si` o `no`;
 # sin renglón de foto la ficha dice «no se sabe» (`foto.valor` = None), nunca «no».
-# Lo escribe SOLO `anotar_foto`, y lo llama solo `foto_de_natalia`, detrás de la llave de Mercadeo (`Handler.mercadeo_foto`, `POST /api/servicio/mercadeo/foto`).
-# `quien` lo pone el servidor (`FOTO_NATALIA_QUIEN`), `cuando` la hora del servidor y `ficha_id` la que decide el servidor: nada de eso sale del cuerpo.
+# Lo escribe SOLO `anotar_foto`. Lo llaman `foto_de_natalia` y `personas_mercadeo.foto_de_ficha` (Mercadeo), las dos detrás de la llave de Mercadeo.
+# En `foto_de_natalia` `quien` lo pone el servidor (`FOTO_NATALIA_QUIEN`), `cuando` la hora del servidor y `ficha_id` la que decide el servidor: nada de eso sale del cuerpo.
 # No hay `visto` ni `confirmo`: el permiso de fotos no tiene baja ni pregunta previa, y gana lo último que se anotó (como el de mensajes).
 ANOTACIONES_FOTOS = ("si", "no")
 FOTO_NATALIA_QUIEN = "Natalia"
@@ -5988,7 +5994,7 @@ def _foto_pedido(cuerpo):
     return {"identidad": identidad.strip(), "valor": valor}, None
 
 
-def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None):
+def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None, nota=None):
     """Anota el permiso de fotos (`si` | `no`) de la persona de la ficha `ficha_id`. Devuelve `(codigo, dict)`. El orden (el de `anotar_permiso`, sin `visto` ni baja):
       1. `valor` y `quien` se validan sin leer (400). Sin la variable de la tabla: 503 `sin_tabla`.
       2. Se lee el grupo de la ficha (ella más las que hoy están unidas). No se pudo: 502 `no_se_pudo_saber` (404 si la ficha ya no está). Nunca se escribe sin saber.
@@ -5996,7 +6002,8 @@ def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None):
       4. «YA ESTABA»: el grupo lee `valor` y cada ficha, mirada sola, también. 200 `ya_estaba`, sin escribir.
       5. Se escribe un renglón de foto SOLO en las fichas que no leen `valor` (la de la dirección al final). El renglón nuevo es el más alto: el grupo pasa a leer `valor`.
       6. Se RELEE bajo los candados: 200 `anotado` solo si cada renglón está en la tabla con su ficha, clase, valor y quien, y el grupo lee `valor`. Si no: 502 `sin_confirmar`.
-    «Gana lo último» (`anotaciones_estado`). Sin renglón de foto, la ficha dice «no se sabe»."""
+    «Gana lo último» (`anotaciones_estado`). Sin renglón de foto, la ficha dice «no se sabe».
+    `nota` (la pone el servidor, no el pedido): desde dónde se anotó; sin ella el renglón no lleva esa columna."""
     if solo_contar and previstas is None:
         previstas = []                                  # `solo_contar` (P11-6d): contesta lo que escribiría y no escribe nada
     if valor not in ANOTACIONES_FOTOS:
@@ -6036,6 +6043,8 @@ def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None):
         if estado["foto"]["valor"] == valor and not faltan:
             return 200, dict({"ok": True, "estado": "ya_estaba", "mercadeo": estado}, **({"escrituras": []} if solo_contar else {}))
         base = {"clase": "foto", "valor": valor, "quien": quien.strip(), "cuando": _ahora_utc()}
+        if nota:
+            base["nota"] = nota
         if solo_contar:
             planeados = _planear_renglones(tabla, base, faltan, ficha, previstas, filtrar_nulos=False)
             return 200, {"ok": True, "estado": "anotado", "renglones": len(planeados), "escrituras": planeados}
