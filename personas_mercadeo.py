@@ -9,7 +9,8 @@ Cada función devuelve `(codigo, cuerpo)`, igual que la de la App, y las dos esc
 leer el cuerpo. No es la llave que la App usa con Natalia (`MERCADEO_LLAVE_SERVICIO`). Desde el 22-dic-2026 Natalia tiene
 `PERSONAS_MERCADEO_LLAVE` y pide la baja directo a este programa.
 
-Además, las tres rutas POR FICHA del programa Mercadeo (misma llave, más X-Personas-Mercadeo-Quien): `.../mercadeo/ficha/baja`,
+Además, las tres rutas POR FICHA del programa Mercadeo (llave `MERCADEO_ENVIOS_PERSONAS_LLAVE`, no la de arriba; misma cabecera, más
+X-Personas-Mercadeo-Quien): `.../mercadeo/ficha/baja`,
 `.../mercadeo/ficha/quitar-baja` y `.../mercadeo/ficha/foto`.
 
 Que el código de las funciones es el de la App (`8c9d21a`) se comprobó el 9-nov-2026 por `ast.unparse` (sin docstrings, con `S.` y `_base.`
@@ -23,7 +24,7 @@ import personas
 
 
 # ---------- LO QUE PIDE EL PROGRAMA MERCADEO DESDE SU PANTALLA: por ficha y con la persona que aprieta el botón ----------
-# Misma llave y misma escritura (`anotar_permiso`, `anotar_foto`); aquí solo se valida la forma del pedido. `quien` llega de la cabecera
+# Otra llave (`MERCADEO_ENVIOS_PERSONAS_LLAVE`) y la misma escritura (`anotar_permiso`, `anotar_foto`); aquí solo se valida la forma del pedido. `quien` llega de la cabecera
 # X-Personas-Mercadeo-Quien (lo pone Mercadeo, no el cuerpo), `cuando` lo pone el servidor y el «desde dónde» va en la `nota` del renglón.
 NOTA_DESDE_MERCADEO = "Anotado desde Mercadeo"
 _SIN = "No se anotó nada."

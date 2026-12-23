@@ -2,7 +2,9 @@
 """Lo que el programa Mercadeo pide por ficha: `POST /api/servicio/personas/mercadeo/ficha/{baja,quitar-baja,foto}`, contra Postgres de
 verdad (`pg_prueba`). Datos inventados. Corre el código de producción; los cortes se hacen con un relevo TCP entre Personas y Postgres.
 
-  R1  sin llave, con otra o con la variable vacía: 401; sin quién: 400. Nada escrito.
+  R1  la llave es MERCADEO_ENVIOS_PERSONAS_LLAVE: sin ella, con la de cualquier otro grupo (la de Natalia incluida) o con la variable vacía,
+      401; sin quién, 400. Nada escrito.
+  R1b esa llave no abre ninguna otra ruta del servidor, y la de Natalia sigue abriendo sus dos rutas.
   R2  pedido raro: 400 y nada escrito (`quien`, `nota`, `valor` de más; ficha que no es un número; canal o día malos).
   R3  la baja queda con quién, cuándo, «desde Mercadeo», canal y día; repetida, `ya_estaba` sin renglón nuevo. Alcanza a las fichas unidas.
   R4  la baja que anotó Natalia no se quita sin `confirmo` y `visto`: 409 que dice quién y desde cuándo, sin escribir; confirmada queda
@@ -33,9 +35,13 @@ import pg_prueba  # noqa: E402
 import base  # noqa: E402
 import personas  # noqa: E402
 import personas_mercadeo as pm  # noqa: E402
+import servidor  # noqa: E402
 import test_natalia_credito as nc  # noqa: E402  (el relevo que corta)
+import test_buscar_finanzas as fin  # noqa: E402  (las llaves y rutas salidas del código)
+import test_llave_finanzas_creditos as todas  # noqa: E402
 
 LLAVE = "llave-de-mercadeo-de-prueba"
+DE_NATALIA = "llave-de-natalia-de-prueba"
 QUIEN = "Rosa Peña"
 FICHAS = [{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001"}, {"Id": 2, "nombre": "Beto Prueba", "telefono": "8095550002"},
           {"Id": 3, "nombre": "Ana P.", "telefono": "8095550001", "unida_a": 1}]
@@ -81,13 +87,16 @@ class Puerta(_Base):
         import subprocess
         import time
         cls.procesos, cls.puertos = [], []
+        # cada llave que el programa lee, con un valor distinto: la de Mercadeo por ficha es solo la de envíos
+        cls.otras = {v: "valor-de-%s" % v for v in fin.variables_de_llave() + ["COMPRAS_LLAVE_SERVICIO"]}
+        cls.otras["PERSONAS_MERCADEO_LLAVE"] = DE_NATALIA
         for llave in (LLAVE, ""):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 puerto = s.getsockname()[1]
-            entorno = pg_prueba.con_url({"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
-                                         "PYTHONIOENCODING": "utf-8", "HOST": "127.0.0.1", "PORT": str(puerto), "PERSONAS_MERCADEO_LLAVE": llave,
-                                         "PERSONAS_LECTURA_LLAVE": "lectura-de-prueba", "PERSONAS_PORTAL_LLAVE": "portal-de-prueba"})
+            entorno = pg_prueba.con_url(dict(cls.otras, **{"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
+                                                           "PYTHONIOENCODING": "utf-8", "HOST": "127.0.0.1", "PORT": str(puerto),
+                                                           "MERCADEO_ENVIOS_PERSONAS_LLAVE": llave}))
             p = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             cls.procesos.append(p)
@@ -122,15 +131,35 @@ class Puerta(_Base):
     RUTAS = (("baja", {"ficha": 1}), ("quitar-baja", {"ficha": 1}), ("foto", {"ficha": 1, "valor": "si"}))
 
     def test_R1_llave_y_quien(self):
+        malas = [None, "", "otra", LLAVE + "x"] + sorted(self.otras.values())
+        self.assertIn(DE_NATALIA, malas)
+        self.assertGreaterEqual(len(malas), 15)
+        cabeceras = fin.cabeceras_de_llave()
         for ruta, cuerpo in self.RUTAS:
-            for llave in (None, "", "otra", "lectura-de-prueba", "portal-de-prueba"):
+            for llave in malas:
                 self.assertEqual(self.post(ruta, cuerpo, llave=llave)[0], 401, (ruta, llave))
-            for cabecera in ("X-Personas-Lectura-Llave", "X-Personas-Portal-Llave"):
-                self.assertEqual(self.post(ruta, cuerpo, cabecera=cabecera)[0], 401, (ruta, cabecera))
-            for llave in (None, "", LLAVE):
+            for cabecera in cabeceras:
+                if cabecera != "X-Personas-Mercadeo-Llave":
+                    self.assertEqual(self.post(ruta, cuerpo, cabecera=cabecera)[0], 401, (ruta, cabecera))
+            for llave in (None, "", LLAVE, DE_NATALIA):
                 self.assertEqual(self.post(ruta, cuerpo, llave=llave, puerto=1)[0], 401, (ruta, llave))
             for quien in (None, "", "   "):
                 self.assertEqual(self.post(ruta, cuerpo, quien=quien)[0], 400, (ruta, quien))
+        self.assertEqual(renglones(), [])
+
+    def test_R1b_la_llave_de_envios_no_abre_nada_mas(self):
+        cabeceras = {c: LLAVE for c in fin.cabeceras_de_llave()}
+        cabeceras.update({"Authorization": "Bearer " + LLAVE, "X-Personas-Ui": "1", "X-Personas-Portal-Quien": "alguien",
+                          "X-Personas-Portal-Tipo": "A", "X-Personas-Cuenta-Quien": "alguien", "X-Personas-Natalia-Quien": "alguien",
+                          "X-Personas-Mercadeo-Quien": "alguien"})
+        nuevas = {("POST", r) for r in servidor.MERCADEO_FICHA_RUTAS}
+        rutas = [r for r in todas.rutas_con_llave() + [("POST", todas.RUTA)] if r not in nuevas]
+        self.assertGreaterEqual(len(rutas), 70)
+        abiertas = [(v, r, c) for v, r in rutas
+                    for c in [todas._crudo(self.puertos[0], v, r, cabeceras, {"q": "prueba", "ids": [1], "fila": 1})[0]] if c != 401]
+        self.assertEqual(abiertas, [])
+        for ruta in servidor.MERCADEO_RUTAS:        # las de Natalia: abren con su llave como antes (400 por el pedido vacío, no 401)
+            self.assertEqual(todas._crudo(self.puertos[0], "POST", ruta, {"X-Personas-Mercadeo-Llave": DE_NATALIA})[0], 400, ruta)
         self.assertEqual(renglones(), [])
 
     def test_R2_pedidos_raros(self):

@@ -105,7 +105,7 @@ MERCADEO HACIA PERSONAS (P7, `personas_mercadeo.py`): `POST /api/servicio/person
 con la cabecera X-Personas-Mercadeo-Llave (PERSONAS_MERCADEO_LLAVE), mirada antes del cuerpo. Son las funciones `baja_de_natalia` y
 `foto_de_natalia` de la App (`Handler.mercadeo_baja` y `Handler.mercadeo_foto` en `8c9d21a`); las anotaciones de baja, foto y permiso las
 escribe `anotar_permiso` / `anotar_foto`. Respuestas y escrituras: `contrato_dorado/mercadeo.json`. El programa Mercadeo pide por ficha, con
-X-Personas-Mercadeo-Quien además de la llave: `.../mercadeo/ficha/baja`, `.../ficha/quitar-baja` y `.../ficha/foto`. Desde el 22-dic-2026 Natalia tiene
+la llave MERCADEO_ENVIOS_PERSONAS_LLAVE (misma cabecera) y X-Personas-Mercadeo-Quien: `.../mercadeo/ficha/baja`, `.../ficha/quitar-baja` y `.../ficha/foto`. Desde el 22-dic-2026 Natalia tiene
 esa llave y pide la baja directo aquí.
 
 LA MEMORIA DE NATALIA (P8a-1, `personas_memoria.py`): `POST /api/servicio/personas/memoria` con `{"id", "base", "cambios"}`, cabecera
@@ -189,7 +189,8 @@ MERCADEO_RUTAS = {
     "/api/servicio/personas/mercadeo/baja": personas_mercadeo.baja,
     "/api/servicio/personas/mercadeo/foto": personas_mercadeo.foto,
 }
-# Lo que pide el programa Mercadeo desde su pantalla, por ficha: misma llave que arriba y además quién aprieta el botón (cabecera).
+# Lo que pide el programa Mercadeo desde su pantalla, por ficha. Su llave es `base.MERCADEO_ENVIOS_PERSONAS_LLAVE` (la que Mercadeo y Personas
+# ya comparten), en la cabecera X-Personas-Mercadeo-Llave, NO `PERSONAS_MERCADEO_LLAVE` (la de las dos rutas de arriba); además, quién aprieta.
 MERCADEO_FICHA_RUTAS = {
     "/api/servicio/personas/mercadeo/ficha/baja": personas_mercadeo.baja_de_ficha,
     "/api/servicio/personas/mercadeo/ficha/quitar-baja": personas_mercadeo.quitar_baja_de_ficha,
@@ -750,7 +751,7 @@ class Manejador(BaseHTTPRequestHandler):
             codigo, cuerpo = MERCADEO_RUTAS[ruta](self._pedido())
             return self._enviar(codigo, cuerpo)
         if ruta in MERCADEO_FICHA_RUTAS:
-            if not lucy_llave_valida(self.headers.get("X-Personas-Mercadeo-Llave"), LLAVE_PERSONAS_MERCADEO):
+            if not lucy_llave_valida(self.headers.get("X-Personas-Mercadeo-Llave"), base.MERCADEO_ENVIOS_PERSONAS_LLAVE):
                 return self._enviar(401, ERROR_LLAVE)
             quien = quien_de_la_cabecera(self.headers.get("X-Personas-Mercadeo-Quien"))
             if not quien:

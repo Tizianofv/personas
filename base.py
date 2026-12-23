@@ -55,6 +55,7 @@ CAJA_TOPE_SEG = 10
 # variable que usan Natalia y la App (`MERCADEO_URL`); sin valor, la ruta nace cerrada. La llave es la de Personas para esa
 # ruta (no `PERSONAS_MERCADEO_LLAVE`, que es la otra puerta de Mercadeo hacia Personas).
 MERCADEO_URL = os.environ.get("MERCADEO_URL", "").strip().rstrip("/")
+# La misma llave abre aquí las rutas por ficha de Mercadeo (`servidor.MERCADEO_FICHA_RUTAS`).
 MERCADEO_ENVIOS_PERSONAS_LLAVE = os.environ.get("MERCADEO_ENVIOS_PERSONAS_LLAVE", "").strip()
 
 T_SESIONES = "mja78x7qcagta8z"
