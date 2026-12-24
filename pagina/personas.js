@@ -688,7 +688,7 @@
       if (!u || typeof u !== "object") return [];
       var yo = d.id, otra = u.queda === yo ? u.sobra : u.queda;
       var ruta = API + "/" + encodeURIComponent(yo);
-      var sucia = cambiados().length > 0 || st.enviando;
+      var sucia = cambiados().length > 0 || st.enviando || !!((B && B.enviando) || (U && U.enviando));
       function deshacer() { preguntaDeshacer = true; pintar(); }
       if (preguntaDeshacer) {
         var frasePreg = u.estado === "en_curso"
@@ -867,7 +867,7 @@
       if (faltan.length) nodos.push(h("p", { class: "mudo", texto: "Falta escoger en: " + faltan.map(etiquetaDe).join(", ") + "." }));
       nodos.push(h("div", { class: "fila-cab" }, [
         h("button", { type: "button", class: "btn prim", disabled: faltan.length > 0 || U.enviando, texto: "Sí, son la misma persona", onclick: function () { confirmarUnir(r); } }),
-        h("button", { type: "button", class: "btn", texto: "Cancelar", onclick: volverFicha })]));
+        h("button", { type: "button", class: "btn", disabled: U.enviando, texto: "Cancelar", onclick: volverFicha })]));
       return nodos;
     }
     function confirmarUnir(r) {
