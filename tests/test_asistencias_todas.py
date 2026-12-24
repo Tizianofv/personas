@@ -46,7 +46,7 @@ class Sesiones(unittest.TestCase):
         self.parches = [
             mock.patch.object(base, "SESIONES_BASE", self.url),
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
-            mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5),
+            mock.patch.object(base, "SESIONES_TOPE_SEG", 10),
         ]
         for p in self.parches:
             p.start()

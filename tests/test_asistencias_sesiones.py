@@ -132,12 +132,13 @@ class AsistenciasPorSesiones(unittest.TestCase):
 
     def test_A7_lenta_con_la_copia_guardada_y_continuar_no_duplica(self):
         tablas = {base.T_ASISTENCIAS: gf.asistencias((901, 12, SESION))}
-        with gf.Corrida(tablas=tablas, sesiones_kw={"lenta": True, "pausa_lenta": 1.5}) as c:
+        with gf.Corrida(tablas=tablas, sesiones_kw={"lenta": True, "pausa_lenta": 3}) as c:
             codigo, datos = personas_portal_escritura.responder("unir", gf.RUTA, ("11",), json.dumps(CUERPO).encode(), QUIEN)
             self.assertEqual(codigo, 502, datos)
             self.assertTrue(datos.get("sin_confirmar"), datos)
             self.assertEqual(len(copias(c, 11, SESION)), 1)
             c.sesiones.lenta = False
+            base.SESIONES_TOPE_SEG = 10          # ya no hay doble lento (el parche de la corrida lo devuelve al salir)
             codigo2, datos2 = personas.continuar_union(11)
             self.assertEqual(codigo2, 200, datos2)
             self.assertEqual(len(copias(c, 11, SESION)), 1, "continuar no duplica")
@@ -286,7 +287,7 @@ class BorrarEnSesiones(unittest.TestCase):
         self.parches = [mock.patch.object(base, "SESIONES_BASE", url),
                         mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
                         mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", doble_sesiones.LLAVE_ESCRITURA),
-                        mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5)]
+                        mock.patch.object(base, "SESIONES_TOPE_SEG", 10)]
         for p in self.parches:
             p.start()
 

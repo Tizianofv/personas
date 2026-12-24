@@ -134,7 +134,9 @@ class Corrida:
             mock.patch.object(base, "MERCADEO_ENVIOS_PERSONAS_LLAVE", doble_duenos.LLAVE_MERCADEO),
             mock.patch.object(base, "PERSONAS_LECTURA_LLAVE", doble_sesiones.LLAVE_LECTURA),
             mock.patch.object(base, "PERSONAS_REGISTRO_ESCRITURA_LLAVE", doble_sesiones.LLAVE_ESCRITURA),
-            mock.patch.object(base, "SESIONES_TOPE_SEG", 0.5),       # el tope de producción es 10 s; aquí, el del doble lento (1.5 s) lo pasa
+            # el tope de producción (10 s), para que una máquina cargada no se vea como «Sesiones no contestó»; solo con el doble lento
+            # se acorta a 2 s (el doble tarda 3 s).
+            mock.patch.object(base, "SESIONES_TOPE_SEG", 2 if (sesiones_kw or {}).get("lenta") else 10),
             mock.patch.object(base, "T_UNIONES_PERSONAS", T_U),
             mock.patch.object(base, "hoy_str", lambda: FECHA),
             mock.patch.object(personas, "_ahora_utc", lambda: AHORA),
