@@ -1128,7 +1128,7 @@ FICHA_NO_EDITABLES = {
     "instrumento": "es un MultiSelect (varias opciones) y la maqueta no lo trae: editarlo es otra "
                    "pantalla. Ya se edita en «Personas» (`editar_persona`).",
     "genero": "MultiSelect, no sale en la ficha.",
-    "credito": "dinero: Natalia lo resta y la App lo devuelve; no se escribe a mano (`credito_de_cliente`).",
+    "credito": "dinero: lo lleva Caja; no se escribe a mano.",
     "caras": "biométrico: solo lo escribe la cámara del check-in (`guardar_cara`).",
 }
 
@@ -1381,13 +1381,11 @@ def _contar_conversaciones(identidad):
 def medir_atado_al_telefono(viejo, fila):
     """Qué hay HOY atado al número viejo de ESTA ficha, medido en el momento. Es lo que la pantalla le dice
     a la persona antes de confirmar. Cada cifra es un entero o `None` ("no se pudo medir"):
-      · `reservas`: filas de `sesiones` con `telefono_cliente` = el número (de ahí cuelgan el crédito y los
-        comprobantes de cada reserva: `estado_credito`, `comprobantes_de_telefono`);
+      · `reservas`: filas de `sesiones` con `telefono_cliente` = el número (de ahí cuelgan los comprobantes de cada
+        reserva, y por ese número busca Caja la ficha para usar crédito en ella);
       · `mensajes`: filas de `natalia_conversaciones` con `telefono` = el número, contadas por Natalia (`_contar_conversaciones`);
-      · `credito`: el saldo de ESTA fila según Caja (`base.leer_con_credito`; se queda con la ficha; lo que se pierde es
-        encontrarlo por el número viejo: `credito_de_cliente`);
-      · `libro_en_natalia`: SIEMPRE `True` — el libro de movimientos vive en la base de Natalia y esta App no
-        puede medir cuántos movimientos tiene atados al número viejo.
+      · `credito`: el saldo de ESTA fila según Caja (`base.leer_con_credito`; se queda con la ficha);
+      · `libro_en_natalia`: SIEMPRE `True`. La pantalla ya no lo dice (el libro de movimientos es de Caja).
     Esta App no mueve nada de eso."""
     try:
         credito = round(float(fila.get("credito") or 0), 2)

@@ -227,11 +227,10 @@
     if (a.mensajes === null || a.mensajes === undefined) lineas.push("No se pudo medir cuántos mensajes del chat están con ese número.");
     else if (a.mensajes > 0) lineas.push("· " + n(a.mensajes, "mensaje del chat", "mensajes del chat"));
     if (a.credito === null || a.credito === undefined) lineas.push("No se pudo medir el crédito a favor de esta ficha.");
-    else if (a.credito > 0) lineas.push("· " + plata(a.credito) + " de crédito a favor (el saldo se queda en la ficha, pero ya no se encuentra por el número de antes)");
+    else if (a.credito > 0) lineas.push("· " + plata(a.credito) + " de crédito a favor (sigue en la ficha, pero no se podrá usar en las reservas hechas con el número de antes)");
     var medidas = lineas.filter(function (l) { return l.charAt(0) === "·"; });
     var cabeza = medidas.length ? "Lo que hoy está con el número de antes dejará de aparecerle a esta persona:" : "De lo que se pudo medir, nada está con el número de antes.";
     return "Vas a cambiar el teléfono de " + d.de + " a " + d.a + ".\n\n" + cabeza + "\n" + lineas.join("\n")
-      + "\nEl libro de movimientos del crédito vive en Natalia y esta pantalla no puede medirlo."
       + "\nEsta pantalla no mueve nada de eso.\n\n¿Cambiarlo de todos modos?";
   }
   function textoDeFallo(fallo, r) {
