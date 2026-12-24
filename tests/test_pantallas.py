@@ -201,14 +201,14 @@ class Mundo:
         entorno, comando = doble_nocodb.con_esquema_del_doble(entorno, doble_nocodb.comando_servidor(entorno))
         self.proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno,
                                         stdin=subprocess.DEVNULL, stdout=self.registro, stderr=subprocess.DEVNULL)
-        for _ in range(100):
+        for _ in range(1000):
             if self.proceso.poll() is not None:
                 raise RuntimeError("el servidor se cerró al arrancar")
             try:
                 urllib.request.urlopen("http://127.0.0.1:%d/healthz" % self.puerto, timeout=5).close()
                 return
             except OSError:
-                time.sleep(0.2)
+                time.sleep(0.02)
         raise RuntimeError("el servidor no levantó")
 
     def _anotar_asistencias(self, metodo, ruta, cuerpo, codigo):

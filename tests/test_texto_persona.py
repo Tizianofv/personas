@@ -100,14 +100,14 @@ class TextoRuta(unittest.TestCase):
         entorno = pg_prueba.con_url(entorno)
         cls.proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(100):
+        for _ in range(1000):
             if cls.proceso.poll() is not None:
                 break
             try:
                 urllib.request.urlopen("http://127.0.0.1:%d/healthz" % cls.puerto, timeout=5).close()
                 return
             except OSError:
-                time.sleep(0.2)
+                time.sleep(0.02)
         raise RuntimeError("el servidor del repo no levantó")
 
     @classmethod
@@ -197,14 +197,14 @@ class TextoLecturaCaida(unittest.TestCase):
         proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            for _ in range(100):
+            for _ in range(1000):
                 if proceso.poll() is not None:
                     break
                 try:
                     urllib.request.urlopen("http://127.0.0.1:%d/healthz" % puerto, timeout=5).close()
                     break
                 except OSError:
-                    time.sleep(0.2)
+                    time.sleep(0.02)
             req = urllib.request.Request("http://127.0.0.1:%d%s" % (puerto, RUTA), data=b'{"ids": [1]}', method="POST",
                                          headers={"Content-Type": "application/json", CABECERA_TEXTOS: LLAVE_TEXTOS})
             try:
@@ -241,14 +241,14 @@ class TextoSinLlave(unittest.TestCase):
         proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            for _ in range(100):
+            for _ in range(1000):
                 if proceso.poll() is not None:
                     break
                 try:
                     urllib.request.urlopen("http://127.0.0.1:%d/healthz" % puerto, timeout=5).close()
                     break
                 except OSError:
-                    time.sleep(0.2)
+                    time.sleep(0.02)
             antes = doble.lecturas
             req = urllib.request.Request("http://127.0.0.1:%d%s" % (puerto, RUTA), data=b'{"ids": [1]}', method="POST",
                                          headers={"Content-Type": "application/json", CABECERA_TEXTOS: LLAVE_TEXTOS})

@@ -538,7 +538,7 @@ def _pedir(puerto, paso):
 
 def _esperar_arriba(puerto, proceso):
     """Espera a que el servidor conteste. `config` sin llave da 401 y no lee NocoDB: contestar con cualquier código es estar arriba."""
-    for _ in range(100):
+    for _ in range(1000):
         if proceso.poll() is not None:
             raise RuntimeError("el servidor se cerró al arrancar (código %s)" % proceso.returncode)
         try:
@@ -547,7 +547,7 @@ def _esperar_arriba(puerto, proceso):
         except urllib.error.HTTPError:
             return
         except OSError:
-            time.sleep(0.2)
+            time.sleep(0.02)
     raise RuntimeError("el servidor no levantó")
 
 

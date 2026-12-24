@@ -135,7 +135,7 @@ def _arrancar():
         subprocess.run([os.path.join(bindir, "initdb"), "-D", d, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C"],
                        env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
         puerto = _puerto_libre()
-        subprocess.run([os.path.join(bindir, "pg_ctl"), "-D", d, "-o", "-p %d -h 127.0.0.1 -k %s" % (puerto, d),
+        subprocess.run([os.path.join(bindir, "pg_ctl"), "-D", d, "-o", "-p %d -h 127.0.0.1 -k %s -c fsync=off -c synchronous_commit=off -c full_page_writes=off" % (puerto, d),
                         "-l", os.path.join(d, "log.txt"), "-w", "-t", "90", "start"],
                        env=entorno, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
     except (subprocess.SubprocessError, OSError) as e:

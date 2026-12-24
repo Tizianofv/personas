@@ -627,14 +627,14 @@ def _arrancar(cls, llave_natalia, llave_memoria):
         proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.procesos.append(proceso)
-        for _ in range(100):
+        for _ in range(1000):
             if proceso.poll() is not None:
                 break
             try:
                 urllib.request.urlopen("http://127.0.0.1:%d/healthz" % puerto, timeout=5).close()
                 return puerto
             except OSError:
-                time.sleep(0.2)
+                time.sleep(0.02)
         raise RuntimeError("el servidor del repo no levantó")
 
     cls.puerto_vacio = levantar("")
