@@ -42,7 +42,7 @@ h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
 .estado.guardado{color:#1e6b3a;font-weight:600}
 .cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .col{display:flex;flex-direction:column;gap:16px}
-.caja{background:#fff;border:1px solid #dfe3de;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.caja{background:#fff;border:1px solid #dfe3de;border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
 .caja h2{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#5f6a65}
 .campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .campo{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#3f4a45;min-width:0}
