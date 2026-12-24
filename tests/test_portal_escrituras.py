@@ -297,6 +297,17 @@ def _sin_proyectos(x):
     return x
 
 
+# El saldo de crédito lo dice la vista de Caja (24-dic-2026): una ficha con la casilla vacía tiene saldo 0, donde la foto de la App
+# guarda null. Solo ese campo y solo ese cambio se pasan del lado de la foto; un «no se sabe» del programa sigue dando rojo.
+def _saldo_de_caja(x):
+    if isinstance(x, dict):
+        d = {k: _saldo_de_caja(v) for k, v in x.items()}
+        if d.get("llave") == "credito" and d.get("valor", "") is None:
+            d["valor"] = 0
+        return d
+    return [_saldo_de_caja(v) for v in x] if isinstance(x, list) else x
+
+
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     @classmethod
@@ -353,7 +364,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                         continue
                     self.assertNotIn("proyect", json.dumps([r["respuesta"], r["pedidos"]]).replace("/proyectos/", ""))
                     f = dict(f, respuesta=_sin_proyectos(f["respuesta"]), pedidos=_sin_proyectos(f["pedidos"]))
-                    real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], f["respuesta"])
+                    real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], _saldo_de_caja(f["respuesta"]))
                     self.assertEqual(esc.normalizar(real_r), foto_r)
                     self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")
                     self.assertEqual(_sin_enlaces_de_sesiones(_sin_conversaciones(esc.normalizar(r["pedidos"]))),
@@ -372,7 +383,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 self.assertEqual(len(real), len(foto["pasos"]))
                 for r, f in zip(real, doble_nocodb.sin_esquema(foto["pasos"])):
-                    self.assertEqual(esc.normalizar(r["respuesta"], dia), f["respuesta"], "respuesta distinta con el día %s" % dia)
+                    self.assertEqual(esc.normalizar(r["respuesta"], dia), _saldo_de_caja(f["respuesta"]), "respuesta distinta con el día %s" % dia)
                     self.assertEqual(esc.normalizar(r["pedidos"], dia), f["pedidos"], "pedidos distintos con el día %s" % dia)
                     self.assertTrue(_cuandos_son_iso(r["pedidos"]), "un «cuando» que no es fecha ISO con zona")
 
