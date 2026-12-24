@@ -12,7 +12,6 @@ import escenarios_entrada as ee
 import personas
 import personas_entrada
 
-QUIEN = "Prueba"
 T_BANDEJA = doble_nocodb.T_BANDEJA          # la bandeja de la prueba (la misma que declara el entorno del servidor del programa)
 fila = ee.fila
 FECHA = "2026-11-10"

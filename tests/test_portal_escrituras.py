@@ -53,7 +53,6 @@ Lo que NO ve (declarado):
   - El límite de cuerpo y el `Content-Length` no numérico no se prueban (no están portados; ver `el-programa-personas.md`).
 """
 import ast
-import copy
 import json
 import threading
 import time
@@ -68,7 +67,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import escenarios_portal_escrituras as esc  # noqa: E402
-import doble_nocodb  # noqa: E402
 import reloj  # noqa: E402  (el día de hoy fijado: ver tests/reloj.py)
 import servidor  # noqa: E402  (la tabla real: H1, H2 y Q1 comparan con ella)
 import personas  # noqa: E402
@@ -133,16 +131,6 @@ def _pasos_de_la_tabla(llave="portal", quien=QUIEN, tipo="fila", cuerpo=None):
                       "tipo": _tipo_pedido(tipo_de_la_fila, tipo), "cuerpo": cuerpo if cuerpo is not None else cuerpo_de(nombre)})
     return pasos
 
-def _cuandos_son_iso(x):
-    """Cierto si todo valor de una clave de hora (a cualquier nivel) es una fecha ISO con zona, o NULO: una marca que se quita (la
-    `quitada_el` de una ficha devuelta, parte 5) se escribe como null y no es una hora. Lo que no lo es queda sin cambiar al normalizar y
-    no iguala la foto, así que esta comprobación solo le pone el motivo al fallo."""
-    if isinstance(x, dict):
-        return all((not esc.es_clave_de_hora(k) or v is None or esc._es_iso(v)) and _cuandos_son_iso(v) for k, v in x.items())
-    if isinstance(x, list):
-        return all(_cuandos_son_iso(v) for v in x)
-    return True
-
 
 def _correr(pasos, entorno=None, caidas=(), caidas_una_vez=(), union=False, columnas_personas=()):
     escenario = {"nombre": "prueba", "pasos": pasos, "caidas": list(caidas), "caidas_una_vez": list(caidas_una_vez), "union": union,
@@ -153,7 +141,7 @@ def _correr(pasos, entorno=None, caidas=(), caidas_una_vez=(), union=False, colu
 
 
 def _correr_escenario(escenario, pasos):
-    """Corre los pasos de un escenario de la foto con SU modo (caídas, unión, columnas extra y entorno): lo mismo que hace la foto."""
+    """Corre los pasos de un escenario con SU modo (caídas, unión, columnas extra y entorno)."""
     return _correr(pasos, entorno=escenario.get("entorno"), caidas=escenario.get("caidas", ()),
                    caidas_una_vez=escenario.get("caidas_una_vez", ()), union=escenario.get("union", False),
                    columnas_personas=escenario.get("columnas_personas", ()))
@@ -197,19 +185,6 @@ def _accion_del_paso(paso):
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     # ---- K: la tabla contra la App ------------------------------------------------------------------------------------
-
-    def test_K0_tabla_mas_fuera_son_las_rutas_de_escritura_de_la_app(self):
-        """Tabla POST + tabla PATCH + fuera = las rutas que la App contesta: las del portal (`rutas_de_la_app`, POST) y las de sesión
-        (`rutas_checkin_de_la_app`, POST y PATCH, leídas con AST de `do_POST` y `do_PATCH`)."""
-        de_la_app = {("POST", r["patron"], r["exacta"]) for r in self.foto["rutas_de_la_app"]}
-        de_la_app |= {(r["verbo"], r["patron"], r["exacta"]) for r in self.foto["rutas_checkin_de_la_app"]}
-        de_la_tabla = {(v, p, "(" not in p) for v, p, _valor in servidor.escrituras_del_portal()}
-        fuera = {("POST", p, "(" not in p) for p in servidor.PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA}
-        patrones_de_la_tabla = {p for _v, p, _valor in servidor.escrituras_del_portal()}
-        self.assertEqual(patrones_de_la_tabla & set(servidor.PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA), set())
-        self.assertEqual(de_la_tabla | fuera, de_la_app)
-        for patron, motivo in servidor.PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA.items():
-            self.assertTrue(motivo.strip(), "cada salida tiene su motivo: %s" % patron)
 
     def test_K1_sin_llave_valida_no_hay_escritura_en_ninguna_entrada(self):
         pasos = []

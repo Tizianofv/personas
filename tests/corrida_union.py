@@ -20,6 +20,7 @@ FECHA = "2026-11-10"
 AHORA = "2026-11-10T12:00:00+00:00"
 CLAVE = "union-prueba-0001"
 RUTA = "/api/portal-personas/11/unir"
+RUTA_UNIR = RUTA
 METODOS_ESCRITURA = ("POST", "PATCH", "PUT", "DELETE")
 T_U = doble_escrituras.T_UNIONES
 T_BANDEJA = doble_nocodb.T_BANDEJA
