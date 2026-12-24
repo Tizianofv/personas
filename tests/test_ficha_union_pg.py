@@ -222,5 +222,16 @@ class TestCaches(unittest.TestCase):
             self.assertIs(datos.get("sin_confirmar"), True)
 
 
+class TestAvisoDeLaUnion(unittest.TestCase):
+    def test_U12_unir_desde_un_aviso_dice_que_paso_con_el_aviso(self):
+        clave = "aviso-" + "d" * 40           # formato válido; en la bandeja no hay ninguno así
+        with corrida():
+            codigo, datos = pe.responder("unir", td.RUTA_UNIR, (str(FICHA),),
+                                         json.dumps({"otra": OTRA, "clave": CLAVE, "aviso": clave}).encode(), QUIEN)
+            self.assertEqual((codigo, datos.get("estado")), (200, "unida"), datos)
+            aviso = datos.get("aviso") or {}
+            self.assertEqual((aviso.get("clave"), aviso.get("marcado")), (clave, False), datos)
+
+
 if __name__ == "__main__":
     unittest.main()
