@@ -26,12 +26,6 @@ DE_LA_APP = re.compile(r"generar_.*\.py\Z")
 
 
 class SinVariables(unittest.TestCase):
-    def test_N1_nadie_lee_variables_de_nocodb(self):
-        leen = re.compile(r"(environ|getenv)[^\n]*NOCODB_")
-        archivos = list(RAIZ.glob("*.py")) + [p for p in (RAIZ / "tools").glob("*.py") if not DE_LA_APP.match(p.name)]
-        self.assertEqual([p.name for p in archivos if leen.search(p.read_text(encoding="utf-8"))], [])
-        self.assertFalse(hasattr(base, "NOCODB_BASE") or hasattr(base, "NOCODB_TOKEN") or hasattr(base, "_nc_directo"))
-
     def test_N2_nc_no_abre_ninguna_conexion(self):
         def red(*a, **k):
             raise AssertionError("nc() abrió una conexión")

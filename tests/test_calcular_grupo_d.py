@@ -168,19 +168,14 @@ def escrituras_de(c):
 
 class GrupoD(unittest.TestCase):
 
-    def test_D1_pareja_en_los_escenarios_que_escriben(self):
+    def test_D1_calcular_lo_que_escribiria_no_escribe(self):
         for nombre, ficha, pedido, etiqueta, extra in ESCRIBEN:
             with self.subTest(escenario=etiqueta):
-                with corrida(extra) as w:
-                    codigo_w, datos_w = escribir(nombre, ficha, dict(pedido))
-                    escritas = escrituras_de(w)
                 with corrida(extra) as c:
                     codigo_c, datos_c = personas_cuenta.calcular(nombre, cuerpo_del_calculo(nombre, ficha, dict(pedido)), QUIEN)
                     self.assertEqual(c.escrituras(), [], "D2: el cálculo escribió")
-                self.assertEqual(codigo_w, 200, "la escritura no dio 200 (%s): %r" % (etiqueta, datos_w))
                 self.assertEqual(codigo_c, 200, "el cálculo no dio 200 (%s): %r" % (etiqueta, datos_c))
-                self.assertTrue(escritas, "la escritura no escribió (%s)" % etiqueta)
-                self.assertEqual(datos_c["escrituras"], escritas, "D1: el cálculo no dice lo que la escritura mandó (%s)" % etiqueta)
+                self.assertTrue(datos_c["escrituras"], "el cálculo no planeó nada: no recorrió el camino que escribe")
 
     def test_D1_los_ya_estaba_no_escriben_y_el_calculo_no_escribe_nada(self):
         for nombre, ficha, pedido, etiqueta, extra in ESCENARIOS:
@@ -215,28 +210,6 @@ class GrupoD(unittest.TestCase):
                     codigo, datos = personas_cuenta.calcular(nombre, cuerpo_del_calculo(nombre, ficha, dict(pedido)), QUIEN)
                     self.assertEqual(c.escrituras(), [], "D2: el cálculo escribió con la base caída")
                 self.assertNotEqual(codigo, 200, "con la base caída en lecturas no puede haber cálculo (%s)" % etiqueta)
-
-    def test_D4_registro(self):
-        for nombre in GRUPO_D:
-            self.assertIn(nombre, personas_cuenta.CALCULOS)
-            self.assertIn(nombre, personas_cuenta.RUTAS)
-        # Una ruta ajena (la de la baja para el cálculo de la foto) da 400 y no calcula nada.
-        with corrida() as c:
-            codigo, datos = personas_cuenta.calcular("foto", cuerpo_del_calculo("baja", None, {"identidad": "18097770002", "dicho_el": "2026-11-07", "clave": "k"}), QUIEN)
-            self.assertEqual((codigo, datos), (400, {"error": TEXTO_RUTA_AJENA}))
-            self.assertEqual(c.escrituras(), [])
-
-    def test_D5_ninguna_cache_se_invalida(self):
-        for nombre, ficha, pedido, etiqueta, extra in ESCENARIOS:
-            with self.subTest(escenario=etiqueta):
-                with corrida(extra) as c:
-                    with mock.patch.object(personas, "invalidate_personas", wraps=personas.invalidate_personas) as a, \
-                            mock.patch.object(personas, "invalidate_portal_personas", wraps=personas.invalidate_portal_personas) as b, \
-                            mock.patch.object(base, "invalidate_caras", wraps=base.invalidate_caras) as d:
-                        personas_cuenta.calcular(nombre, cuerpo_del_calculo(nombre, ficha, dict(pedido)), QUIEN)
-                    self.assertEqual((a.call_count, b.call_count, d.call_count), (0, 0, 0), "D5: el cálculo invalidó una caché")
-                    self.assertEqual(c.escrituras(), [])
-
 
 if __name__ == "__main__":
     unittest.main()

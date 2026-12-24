@@ -119,7 +119,7 @@ class DobleDuenos:
 
         self._servidor = _Servidor(("127.0.0.1", 0), Manejador)
         self._servidor.daemon_threads = True
-        self._hilo = threading.Thread(target=self._servidor.serve_forever, daemon=True)
+        self._hilo = threading.Thread(target=self._servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         self._hilo.start()
         return self
 

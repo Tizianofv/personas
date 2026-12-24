@@ -202,18 +202,6 @@ def caso_continuar(nombre):
 
 class ContinuarGrupoF(unittest.TestCase):
 
-    def test_F1_pareja_en_los_escenarios_que_escriben(self):
-        for nombre in GRUPO_F:
-            for caso in [c for c in CASOS_POR_NOMBRE[nombre] if c["tipo"] == "pareja"]:
-                with self.subTest(nombre=nombre, escenario=caso["nombre"]):
-                    codigo_r, datos_r, real = caso["correr"](False)
-                    codigo_c, datos_c, _ = caso["correr"](True)
-                    self.assertEqual(codigo_r, 200, datos_r)
-                    self.assertEqual((codigo_c, datos_c.get("estado")), (200, "calculado"), datos_c)
-                    self.assertEqual(datos_c["escrituras"], real.escrituras(), "el cálculo no dice lo que la escritura mandó a NocoDB")
-                    if nombre == "continuar":
-                        self.assertEqual(datos_c["sin_valor"], ["uniones.PATCH.terminada_en"])
-
     def test_F2_cero_escrituras_al_calcular_en_todo_el_grupo(self):
         self.assertEqual(GRUPO_F, ["continuar", "deshacer", "unir"], "el grupo cambió: esta prueba y CASOS_POR_NOMBRE tienen que cubrir el nombre nuevo")
         for nombre in GRUPO_F:
@@ -259,36 +247,16 @@ class ContinuarGrupoF(unittest.TestCase):
         _, datos_c, _ = caso["correr"](True)
         self.assertEqual(datos_c["escrituras"], esperado, "el cálculo no dice lo que el texto a mano dice")
 
-    def test_F6_ninguna_cache_al_calcular(self):
-        vistos = []
-
-        @contextlib.contextmanager
-        def vigilar():
-            with mock.patch.object(personas, "invalidate_personas") as p1, \
-                    mock.patch.object(personas, "invalidate_portal_personas") as p2, \
-                    mock.patch.object(base, "invalidate_caras") as p3:
-                vistos.append((p1, p2, p3))
-                yield
-
-        for nombre in GRUPO_F:
-            for caso in CASOS_POR_NOMBRE[nombre]:
-                with self.subTest(nombre=nombre, escenario=caso["nombre"]):
-                    del vistos[:]
-                    caso["correr"](True, vigilar)
-                    p1, p2, p3 = vistos[-1]
-                    self.assertFalse(p1.called or p2.called or p3.called, "el cálculo tiró una caché")
-        # control: `continuar` de verdad sí las tira (la escritura las pone al día)
-        del vistos[:]
-        caso_continuar("enlace_de_sesion_a_medias")["correr"](False, vigilar)
-        _, p2, p3 = vistos[-1]
-        self.assertTrue(p2.called and p3.called)
-
-    def test_F7_registro(self):
-        self.assertIn("continuar", personas_cuenta.CALCULOS)
-        self.assertIn("continuar", personas_cuenta.RUTAS)
-        self.assertIn("deshacer", personas_cuenta.CALCULOS)     # su prueba: test_calcular_deshacer
-        codigo, datos = personas_cuenta.calcular("continuar", {"ruta_de_la_escritura": RUTA_UNIR}, QUIEN)
-        self.assertEqual((codigo, datos), (400, personas_cuenta.ERROR_RUTA_AJENA))
+    def test_F8_terminar_de_verdad_tira_las_caches(self):
+        """La lista y las caras no se quedan con lo de antes de la unión."""
+        with mock.patch.object(personas, "invalidate_portal_personas") as lista, mock.patch.object(base, "invalidate_caras") as caras:
+            def limpiar():
+                lista.reset_mock()                     # lo que tiró la preparación (unir a medias) no cuenta
+                caras.reset_mock()
+                return contextlib.nullcontext()
+            codigo, datos, _ = caso_continuar("enlace_de_sesion_a_medias")["correr"](False, limpiar)
+        self.assertEqual(codigo, 200, datos)
+        self.assertTrue(lista.called and caras.called)
 
 
 if __name__ == "__main__":

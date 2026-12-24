@@ -119,14 +119,14 @@ def _arrancar(llave_lucy, salida, caidas=()):
     entorno = pg_prueba.con_url(entorno)
     proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,
                                stdout=salida, stderr=subprocess.DEVNULL)
-    for _ in range(100):
+    for _ in range(1000):
         if proceso.poll() is not None:
             break
         try:
             urllib.request.urlopen("http://127.0.0.1:%d/healthz" % puerto, timeout=5).close()
             return proceso, puerto, doble
         except OSError:
-            time.sleep(0.2)
+            time.sleep(0.02)
     raise RuntimeError("el servidor del repo no levantó")
 
 

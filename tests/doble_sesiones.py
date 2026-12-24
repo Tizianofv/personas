@@ -297,7 +297,7 @@ class DobleSesiones:
 
         self.servidor = _Servidor(("127.0.0.1", 0), Manejador)
         self.servidor.daemon_threads = True
-        self.hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
+        self.hilo = threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
         self.hilo.start()
         return "http://127.0.0.1:%d" % self.servidor.server_address[1]
 

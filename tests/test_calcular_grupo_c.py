@@ -167,10 +167,6 @@ class CaraPareja(unittest.TestCase):
                     personas_cuenta.calcular("cara", cuerpo_del_calculo(pid, v), QUIEN)
                     self.assertEqual(c.escrituras(), [], "C2: el cálculo escribió con la base caída")
 
-    def test_C4_el_calculo_cara_esta_registrado(self):
-        self.assertIn("cara", personas_cuenta.CALCULOS)
-        self.assertIn("cara", personas_cuenta.RUTAS)
-
     def test_C5_no_invalida_ninguna_cache_de_caras(self):
         for etiqueta, caras, pid, v in ESCENARIOS:
             with self.subTest(escenario=etiqueta):

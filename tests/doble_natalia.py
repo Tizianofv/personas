@@ -93,7 +93,7 @@ class DobleNatalia:
                 return self._responder(200, {"ok": True, "total": doble.totales.get(ident, 0)})
 
         self.servidor = _Servidor(("127.0.0.1", 0), Manejador)
-        threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
+        threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
         self.url = "http://127.0.0.1:%d" % self.servidor.server_address[1]
         return self.url
 

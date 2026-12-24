@@ -81,7 +81,7 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
     entorno, comando = doble_mod.con_esquema_del_doble(entorno, [sys.executable, "-B", programa, *argumentos])
     proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
+    for _ in range(1000):
         if proceso.poll() is not None:
             break
         try:
@@ -91,7 +91,7 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
         except urllib.error.HTTPError:
             return proceso, puerto, doble
         except OSError:
-            time.sleep(0.2)
+            time.sleep(0.02)
     raise RuntimeError("el servidor del repo no levantó")
 
 
