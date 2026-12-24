@@ -191,5 +191,32 @@ class PuertaEnPostgres(unittest.TestCase):
         self.assertEqual([m["metodo"] for m in r["mandaria"] if m["tabla"] == T_PERSONAS], ["POST"], r)
 
 
+class LineaDeLaPuerta(unittest.TestCase):
+    """La línea `[PUERTA-FICHAS]` dice si el pedido escribía: `modo=escribir` o `modo=solo_cuenta`. Y en contar, la puerta no escribe."""
+
+    def _lineas(self, fn):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            resultado = fn()
+        return resultado, [x for x in buf.getvalue().splitlines() if x.startswith("[PUERTA-FICHAS] ")]
+
+    def test_Q9_la_escritura_de_verdad_dice_escribir_y_la_cuenta_no_escribe(self):
+        alta = {"origen": "checkin", "nombre": "Check Recibir", "telefono_dicho": "18095550131"}
+        sistema = {"origen": "mensaje", "nombre": "Persona Linea Prueba", "telefono_meta": "18095550177"}
+        with Corrida() as c:
+            for funcion, dato in ((personas.recibir, alta), (personas.recibir_y_unir, sistema)):
+                with self.subTest(funcion=funcion.__name__, modo="contar"):
+                    antes = len(c.escrituras())
+                    r, lineas = self._lineas(lambda: funcion(dato, solo_contar=True))
+                    self.assertEqual(len(c.escrituras()), antes, "contar no escribe ni la ficha ni la bandeja")
+                    self.assertEqual(len(lineas), 1, lineas)
+                    self.assertIn("modo=solo_cuenta", lineas[0])
+                with self.subTest(funcion=funcion.__name__, modo="escribir"):
+                    r, lineas = self._lineas(lambda: funcion(dato))
+                    self.assertEqual(len(lineas), 1, lineas)
+                    self.assertIn("modo=escribir", lineas[0])
+                    self.assertNotIn("solo_cuenta", lineas[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -192,5 +192,35 @@ class TestPostgresCaido(unittest.TestCase):
             self.assertEqual(fila(OTRA).get("unida_a"), FICHA)
 
 
+class TestCaches(unittest.TestCase):
+    def test_U10_continuar_borrar_devolver_y_deshacer_tiran_las_caches(self):
+        """La lista y las caras no se quedan con lo de antes de la escritura."""
+        def tira(accion, estado):
+            with mock.patch.object(personas, "invalidate_portal_personas") as lista, mock.patch.object(base, "invalidate_caras") as caras:
+                codigo, datos = accion()
+            self.assertEqual((codigo, datos.get("estado")), (200, estado), datos)
+            self.assertTrue(lista.called, "no tiró la lista")
+            self.assertTrue(caras.called, "no tiró las caras")
+        with corrida():
+            tira(borrar, "quitada")
+            tira(devolver, "devuelta")
+        with corrida():
+            pg_prueba.caida_de_escrituras(True)
+            try:
+                self.assertEqual(unir()[0], 502)
+            finally:
+                pg_prueba.caida_de_escrituras(False)
+            tira(continuar, "unida")
+            tira(deshacer, "deshecha")
+
+    def test_U11_devolver_no_dice_devuelta_si_la_ficha_no_quedo_como_estaba(self):
+        with corrida():
+            self.assertEqual(borrar()[0], 200)
+            with mock.patch.object(base, "escribir_columnas_de_ficha", lambda cuerpo: None):
+                codigo, datos = devolver()
+            self.assertEqual(codigo, 502, datos)
+            self.assertIs(datos.get("sin_confirmar"), True)
+
+
 if __name__ == "__main__":
     unittest.main()
