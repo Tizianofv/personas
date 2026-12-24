@@ -78,7 +78,7 @@ class CuentaJS(unittest.TestCase):
         js = JS.read_text(encoding="utf-8")
         self.assertIn('api(API + "/por-resolver")', js)
         self.assertRegex(js, r'r\.bandeja !== "ok"')
-        self.assertRegex(js, r'prLink\.textContent = "Por resolver \(" \+ n \+ "\)"')
+        self.assertIn('prLink.replaceChildren("Por resolver", h("span", { class: "numero", texto: String(n) }))', js)   # el número en rojo de la maqueta
         self.assertNotRegex(js, r"innerHTML|eval\(|document\.write")
 
 

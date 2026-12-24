@@ -888,49 +888,6 @@
       });
     }
 
-    function irBorrar() {
-      B = { rev: null, cargando: true, error: "", clave: claveNueva(), enviando: false, borrada: false, devuelta: false, nombre: nombreDe(st.dato), puedeReintentar: false };
-      U = null;
-      modo = "borrar"; mensajeHecho = ""; pintar();
-      var esta = B;
-      api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar/revisar").then(function (r) {
-        if (B !== esta || modo !== "borrar") return;            // ya se cerró la caja
-        B.cargando = false;
-        if (!r || typeof r.puede !== "boolean" || !Array.isArray(r.paradas)) { B.error = "La respuesta del servidor no se entendió."; return pintar(); }
-        B.rev = r;
-        modo = r.puede ? "borrar" : "noSeBorra";
-        pintar();
-      }, function (err) { if (B !== esta || modo !== "borrar") return; B.cargando = false; B.error = textoDeFallo(err); pintar(); });
-    }
-    function confirmarBorrar() {
-      if (B.enviando) return;
-      B.enviando = true; B.error = ""; B.puedeReintentar = false; pintar();
-      // «Volver a intentar» repite el borrado con la MISMA clave: el servidor no lo hace dos veces.
-      api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar", { method: "POST", body: JSON.stringify({ clave: B.clave }) }).then(function (r) {
-        B.enviando = false;
-        if (r && r.estado === "quitada") { B.borrada = true; modo = "borrada"; return pintar(); }
-        B.error = "La respuesta del servidor no confirma que se borró. Abre la ficha y mira cómo quedó antes de repetirlo.";
-        B.puedeReintentar = true;
-        pintar();
-      }, function (err) {
-        B.enviando = false;
-        var d = (err && err.data) || {};
-        if (err && err.status === 409 && Array.isArray(d.paradas)) { B.rev = { puede: false, paradas: d.paradas, cuelga: B.rev && B.rev.cuelga }; modo = "noSeBorra"; return pintar(); }
-        B.error = textoDeEscritura(err); B.puedeReintentar = err.status === 0 || d.puede_repetir === true; pintar();
-      });
-    }
-    function devolverBorrado() {
-      if (B.enviando) return;
-      B.enviando = true; B.error = ""; pintar();
-      api(API + "/" + encodeURIComponent(st.dato.id) + "/devolver", { method: "POST", body: "{}" }).then(function (r) {
-        B.enviando = false;
-        if (r && r.estado === "devuelta") { B.devuelta = true; return pintar(); }
-        B.error = "La respuesta del servidor no confirma que se devolvió. Abre la ficha y mira cómo quedó.";
-        pintar();
-      }, function (err) { B.enviando = false; B.error = textoDeFallo(err); pintar(); });
-    }
-
-    // Las vistas de borrar (la ficha misma sigue en `pintar`).
     // La caja de «Borrar», dentro de la ficha: revisando, la pregunta (sin paradas), las razones (con paradas), borrando o un error.
     function cajaBorrar() {
       var nombre = B ? B.nombre : nombreDe(st.dato), nodos = [];
@@ -979,6 +936,49 @@
       }
       raiz.replaceChildren.apply(raiz, nodos);
     }
+    function irBorrar() {
+      B = { rev: null, cargando: true, error: "", clave: claveNueva(), enviando: false, borrada: false, devuelta: false, nombre: nombreDe(st.dato), puedeReintentar: false };
+      U = null;
+      modo = "borrar"; mensajeHecho = ""; pintar();
+      var esta = B;
+      api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar/revisar").then(function (r) {
+        if (B !== esta || modo !== "borrar") return;            // ya se cerró la caja
+        B.cargando = false;
+        if (!r || typeof r.puede !== "boolean" || !Array.isArray(r.paradas)) { B.error = "La respuesta del servidor no se entendió."; return pintar(); }
+        B.rev = r;
+        modo = r.puede ? "borrar" : "noSeBorra";
+        pintar();
+      }, function (err) { if (B !== esta || modo !== "borrar") return; B.cargando = false; B.error = textoDeFallo(err); pintar(); });
+    }
+    function confirmarBorrar() {
+      if (B.enviando) return;
+      B.enviando = true; B.error = ""; B.puedeReintentar = false; pintar();
+      // «Volver a intentar» repite el borrado con la MISMA clave: el servidor no lo hace dos veces.
+      api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar", { method: "POST", body: JSON.stringify({ clave: B.clave }) }).then(function (r) {
+        B.enviando = false;
+        if (r && r.estado === "quitada") { B.borrada = true; modo = "borrada"; return pintar(); }
+        B.error = "La respuesta del servidor no confirma que se borró. Abre la ficha y mira cómo quedó antes de repetirlo.";
+        B.puedeReintentar = true;
+        pintar();
+      }, function (err) {
+        B.enviando = false;
+        var d = (err && err.data) || {};
+        if (err && err.status === 409 && Array.isArray(d.paradas)) { B.rev = { puede: false, paradas: d.paradas, cuelga: B.rev && B.rev.cuelga }; modo = "noSeBorra"; return pintar(); }
+        B.error = textoDeEscritura(err); B.puedeReintentar = err.status === 0 || d.puede_repetir === true; pintar();
+      });
+    }
+    function devolverBorrado() {
+      if (B.enviando) return;
+      B.enviando = true; B.error = ""; pintar();
+      api(API + "/" + encodeURIComponent(st.dato.id) + "/devolver", { method: "POST", body: "{}" }).then(function (r) {
+        B.enviando = false;
+        if (r && r.estado === "devuelta") { B.devuelta = true; return pintar(); }
+        B.error = "La respuesta del servidor no confirma que se devolvió. Abre la ficha y mira cómo quedó.";
+        pintar();
+      }, function (err) { B.enviando = false; B.error = textoDeFallo(err); pintar(); });
+    }
+
+    // Las vistas de borrar (la ficha misma sigue en `pintar`).
     function claveNueva() { return "p" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12); }
 
     window.addEventListener("beforeunload", function (e) { if (cambiados().length || st.enviando || (mer.elige && (mer.elige.nota || mer.elige.canal || mer.elige.dicho_el))) { e.preventDefault(); e.returnValue = ""; } });
