@@ -1,49 +1,19 @@
 # -*- coding: utf-8 -*-
-"""P11-6, GRUPO (f), `unir` (fila 6): el cálculo de la unión (`personas_cuenta.CALCULOS["unir"]`). `continuar` (fila 7) va en
-`tests/test_calcular_continuar.py`; `deshacer` (fila 8) va en `tests/test_calcular_deshacer.py`.
-
-La App compara `unir` en su modo contar (`registro/server.py`, `escritura_de_personas_para_cuenta`, nombre `unir`). El programa calcula
-con `personas.unir_fichas(..., solo_contar=True, planeados=...)`: la misma decisión, las mismas lecturas y los mismos rechazos que la
-unión; las escrituras que mandaría (la fila del registro, los movimientos de asistencias y de enlaces UNA persona por pedido, y las dos
-fichas) quedan en `planeados`, en orden.
-
-Qué garantiza y con qué prueba:
-  F1  PAREJA: en cada escenario que la unión escribe, el cálculo dice EXACTAMENTE lo que la unión mandó al doble (tabla lógica, método,
-      enlace y valores, en orden). Las dos corridas usan el mismo estado de partida, el mismo reloj y las mismas cachés limpias.
-  F2  CERO ESCRITURAS AL CALCULAR: en cada escenario (también los que no se predicen y los rechazos), el cálculo no manda POST, PATCH,
-      PUT ni DELETE. Esto vigila también que la decisión (`_union_planear`) sea pura.
-  F3  RECHAZOS IGUALES: en cada rechazo, el cálculo da el MISMO código y cuerpo que la unión, y la unión no escribió nada.
-  F4  SIN CÁLCULO: un camino que no se predice (asistencia nueva, unión a medias, aviso de «Por resolver», parada o fallo después de
-      planear) contesta 404 «sin cálculo» y no escribe.
-  F5  REGISTRO: `unir` está en `CALCULOS` y en `RUTAS`; la ruta de `continuar` se rechaza con 400 (ruta ajena) para `unir`; `deshacer`
-      también tiene cálculo (su prueba: `test_calcular_deshacer`).
-  F6  NINGUNA CACHÉ: el cálculo no invalida `personas`, `portal` ni `caras` (la unión sí lo hace, y eso no cambia).
-
-Lo que NO ve (declarado): la unión de la App en vivo (la comparación de la App con NocoDB real no se corre aquí); una caída de NocoDB
-en mitad de la unión (el cálculo supone que cada escritura se confirma: la caída al escribir el registro no se predice); el reloj de
-NocoDB (se fija el de `personas._ahora_utc`, así que las columnas del reloj se comparan iguales aquí; en producción las vigila la
-lista `COLUMNAS_DEL_RELOJ` por existencia, y eso no lo prueba este archivo).
-"""
+"""La unión y el deshacer contra dobles, para las pruebas que los usan: `Corrida` (dobles de NocoDB, Sesiones y los dueños, con reloj fijo),
+`correr_union`, `CorridaDeshacer` (con la bandeja y una falla opcional) y sus constantes. No tiene pruebas propias."""
 import copy
 import json
 import re
-import sys
-import unittest
-from pathlib import Path
 from unittest import mock
 
-RAIZ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(RAIZ))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import base  # noqa: E402
-import doble_escrituras  # noqa: E402
-import doble_nocodb  # noqa: E402
+import base
+import doble_duenos
+import doble_escrituras
+import doble_nocodb
 import doble_sesiones
-import doble_duenos  # noqa: E402
-import personas  # noqa: E402
-import personas_cuenta  # noqa: E402
-import personas_portal_escritura  # noqa: E402
-import pg_prueba  # noqa: E402
+import personas
+import personas_portal_escritura
+import pg_prueba
 
 QUIEN = "Prueba"
 FECHA = "2026-11-10"
@@ -52,6 +22,7 @@ CLAVE = "union-prueba-0001"
 RUTA = "/api/portal-personas/11/unir"
 METODOS_ESCRITURA = ("POST", "PATCH", "PUT", "DELETE")
 T_U = doble_escrituras.T_UNIONES
+T_BANDEJA = doble_nocodb.T_BANDEJA
 NOMBRE_DE_TABLA = {base.T_PERSONAS: "personas", base.T_ASISTENCIAS: "asistencias", T_U: "uniones",
                    base.T_SESIONES: "sesiones",
                    doble_nocodb.T_BANDEJA: "bandeja"}      # (deshacer, P11-6f: el apunte de la puerta)
@@ -59,6 +30,7 @@ NOMBRE_DE_ENLACE = {valor: "enlace:" + nombre for nombre, valor in vars(base).it
                     if nombre.startswith("L_") and isinstance(valor, str) and valor}
 RE_ENLACE = re.compile(r"/api/v2/tables/([^/]+)/links/([^/]+)/records/(\d+)")
 RE_TABLA = re.compile(r"/api/v2/tables/([^/]+)/records")
+
 # Enlaces que NocoDB guarda en sus dos lados (el doble los liga y desliga juntos).
 PAREJAS = {(base.T_SESIONES, base.L_MUSICOS): (base.T_PERSONAS, base.L_PERSONA_SESIONES)}
 ASISTENCIA = {"titulo": "Sesión de prueba", "checkin_at": "2026-10-01T10:00:00Z", "registrado_por": "Prueba"}
@@ -67,40 +39,6 @@ ASISTENCIA = {"titulo": "Sesión de prueba", "checkin_at": "2026-10-01T10:00:00Z
 def asistencias(*pares):
     """Asistencias de prueba: (Id, persona, sesión)."""
     return [dict(ASISTENCIA, Id=i, persona_id=p, sesion_id=s) for i, p, s in pares]
-
-
-# Cada escenario: nombre, cuerpo de la unión, estado de partida (enlaces, tablas) y lo que se espera del cálculo.
-#   "pareja": el cálculo tiene que decir lo mismo que la unión (F1). "rechazo": la unión contesta un error antes de escribir (F3).
-#   "sin_calculo": el cálculo contesta 404 (F4).
-ESCENARIOS = [
-    {"nombre": "unir_simple", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja", "tablas": {base.T_ASISTENCIAS: []}},
-    {"nombre": "unir_con_sesion_y_pago", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja", "tablas": {base.T_ASISTENCIAS: []},
-     "enlaces": {(base.T_PERSONAS, base.L_PERSONA_SESIONES, 12): [3], (base.T_SESIONES, base.L_MUSICOS, 3): [12],
-                 (base.T_PERSONAS, base.L_PERSONA_PAGOS, 12): [5]}},
-    {"nombre": "unir_asistencia_que_ya_tenia", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja",
-     "tablas": {base.T_ASISTENCIAS: asistencias((901, 12, 9), (902, 11, 9))},
-     "enlaces": {(base.T_PERSONAS, base.L_PERSONA_SESIONES, 11): [9], (base.T_SESIONES, base.L_MUSICOS, 9): [11]}},
-    {"nombre": "unir_asistencia_que_ya_tenia_de_la_camara", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja",
-     "tablas": {base.T_ASISTENCIAS: [dict(ASISTENCIA, Id=901, persona_id=12, sesion_id=9, origen="camara", participacion="participa",
-                                          enlaces_camara=[31]),
-                                     dict(ASISTENCIA, Id=902, persona_id=11, sesion_id=9)]},
-     "enlaces": {(base.T_PERSONAS, base.L_PERSONA_SESIONES, 11): [9], (base.T_SESIONES, base.L_MUSICOS, 9): [11]}},
-    {"nombre": "ya_estaba", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "pareja", "tablas": {base.T_ASISTENCIAS: [],
-     T_U: [{"Id": 50, "clave": CLAVE, "estado": "unida", "queda_id": 11, "sobra_id": 12}]}},
-    {"nombre": "rechazo_misma_ficha", "cuerpo": {"otra": 11, "clave": CLAVE}, "tipo": "rechazo"},
-    {"nombre": "rechazo_otra_no_existe", "cuerpo": {"otra": 99, "clave": CLAVE}, "tipo": "rechazo"},
-    {"nombre": "rechazo_queda_cambio", "cuerpo": {"otra": 12, "queda": 12, "clave": CLAVE}, "tipo": "rechazo"},
-    {"nombre": "rechazo_resoluciones_mal", "cuerpo": {"otra": 12, "resoluciones": "x", "clave": CLAVE}, "tipo": "rechazo"},
-    {"nombre": "rechazo_lectura_caida", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "rechazo", "caidas": ("GET",)},
-    {"nombre": "sin_calculo_asistencia_nueva", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "sin_calculo",
-     "tablas": {base.T_ASISTENCIAS: asistencias((901, 12, 9))}},
-    {"nombre": "sin_calculo_union_a_medias", "cuerpo": {"otra": 12, "clave": CLAVE}, "tipo": "sin_calculo", "tablas": {
-     base.T_ASISTENCIAS: [], T_U: [{"Id": 50, "clave": CLAVE, "estado": "en_curso", "queda_id": 11, "sobra_id": 12,
-                                    "plan": "{}", "antes": "{}"}]}},
-    {"nombre": "sin_calculo_aviso_de_por_resolver", "cuerpo": {"otra": 12, "clave": CLAVE, "aviso": "aviso-" + "c" * 40},
-     "tipo": "sin_calculo", "tablas": {base.T_ASISTENCIAS: []}},
-]
-
 
 # Las funciones de invalidar, guardadas al cargar el módulo: la prueba de cachés las parchea, y limpiar antes de cada corrida no debe contar.
 _INVALIDAR = (personas.invalidate_personas, personas.invalidate_portal_personas, base.invalidate_caras)
@@ -113,7 +51,7 @@ def _limpiar_caches():
 
 class Corrida:
     """Un doble de NocoDB en modo de unión, con el estado de partida del escenario, y el apuntado de la base hacia él. Reloj fijo y
-    cachés limpias. Una corrida por lado (la unión y el cálculo), cada una con su doble."""
+    cachés limpias."""
 
     def __init__(self, enlaces=None, tablas=None, caidas=(), sesiones_kw=None):
         self.doble = doble_escrituras.DobleEscrituras(union=True, enlaces=enlaces, caidas=caidas, parejas=PAREJAS)
@@ -159,7 +97,7 @@ class Corrida:
         """Una escritura de Sesiones, en la forma de NocoDB que lee `escrituras()` (la tabla de asistencias, sin enlace)."""
         if ruta == doble_sesiones.RUTA + "/enlaces":
             # El enlace persona↔sesión, por Sesiones: un pedido con todos los cambios. `escrituras()` los lee uno por uno, con la forma
-            # de un enlace de NocoDB, que es como los dice el cálculo.
+            # de un enlace de NocoDB, que es como lo dice `escrituras()`.
             for x in (cuerpo["cambios"] if codigo == 200 else []):
                 self.doble.pedidos.append({"metodo": "POST" if x["accion"] == "ligar" else "DELETE", "ruta": "puente_sesiones", "query": {},
                                            "cuerpo": None, "origen": "puente", "persona": x["persona_id"], "sesion": x["sesion_id"]})
@@ -204,13 +142,6 @@ def correr_union(cuerpo, enlaces=None, tablas=None, caidas=(), sesiones_kw=None)
         return codigo, datos, c
 
 
-def correr_calculo(cuerpo, enlaces=None, tablas=None, caidas=()):
-    """El cálculo de `unir` (`calcular`, como lo llama `POST /calcular/unir`) contra un doble. Devuelve `(código, cuerpo, corrida)`."""
-    with Corrida(enlaces=enlaces, tablas=tablas, caidas=caidas) as c:
-        codigo, datos = personas_cuenta.calcular("unir", dict(cuerpo, ruta_de_la_escritura=RUTA), QUIEN)
-        return codigo, datos, c
-
-
 def escrituras_de(corrida):
     return [p for p in corrida.doble.pedidos if p["metodo"] in METODOS_ESCRITURA]
 
@@ -222,38 +153,58 @@ def enlaces_con_puente(enlaces_del_doble):
     for persona, sesion in pg_prueba.puente():
         salida.setdefault((base.T_PERSONAS, base.L_PERSONA_SESIONES, persona), set()).add(sesion)
     return {k: sorted(v) for k, v in salida.items()}
+RUTA_DESHACER = "/api/portal-personas/11/unir/deshacer"
+RUTA_PERSONAS = r"/api/v2/tables/%s/records" % re.escape(base.T_PERSONAS)
 
 
-class GrupoF(unittest.TestCase):
-    def _escenario(self, nombre):
-        return next(e for e in ESCENARIOS if e["nombre"] == nombre)
+def _con_falla(doble, metodo, patron, cuantas):
+    """La `cuantas`-ésima vez que llega `metodo` a una ruta que casa con `patron`, la base no contesta (500). El pedido queda apuntado.
+    Las asistencias son de Sesiones (P6): su falla de escritura va a ese doble."""
+    if metodo in ("POST", "PATCH") and re.search(patron, "/api/v2/tables/%s/records" % base.T_ASISTENCIAS) and getattr(doble, "sesiones", None):
+        doble.sesiones.falla_en = (metodo, cuantas)
+        return
+    original = doble.responder
+    cuenta = [0]
+    # La lectura de Personas ya no pasa por el doble: su falla es la de la puerta de Postgres (`base.leer_personas_pg`), con la misma cuenta.
+    if metodo == "GET" and re.search(patron, "/api/v2/tables/%s/records" % base.T_PERSONAS):
+        original_lectura = base.leer_personas_pg
+        cuenta_lectura = [0]
 
-    def _pareja_o_rechazo(self, e):
-        kw = {"enlaces": e.get("enlaces"), "tablas": e.get("tablas"), "caidas": e.get("caidas", ())}
-        codigo_r, datos_r, real = correr_union(e["cuerpo"], **kw)
-        codigo_c, datos_c, calc = correr_calculo(e["cuerpo"], **kw)
-        return codigo_r, datos_r, real, codigo_c, datos_c, calc
+        def lectura(ruta, query):
+            cuenta_lectura[0] += 1
+            if cuenta_lectura[0] == cuantas:
+                raise base.ErrorDeLecturaPg("falla a propósito en la lectura de Personas (la base no contesta)")
+            return original_lectura(ruta, query)
+        base.leer_personas_pg = lectura
+        doble._al_parar.append(lambda: setattr(base, "leer_personas_pg", original_lectura))
+        return
 
-    def test_F2_cero_escrituras_al_calcular(self):
-        for e in ESCENARIOS:
-            with self.subTest(escenario=e["nombre"]):
-                _, _, _, _, _, calc = self._pareja_o_rechazo(e)
-                self.assertEqual(escrituras_de(calc), [], "el cálculo mandó una escritura a NocoDB")
+    def responder(metodo_, ruta, query, cuerpo):
+        if metodo_ == metodo and re.search(patron, ruta):
+            cuenta[0] += 1
+            if cuenta[0] == cuantas:
+                with doble._cerrojo:
+                    doble.pedidos.append({"metodo": metodo_, "ruta": ruta, "query": dict(sorted(query.items())), "cuerpo": cuerpo})
+                return 500, {"msg": "doble: la base no contesta (a propósito)"}
+        return original(metodo_, ruta, query, cuerpo)
+    doble.responder = responder
+    original_decidir = doble.decidir_escritura
 
-    def test_F3_rechazos_iguales_y_sin_escribir(self):
-        for e in [x for x in ESCENARIOS if x["tipo"] == "rechazo"]:
-            with self.subTest(escenario=e["nombre"]):
-                codigo_r, datos_r, real, codigo_c, datos_c, _ = self._pareja_o_rechazo(e)
-                self.assertNotEqual(codigo_r, 200)
-                self.assertEqual(escrituras_de(real), [], "la unión escribió en un rechazo")
-                self.assertEqual((codigo_c, datos_c), (codigo_r, datos_r))
+    def decidir(datos):
+        if datos.get("metodo") == metodo and re.search(patron, str(datos.get("ruta") or "")):
+            cuenta[0] += 1
+            if cuenta[0] == cuantas:
+                return {"accion": "falla"}
+        return original_decidir(datos)
+    doble.decidir_escritura = decidir
 
-    def test_F4_sin_calculo_no_escribe(self):
-        for e in [x for x in ESCENARIOS if x["tipo"] == "sin_calculo"]:
-            with self.subTest(escenario=e["nombre"]):
-                _, _, _, codigo_c, datos_c, calc = self._pareja_o_rechazo(e)
-                self.assertEqual((codigo_c, datos_c), (404, personas_cuenta.ERROR_SIN_CALCULO))
-                self.assertEqual(escrituras_de(calc), [])
 
-if __name__ == "__main__":
-    unittest.main()
+class CorridaDeshacer(Corrida):
+    """La corrida de `Corrida`, con la bandeja apuntada al doble (la unión y el deshacer del apunte la usan) y una falla opcional
+    `falla=(método, patrón de ruta, cuál vez)`."""
+
+    def __init__(self, falla=None, **kw):
+        super().__init__(**kw)
+        self.parches.append(mock.patch.object(base, "T_BANDEJA_PERSONAS", T_BANDEJA))
+        if falla:
+            _con_falla(self.doble, *falla)

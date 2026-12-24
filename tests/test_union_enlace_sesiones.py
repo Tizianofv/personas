@@ -30,7 +30,7 @@ import asistencias_sesiones  # noqa: E402
 import base  # noqa: E402
 import personas_portal_escritura  # noqa: E402
 import pg_prueba  # noqa: E402
-import test_calcular_grupo_f as f  # noqa: E402
+import corrida_union as f  # noqa: E402
 
 PERSONA_QUEDA, PERSONA_SOBRA, SESION = 11, 12, 3
 

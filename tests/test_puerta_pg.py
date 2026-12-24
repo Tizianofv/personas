@@ -27,7 +27,7 @@ import base  # noqa: E402
 import doble_nocodb  # noqa: E402
 import personas  # noqa: E402
 import pg_prueba  # noqa: E402
-from test_calcular_grupo_a import Corrida  # noqa: E402
+from corridas import CorridaFichas as Corrida  # noqa: E402
 from test_correo_identidad import _ficha, _solo_personas, _sin_ruido  # noqa: E402
 
 T_PERSONAS = doble_nocodb.T_PERSONAS

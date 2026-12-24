@@ -98,7 +98,7 @@ class TestLlave(unittest.TestCase):
 
     def test_L3_la_llave_de_lucy_no_abre_ninguna_otra_ruta(self):
         _, cabeceras = _llaves_del_programa()
-        rutas = _rutas_post_del_programa() + ["/calcular/algo"]
+        rutas = _rutas_post_del_programa()
         self.assertGreaterEqual(len(rutas), 12, "no se encontraron las rutas del programa")
         entorno = _entorno_de_las_otras_llaves()
         todas = {c: E.LLAVE for c in cabeceras}

@@ -1,72 +1,10 @@
 # -*- coding: utf-8 -*-
-"""El candado de «envío hecho» del programa (`una_vez` y `escribir_una_vez` de `personas_portal_escritura.py`), comparable con el
-de la App de registro (`594ec12`, `server.py` líneas 2172-2225 y `Handler.una_vez`). Lo usan el generador de la foto
-(`tools/generar_portal_escrituras_de_la_app.py`, que guarda la forma de la App) y `test_portal_escrituras.py` (que compara la del
-programa con esa foto y busca todos los usos de `una_vez` en el programa).
-
-`normalizar_funcion` quita el docstring, quita `self` si es un método, renombra parámetros (`path` -> `ruta`, `body` -> `cuerpo` para
-la App) y devuelve el texto de `ast.unparse`. Así una diferencia de forma o de texto de código se ve, y un comentario o un docstring no.
+"""Dónde se usa el candado de «envío hecho» (`una_vez` y `escribir_una_vez` de `personas_portal_escritura.py`) en el programa. Lo usan las
+pruebas B1 y HU1 de `test_portal_escrituras.py`.
 """
 import ast
 
 NOMBRES = ("una_vez", "escribir_una_vez")
-FUNCIONES = ("llave_de_envio", "escribir_una_vez", "una_vez")
-CONSTANTES = ("UNA_VEZ_VIDA_S", "UNA_VEZ_MAX", "_UNA_VEZ", "_UNA_VEZ_LOCK")
-
-
-class _Renombra(ast.NodeTransformer):
-    def __init__(self, mapa):
-        self.mapa = mapa
-
-    def visit_Name(self, nodo):
-        if nodo.id in self.mapa:
-            nodo.id = self.mapa[nodo.id]
-        return nodo
-
-    def visit_arg(self, nodo):
-        if nodo.arg in self.mapa:
-            nodo.arg = self.mapa[nodo.arg]
-        return self.generic_visit(nodo)
-
-
-def normalizar_funcion(nodo, renombres=None, quitar_self=False):
-    f = ast.parse(ast.unparse(nodo)).body[0]
-    if f.body and isinstance(f.body[0], ast.Expr) and isinstance(getattr(f.body[0], "value", None), ast.Constant) \
-            and isinstance(f.body[0].value.value, str):
-        f.body = f.body[1:] or [ast.Pass()]
-    if quitar_self:
-        f.args.args = f.args.args[1:]
-    return ast.unparse(_Renombra(renombres or {}).visit(f))
-
-
-def candado_del_modulo(arbol):
-    """La forma del candado de un módulo de Python (el programa): funciones normalizadas y constantes NOMBRADAS. No compara cómo se
-    enlazan a nivel de módulo los nombres que usa el candado (`copy`, `time`, `hashlib`, `json`, `threading`): reasignarlos queda
-    FUERA de esta comparación (frontera declarada; la burla SH, medida por el testigo, pasa A1)."""
-    funciones, constantes = {}, {}
-    for nodo in arbol.body:
-        if isinstance(nodo, ast.FunctionDef) and nodo.name in FUNCIONES:
-            funciones[nodo.name] = normalizar_funcion(nodo)
-        if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1 and isinstance(nodo.targets[0], ast.Name) \
-                and nodo.targets[0].id in CONSTANTES:
-            constantes[nodo.targets[0].id] = ast.unparse(nodo.value)
-    return {"funciones": funciones, "constantes": constantes}
-
-
-def al_interprete_de_ahora(forma):
-    """La misma forma, con cada texto vuelto a escribir por el `ast.unparse` del intérprete que corre. La foto guarda texto, y ese
-    texto cambia de una versión de Python a otra sin que cambie el código (3.9 escribe `for (k, e) in`; 3.14, `for k, e in`)."""
-    return {grupo: {nombre: ast.unparse(ast.parse(texto)) for nombre, texto in forma[grupo].items()} for grupo in forma}
-
-
-def candado_de_la_app(arbol):
-    """La forma del candado de la App (`server.py`): las funciones de módulo y `Handler.una_vez` (sin `self`, con sus parámetros
-    renombrados a los del programa)."""
-    base = candado_del_modulo(arbol)
-    clase = [n for n in arbol.body if isinstance(n, ast.ClassDef) and n.name == "Handler"]
-    metodo = [n for n in clase[0].body if isinstance(n, ast.FunctionDef) and n.name == "una_vez"]
-    base["funciones"]["una_vez"] = normalizar_funcion(metodo[0], {"path": "ruta", "body": "cuerpo"}, quitar_self=True)
-    return base
 
 
 def _es_rama_de_accion(nodo):

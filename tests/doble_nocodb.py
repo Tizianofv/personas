@@ -71,7 +71,7 @@ BANDEJA = [
 # (una tabla que no se conoce da error en el doble, y el dorado lo rechaza). Sus ids son los de la App (`base.T_SESIONES`)
 # y los de prueba para las que van por variable de entorno (envíos y uniones). Las conversaciones no van aquí: las cuenta Natalia.
 T_SESIONES = "mja78x7qcagta8z"       # constante de base.py (la App la usa tal cual)
-T_MERCADEO_ENVIOS = "tabla-envios-prueba"  # Mercadeo: Personas ya no lee esta tabla; es solo el nombre en el cálculo de cuenta
+T_MERCADEO_ENVIOS = "tabla-envios-prueba"  # Mercadeo: Personas ya no lee esta tabla; es solo el nombre de la tabla del doble
 T_UNIONES = "mpsc4pvux3tz2jb"              # = base.T_UNIONES_PERSONAS (id fijo de producción)
 # Las golden de `contrato_dorado` guardan estas tablas con los ids de prueba de antes («tabla-…-prueba»). Personas ya usa los ids de
 # producción: al comparar, cada pedido grabado vuelve al nombre de la foto (1 a 1, con las constantes de arriba). Las fotos no cambian.

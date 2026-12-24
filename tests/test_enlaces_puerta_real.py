@@ -44,7 +44,7 @@ import base  # noqa: E402
 import doble_sesiones  # noqa: E402
 import personas_portal_escritura  # noqa: E402
 import pg_prueba  # noqa: E402
-import test_calcular_grupo_f as f  # noqa: E402
+import corrida_union as f  # noqa: E402
 
 APP = Path(os.environ.get("PERSONAS_APP_RAMA", "")) if os.environ.get("PERSONAS_APP_RAMA") else None
 BANCO = Path("/Users/controlroom/Documents/IA CDS/herramientas/banco/registro")

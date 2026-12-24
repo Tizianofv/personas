@@ -957,7 +957,7 @@ def _portal_con_ficha_releida(datos, persona_id):
     return datos
 
 
-def editar_persona_portal(persona_id, cuerpo, quien, solo_contar=False):
+def editar_persona_portal(persona_id, cuerpo, quien):
     """Guarda cambios desde el portal: la misma puerta que la ficha del Aprendizaje (`_guardar_edicion_de_persona`),
     con la fila leída por `Id` y `PORTAL_EDITABLES`. Devuelve `(codigo, dict)`; si se guardó (o ya estaba así) trae la
     ficha releída y dónde le toca en la lista (`q`/`orden` del pedido)."""
@@ -976,9 +976,8 @@ def editar_persona_portal(persona_id, cuerpo, quien, solo_contar=False):
             raise
         return [fila] if isinstance(fila, dict) and fila.get("Id") is not None else []
 
-    codigo, datos = _guardar_edicion_de_persona(cuerpo, quien, PORTAL_EDITABLES, filas, "PORTAL-PERSONA-EDITADA", portal=True,
-                                                solo_contar=solo_contar)
-    if codigo == 200 and datos.get("estado") in ("guardado", "sin_cambios") and not solo_contar:
+    codigo, datos = _guardar_edicion_de_persona(cuerpo, quien, PORTAL_EDITABLES, filas, "PORTAL-PERSONA-EDITADA", portal=True)
+    if codigo == 200 and datos.get("estado") in ("guardado", "sin_cambios"):
         _portal_con_ficha_releida(datos, persona_id)
         datos["en_lista"] = _portal_en_lista(persona_id, cuerpo)
     return codigo, datos
@@ -999,7 +998,7 @@ def _portal_en_lista(persona_id, cuerpo):
         return None
 
 
-def crear_persona_portal(cuerpo, quien, solo_contar=False):
+def crear_persona_portal(cuerpo, quien):
     """«+ Nueva persona». Devuelve `(codigo, dict)`. Mismas reglas de valores que al guardar (`_ficha_valor_para_nocodb`) y
     la MISMA comprobación de teléfono y correo repetido (la puerta, `recibir`, bajo `_FICHA_TELEFONO_LOCK`: dos «Crear» a la vez
     del mismo número no dejan dos fichas, dentro de este proceso). Exige al menos el nombre; sin teléfono se permite.
@@ -1045,12 +1044,10 @@ def crear_persona_portal(cuerpo, quien, solo_contar=False):
     for campo, clave in CASILLAS_DE_PANTALLA:
         if campo in nuevos:
             dato[clave] = nuevos[campo]
-    res = recibir(dato, solo_contar=solo_contar)
+    res = recibir(dato)
     rechazo = respuesta_de_rechazo(res, sin)
     if rechazo:
         return rechazo
-    if solo_contar:
-        return calculo_de_escrituras(res["mandaria"], 201)
     if res["etapa"] == "escritura":
         if res["motivo"] == "base_rechazo":
             return 502, {"estado": "no_creada", "sin_confirmar": True,
@@ -1486,13 +1483,6 @@ def _cara_calculada(persona_id, vec):
     return ranuras, cuerpo
 
 
-def cara_calculada(persona_id, vec):
-    """LO QUE `escribir_cara` ESCRIBIRÍA, sin escribir (lo usa el cálculo del modo que solo cuenta, `personas_cuenta`). Toma el mismo
-    candado de la ficha y devuelve `(ranuras, cuerpo)`. No llama a ninguna escritura ni toca caché alguna."""
-    with _candado_de_ficha(persona_id):
-        return _cara_calculada(persona_id, vec)
-
-
 def escribir_cara(persona_id, vec):
     """La ÚNICA escritura de la columna de caras que sale de este módulo: lee las ranuras de esa ficha EN VIVO, bajo su candado,
     y escribe UNA sola columna (`_base.CARA_COLUMNA`). Si la ficha está unida (`_base.FichaUnida`) o guardada aparte (`_base.FichaQuitada`),
@@ -1586,7 +1576,7 @@ def _guardar_edicion_de_persona(cuerpo, quien, editables, leer_filas, rastro, po
     usan la ficha del Aprendizaje (`editar_ficha_cliente`: `editables` = `FICHA_EDITABLES`, la fila sale de la identidad) y
     el portal «Personas» (`editar_persona_portal`: `editables` = `PORTAL_EDITABLES`, la fila sale del `Id`). `leer_filas(cols)`
     devuelve las filas de la persona con `Id` y esas columnas; `rastro` es la etiqueta de la línea de registro. `solo_contar=True`
-    (el cálculo de P11-6) hace lo mismo hasta la escritura, sin escribir, y devuelve lo que se mandaría (`calculo_de_escrituras`). `portal` (SIN valor por omisión: cada pantalla dice cuál es; `True` solo el portal «Personas»): admite las listas
+    (lo usa «Por resolver») hace lo mismo hasta la escritura, sin escribir, y devuelve lo que se mandaría (`calculo_de_escrituras`). `portal` (SIN valor por omisión: cada pantalla dice cuál es; `True` solo el portal «Personas»): admite las listas
     de varias opciones y exige forma de correo; la ficha del Aprendizaje queda como estaba.
 
     Orden y razones (todo antes de escribir, nada a medias):
@@ -1781,11 +1771,10 @@ def editar_memoria_de_natalia(cuerpo, quien, editables):
     return codigo, datos
 
 
-def editar_ficha_cliente(identidad, cuerpo, quien, solo_contar=False):
+def editar_ficha_cliente(identidad, cuerpo, quien):
     """La ficha del Aprendizaje: la fila sale de la identidad (teléfono o BSUID) de la dirección."""
     return _guardar_edicion_de_persona(cuerpo, quien, FICHA_EDITABLES,
-                                       lambda cols: _filas_de_identidad(identidad, cols), "FICHA-EDITADA", False,
-                                       solo_contar=solo_contar)
+                                       lambda cols: _filas_de_identidad(identidad, cols), "FICHA-EDITADA", False)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════════════
@@ -2513,7 +2502,7 @@ def _puerta_bandeja_mandaria(E, r, avisos, accion):
     return out
 
 
-def _puerta_recibir(E, solo_contar, antes_de_escribir, planeados=None):
+def _puerta_recibir(E, solo_contar, antes_de_escribir):
     L, pantalla, fid = E["L"], E["pantalla"], E["ficha_id"]
     # Las CLASES de valor que este pedido trae con valor (una casilla vacía no choca con nada). `lee_la_ficha`: una pantalla edita una
     # ficha que ya existe; se lee, traiga o no casillas de identidad, para saber si está unida a otra y cómo está su casilla hermana.
@@ -2598,8 +2587,6 @@ def _puerta_recibir(E, solo_contar, antes_de_escribir, planeados=None):
         if not (plan["escribir"] or E["otros"] or (pantalla and fid is not None)):
             return r
         metodo, cuerpo = _puerta_escritura_personas(plan, E)
-        if planeados is not None:                    # P11-entrada-escribir: el cálculo del modo escribir no escribe; lo planea (ver `_puerta_planear_escritura`)
-            return _puerta_planear_escritura(E, r, plan, metodo, cuerpo, planeados)
         try:
             # P4c: el alta y la edición de la ficha van directo a Postgres (`base.escribir_ficha_de_puerta`); ya no a NocoDB.
             rec = _base.escribir_ficha_de_puerta(metodo, cuerpo)
@@ -2683,22 +2670,6 @@ def _puerta_clave_de_aviso(a, E):
     return "aviso-" + hashlib.sha256(crudo.encode("utf-8")).hexdigest()[:40]
 
 
-def _puerta_planear_escritura(E, r, plan, metodo, cuerpo, planeados):
-    """P11-entrada-escribir: la escritura de la ficha que `_puerta_recibir` haría en el modo escribir, SIN escribirla. Lo que mandaría va a
-    `planeados`, en su orden: el POST o el PATCH de la ficha y, si nace, su renglón de origen (`_origen_escritura`, con el marcador
-    `CALCULO_FICHA_NUEVA` donde iría el número que asigna la base). No relee: lo que se relee es lo escrito, y aquí no se escribe. Un alta
-    con aviso levanta `SinCalculoDeEntrada` (el aviso lleva el número nuevo en su respuesta)."""
-    planeados.append({"tabla": _base.T_PERSONAS, "metodo": metodo, "cuerpo": cuerpo})
-    if plan["crear"]:
-        if r["avisos"]:
-            raise SinCalculoDeEntrada("alta_con_aviso")
-        plan["ficha_id"] = r["ficha_id"] = CALCULO_FICHA_NUEVA
-        r["accion"] = "creada"
-        if (_base.T_PERSONAS_ANOTACIONES or "").strip():
-            planeados.append(_origen_escritura(CALCULO_FICHA_NUEVA, E["origen"]))
-    return r
-
-
 def _puerta_apuntar_en_bandeja(E, r):
     """Una fila de la bandeja por aviso (un aviso abierto igual se reusa). NUNCA levanta ni cambia lo que ya se escribió: sin la
     variable de la tabla, o con la bandeja caída, el aviso sale en la respuesta y en una línea de registro, y `apuntado` es falso."""
@@ -2755,25 +2726,6 @@ def _puerta_registrar(origen, r, solo_contar=False, accion_planeada=None):
 def calculo_de_escrituras(escrituras, codigo):
     """La respuesta de un cálculo que NO rechaza: el código que daría la escritura y lo que mandaría a NocoDB (nada se manda)."""
     return codigo, {"ok": True, "estado": "calculado", "escrituras": escrituras}
-
-
-def _nc_o_plan(solo_contar, planeados, metodo, tabla, body):
-    """Una escritura de filas (tablas propias) de los grupos (e) de P11-6 (resolver, reabrir, borrar, devolver). Sin `solo_contar` es la escritura de siempre.
-    Con `solo_contar` no sale a la red: lo que mandaría queda en `planeados`, en su orden, y la función sigue como si hubiera salido bien."""
-    if solo_contar:
-        planeados.append({"tabla": tabla, "metodo": metodo, "cuerpo": body})
-        return None
-    return _base.nc(metodo, f"/api/v2/tables/{tabla}/records", body=body)
-
-
-def _ficha_o_plan(solo_contar, planeados, body):
-    """El `PATCH` a la ficha (`personas`) de quitar, devolver y la unión (P4b, `disenos/cerrar-nocodb`). Con `solo_contar` queda en
-    `planeados` con la misma forma que `_nc_o_plan`. Si no, va directo a Postgres (`base.escribir_columnas_de_ficha`), sin
-    respaldo: si Postgres falla, levanta."""
-    if solo_contar:
-        planeados.append({"tabla": _base.T_PERSONAS, "metodo": "PATCH", "cuerpo": body})
-        return None
-    return _base.escribir_columnas_de_ficha(body)
 
 
 def recibir(dato, solo_contar=False, antes_de_escribir=None):
@@ -3100,21 +3052,18 @@ def _por_resolver_filas_de_dato(fichas):
     return halladas
 
 
-def _por_resolver_devolver_datos(fichas, solo_contar=False, planeados=None):
+def _por_resolver_devolver_datos(fichas):
     """Pone en `pendiente` las filas de dato `por_resolver` de esas fichas y las vuelve a leer. Devuelve cuántas volvieron, o `None` si algo no se
-    pudo leer, escribir o confirmar (nunca dice que volvieron sin haberlo releído). Lo que se levante sube: la puerta del rojo (`_por_resolver_marcar_aviso`) lo trata.
-    Con `solo_contar` (P11-6e) no escribe ni relee: pone en `planeados` lo que volvería a `pendiente` y devuelve cuántas filas son."""
+    pudo leer, escribir o confirmar (nunca dice que volvieron sin haberlo releído). Lo que se levante sube: la puerta del rojo (`_por_resolver_marcar_aviso`) lo trata."""
     filas = _por_resolver_filas_de_dato(fichas)
     for i in sorted(filas):
-        _nc_o_plan(solo_contar, planeados, "PATCH", _por_resolver_tabla(), body={"Id": i, "estado": "pendiente"})
-    if solo_contar:
-        return len(filas)
+        _base.nc("PATCH", f"/api/v2/tables/{_por_resolver_tabla()}/records", body={"Id": i, "estado": "pendiente"})
     if filas and set(_por_resolver_filas_de_dato(fichas)) & set(filas):
         return None
     return len(filas)
 
 
-def _por_resolver_marcar_aviso(clave, quien, vale=None, solo_contar=False, planeados=None):
+def _por_resolver_marcar_aviso(clave, quien, vale=None):
     """Marca como resuelta la fila de aviso de la puerta con esa clave; devuelve `(código, datos)`.
     `vale` (opcional): función que dice si una fila de ese aviso es de lo que se hizo (la usa `marcar_aviso_de_la_union`); si alguna fila no vale, no se marca
     nada y contesta 409 `no_es_de_esta_union`. Sin `vale` se porta como siempre (el botón «Visto» / «Resuelto»)."""
@@ -3151,19 +3100,17 @@ def _por_resolver_marcar_aviso(clave, quien, vale=None, solo_contar=False, plane
         fichas = {n for f in abiertas if _por_resolver_aviso_es_rojo(f) for n in (f.get("ficha_id"), f.get("otra_ficha_id")) if isinstance(n, int) and not isinstance(n, bool)}
 
         def terminar():
-            volvieron = _por_resolver_devolver_datos(fichas, solo_contar, planeados) if fichas else 0
+            volvieron = _por_resolver_devolver_datos(fichas) if fichas else 0
             if volvieron is None:
                 return _por_resolver_sin_confirmar()
             try:
                 for f in abiertas:
-                    _nc_o_plan(solo_contar, planeados, "PATCH", tabla, body={"Id": f["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": _ahora_utc()})
+                    _base.nc("PATCH", base, body={"Id": f["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": _ahora_utc()})
             except _base.SoloLectura:
                 raise
             except Exception as e:                       # noqa: BLE001
                 print(f"[warn] por resolver: no se pudo escribir en la bandeja ({type(e).__name__})")
                 return _por_resolver_sin_confirmar()
-            if solo_contar:                              # (P11-6e) no se relee: lo que se planeó es lo que quedaría
-                return 200, {"ok": True, "estado": "resuelto", "ya_estaba": False, "clave": clave, "filas_de_dato": volvieron}
             try:
                 releidas = leer()
             except _base.SoloLectura:
@@ -3242,11 +3189,10 @@ def marcar_aviso_de_la_union(clave, modo, datos, quien):
     return dict({"clave": clave, "marcado": False, "motivo": "sin_bandeja" if codigo == 503 else "sin_confirmar"}, **({"datos_sin_saber": True} if sin_saber else {}))
 
 
-def portal_por_resolver_marcar(clave, quien, reabrir=False, solo_contar=False, planeados=None):
-    """Marca un renglón de «Por resolver» como resuelto, o con `reabrir` deshace la marca; devuelve `(código, datos)`.
-    `solo_contar` (P11-6e): no escribe; lo que escribiría va a `planeados` y, si contesta 200, es lo que pasaría."""
+def portal_por_resolver_marcar(clave, quien, reabrir=False):
+    """Marca un renglón de «Por resolver» como resuelto, o con `reabrir` deshace la marca; devuelve `(código, datos)`."""
     if not reabrir and isinstance(clave, str) and RE_CLAVE_AVISO.fullmatch(clave):
-        return _por_resolver_marcar_aviso(clave, quien, solo_contar=solo_contar, planeados=planeados)
+        return _por_resolver_marcar_aviso(clave, quien)
     if not isinstance(clave, str) or not RE_CLAVE_POR_RESOLVER.fullmatch(clave):
         return 400, {"ok": False, "error": "Falta el renglón que se quiere marcar."}
     tabla = _por_resolver_tabla()
@@ -3257,8 +3203,7 @@ def portal_por_resolver_marcar(clave, quien, reabrir=False, solo_contar=False, p
         return 400, {"ok": False, "error": "No se pudo verificar quién marca."}
     queda = "abierto" if reabrir else "resuelto"
     with _POR_RESOLVER_LOCK:
-        if not solo_contar:
-            invalidate_portal_personas()
+        invalidate_portal_personas()
         grupo = next((g for g in por_resolver_grupos([p["publica"] for p in portal_personas_todas()]) if g["clave"] == clave), None)
         if grupo is None:
             return 409, {"ok": False, "estado": "ya_no_aplica",
@@ -3272,13 +3217,13 @@ def portal_por_resolver_marcar(clave, quien, reabrir=False, solo_contar=False, p
         base = f"/api/v2/tables/{tabla}/records"
         try:
             if reabrir:
-                _nc_o_plan(solo_contar, planeados, "PATCH", tabla, body={"Id": fila["Id"], "estado": "por_resolver"})
+                _base.nc("PATCH", base, body={"Id": fila["Id"], "estado": "por_resolver"})
             else:
                 ahora = _ahora_utc()
                 if fila is not None:
-                    _nc_o_plan(solo_contar, planeados, "PATCH", tabla, body={"Id": fila["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": ahora})
+                    _base.nc("PATCH", base, body={"Id": fila["Id"], "estado": "resuelto", "resuelto_por": quien, "resuelto_en": ahora})
                 else:
-                    _nc_o_plan(solo_contar, planeados, "POST", tabla, body={"clave": clave, "origen": POR_RESOLVER_ORIGEN, "estado": "resuelto",
+                    _base.nc("POST", base, body={"clave": clave, "origen": POR_RESOLVER_ORIGEN, "estado": "resuelto",
                                              "tipo_aviso": grupo["tipo"], "ficha_id": grupo["ids"][0], "otra_ficha_id": grupo["ids"][1],
                                              "resultado": json.dumps({"fichas": grupo["ids"]}), "resuelto_por": quien, "resuelto_en": ahora})
         except _base.SoloLectura:
@@ -3286,8 +3231,6 @@ def portal_por_resolver_marcar(clave, quien, reabrir=False, solo_contar=False, p
         except Exception as e:                       # noqa: BLE001
             print(f"[warn] por resolver: no se pudo escribir en la bandeja ({type(e).__name__})")
             return _por_resolver_sin_confirmar()
-        if solo_contar:                                  # (P11-6e) lo que se planeó es lo que quedaría: no se relee
-            return 200, {"ok": True, "estado": queda, "ya_estaba": False, "clave": clave}
         estado_bandeja, marcas = _por_resolver_leer_marcas()
         releida = marcas.get(clave)
         if estado_bandeja != "ok" or releida is None:
@@ -3859,7 +3802,7 @@ def _quitar_cambio(rid, paradas=None):
             "error": _QUITAR_TEXTO_CAMBIO}
 
 
-def quitar_ficha(ficha_id, clave, quien, solo_contar=False, planeados=None):
+def quitar_ficha(ficha_id, clave, quien):
     """Borra (guarda aparte) la ficha `ficha_id`. `clave` identifica el intento: repetirlo con la misma clave no hace otro borrado y
     sigue donde se quedó. Devuelve `(código, datos)`. Pasos del diseño §5.3:
       0 `revisar_borrado`: cualquier parada frena SIN escribir (409 `paradas`); 404 si la ficha no existe.
@@ -3914,8 +3857,8 @@ def quitar_ficha(ficha_id, clave, quien, solo_contar=False, planeados=None):
                 cuerpo = {"clave": clave, "estado": "quitando", "ficha_id": qid, "antes": _union_json(antes),
                           "medido": _union_json(_quitar_medido(datos)), "creada_por": quien, "creada_en": _ahora_utc()}
                 tocado = True
-                _nc_o_plan(solo_contar, planeados, "POST", _base.T_PERSONAS_QUITADAS, body=cuerpo)
-                rid = PREVISTO_ID_BASE + 1 if solo_contar else _quitar_confirmar_alta(clave, cuerpo)
+                _base.nc("POST", f"/api/v2/tables/{_base.T_PERSONAS_QUITADAS}/records", body=cuerpo)
+                rid = _quitar_confirmar_alta(clave, cuerpo)
                 if rid is None:
                     return 502, {"ok": False, "estado": "sin_confirmar", "sin_confirmar": True, "motivo": "no_se_pudo_apuntar",
                                  "error": "No se pudo apuntar el borrado, así que la ficha no se tocó. Inténtalo otra vez."}
@@ -3930,12 +3873,7 @@ def quitar_ficha(ficha_id, clave, quien, solo_contar=False, planeados=None):
                     if codigo != 200 or not datos["puede"]:
                         return 409, _quitar_cambio(rid, datos.get("paradas") if codigo == 200 else None)
                     tocado = True
-                    _ficha_o_plan(solo_contar, planeados, dict(_quitar_cuerpo_de_la_ficha(), Id=qid))
-            if solo_contar:
-                # (P11-6e) Solo el cálculo: las relecturas que siguen confirman lo que se acaba de planear; no se leen. Lo que falta es el paso 5.
-                if not ya_estaba:
-                    _nc_o_plan(True, planeados, "PATCH", _base.T_PERSONAS_QUITADAS, body={"Id": rid, "estado": "quitada"})
-                return 200, {"ok": True, "estado": "quitada", "ficha": qid, "quitada_id": rid, "ya_estaba": ya_estaba}
+                    _base.escribir_columnas_de_ficha(dict(_quitar_cuerpo_de_la_ficha(), Id=qid))
             if not _quitar_ficha_confirmada(qid):
                 return 502, _quitar_sin_confirmar(rid, "ficha_sin_confirmar")
             rr = _quitar_leer_registro(rid)
@@ -3955,8 +3893,7 @@ def quitar_ficha(ficha_id, clave, quien, solo_contar=False, planeados=None):
                 return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer la base para borrar. No se hizo nada. Inténtalo en un momento."}
             return 502, _quitar_sin_confirmar(rid, "no_termino")
         finally:
-            if not solo_contar:        # (P11-6e) el cálculo no toca las cachés
-                _union_tirar_caches()      # la cámara y las listas leen cachés: tienen que ver la ficha como quedó
+            _union_tirar_caches()      # la cámara y las listas leen cachés: tienen que ver la ficha como quedó
 
 
 def continuar_quitar(ficha_id):
@@ -4053,7 +3990,7 @@ def _devolver_sin_activo(qid, todos):
     return 409, {"ok": False, "motivo": "no_borrada", "error": "Esa ficha no está guardada aparte. No se hizo nada."}
 
 
-def devolver_ficha(ficha_id, quien, solo_contar=False, planeados=None):
+def devolver_ficha(ficha_id, quien):
     """Devuelve la ficha `ficha_id` a como la guardó su registro en `personas_quitadas`, con su mismo `Id`. Devuelve `(código, datos)`:
       0 Se buscan los registros de la ficha. Uno activo (`quitada`, `quitando` o `devolviendo`): se sigue con él. Ninguno: 200 `ya_estaba` si el
         último ya quedó `devuelta` y la ficha sigue como lo dejó la devolución; si no, 409 `no_borrada`. Más de uno activo: 409 `otra_operacion`.
@@ -4096,23 +4033,20 @@ def devolver_ficha(ficha_id, quien, solo_contar=False, planeados=None):
                     return 409, {"ok": False, "motivo": "ocupado", "de": ocupada, "error": _DEVOLVER_TEXTO_OCUPADO}
             if r["estado"] != "devolviendo":
                 tocado = True
-                _nc_o_plan(solo_contar, planeados, "PATCH", _base.T_PERSONAS_QUITADAS, body={"Id": rid, "estado": "devolviendo"})
-                if not solo_contar:                      # (P11-6e) el cálculo no relee lo que planea
-                    rr = _quitar_leer_registro(rid)
-                    if rr is None or rr.get("estado") != "devolviendo":
-                        return 502, _devolver_sin_confirmar(rid, "no_se_pudo_apuntar")
+                _base.nc("PATCH", f"/api/v2/tables/{_base.T_PERSONAS_QUITADAS}/records", body={"Id": rid, "estado": "devolviendo"})
+                rr = _quitar_leer_registro(rid)
+                if rr is None or rr.get("estado") != "devolviendo":
+                    return 502, _devolver_sin_confirmar(rid, "no_se_pudo_apuntar")
             tocado = True
             if not ya:
-                _ficha_o_plan(solo_contar, planeados, dict(_devolver_cuerpo_de_la_ficha(antes), Id=qid))
-            if not solo_contar:
-                q2 = _union_leer_ficha(qid, list(UNION_COLUMNAS_QUE_SE_VACIAN) + ["unida_a", QUITAR_MARCA])
-                if q2 is None or not _devolver_restaurada(q2, antes):
-                    return 502, _devolver_sin_confirmar(rid, "ficha_sin_confirmar")
-            _nc_o_plan(solo_contar, planeados, "PATCH", _base.T_PERSONAS_QUITADAS, body={"Id": rid, "estado": "devuelta", "devuelta_por": quien, "devuelta_en": _ahora_utc()})
-            if not solo_contar:
-                rr = _quitar_leer_registro(rid)
-                if rr is None or rr.get("estado") != "devuelta":
-                    return 502, _devolver_sin_confirmar(rid, "registro_sin_confirmar")
+                _base.escribir_columnas_de_ficha(dict(_devolver_cuerpo_de_la_ficha(antes), Id=qid))
+            q2 = _union_leer_ficha(qid, list(UNION_COLUMNAS_QUE_SE_VACIAN) + ["unida_a", QUITAR_MARCA])
+            if q2 is None or not _devolver_restaurada(q2, antes):
+                return 502, _devolver_sin_confirmar(rid, "ficha_sin_confirmar")
+            _base.nc("PATCH", f"/api/v2/tables/{_base.T_PERSONAS_QUITADAS}/records", body={"Id": rid, "estado": "devuelta", "devuelta_por": quien, "devuelta_en": _ahora_utc()})
+            rr = _quitar_leer_registro(rid)
+            if rr is None or rr.get("estado") != "devuelta":
+                return 502, _devolver_sin_confirmar(rid, "registro_sin_confirmar")
             return 200, {"ok": True, "estado": "devuelta", "ficha": qid, "devuelta_id": rid, "ya_estaba": False}
         except _base.SoloLectura:
             raise
@@ -4122,8 +4056,7 @@ def devolver_ficha(ficha_id, quien, solo_contar=False, planeados=None):
                 return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer la base para devolver. No se hizo nada. Inténtalo en un momento."}
             return 502, _devolver_sin_confirmar(rid, "no_termino")
         finally:
-            if not solo_contar:        # (P11-6e) el cálculo no toca las cachés
-                _union_tirar_caches()      # la cámara y las listas leen cachés: tienen que ver la ficha como quedó
+            _union_tirar_caches()      # la cámara y las listas leen cachés: tienen que ver la ficha como quedó
 
 
 # ---------- LA LISTA «BORRADAS» (P6: lo que se puede devolver; no escribe) ----------
@@ -4369,49 +4302,11 @@ def _union_de_la_ficha(filas, ficha_id):
     return sorted((u for u in filas if ficha_id in (int(u["queda_id"]), int(u["sobra_id"]))), key=lambda u: int(u["Id"]))
 
 
-class SinCalculoDeEntrada(Exception):
-    """P11-entrada-escribir: un camino de la entrada en el modo escribir que el cálculo (`planeados`) no puede predecir sin escribir: una unión
-    empezada, una unión (`misma_persona`), o un alta con aviso (la clave de su fila lleva el Id que asigna la base). Los avisos de una
-    ficha que ya existe NO levantan esto (21-nov-2026: la App los apunta en la bandeja y el cálculo también). `motivo` es una clave fija.
-    Se lanza ANTES de planear lo que no se sabe; `personas_entrada.entrada_calculada_escribir` lo convierte en 409."""
-
-    def __init__(self, motivo):
-        super().__init__(motivo)
-        self.motivo = motivo
-
-
-class SinCalculoDeUnion(Exception):
-    """P11-6f: un camino de `unir`, `continuar` o `deshacer` que el cálculo (`solo_contar`) no puede predecir con fidelidad. `motivo` es una
-    clave fija. Se lanza ANTES de escribir lo que no se sabe, o después de planear escrituras que la escritura de verdad sí haría: en ese
-    caso la unión ya habría movido cosas y el cálculo no las dice (`personas_cuenta._calc_unir`, `_calc_continuar` y `_calc_deshacer`
-    contestan «sin cálculo»)."""
-
-    def __init__(self, motivo):
-        super().__init__(motivo)
-        self.motivo = motivo
-
-
-def _union_nc(solo_contar, planeados, metodo, tabla, body):
-    """Una escritura de filas de `unir` (POST, PATCH o DELETE a `records`). Con `solo_contar` no sale a la red: queda en `planeados`, en orden."""
-    if solo_contar:
-        planeados.append({"tabla": tabla, "metodo": metodo, "cuerpo": body})
-        return None
-    return _base.nc(metodo, f"/api/v2/tables/{tabla}/records", body=body)
-
-
-def _enlace_nombre(enlace):
-    """El nombre `L_*` de la constante de `base` con ese id: es el que la App ve (`_nombre_de_enlace` de la App). Sin nombre, no se predice."""
-    nombres = sorted(n for n, v in vars(_base).items() if n.startswith("L_") and v and v == enlace)
-    if not nombres:
-        raise SinCalculoDeUnion("enlace_sin_nombre")
-    return "enlace:" + nombres[0]
-
-
-def _union_escribir_ficha(ficha_id, cuerpo, solo_contar=False, planeados=None):
+def _union_escribir_ficha(ficha_id, cuerpo):
     """El `PATCH` a `personas` de la unión."""
     if "Id" in cuerpo:
         raise ValueError("la unión no escribe esa casilla")
-    _ficha_o_plan(solo_contar, planeados, dict(cuerpo, Id=int(ficha_id)))
+    _base.escribir_columnas_de_ficha(dict(cuerpo, Id=int(ficha_id)))
 
 
 def _union_tirar_caches():
@@ -4421,12 +4316,6 @@ def _union_tirar_caches():
 
 
 # --- los pasos 2 a 5: mover lo que cuelga de la ficha que sobra ---
-
-def _union_planear_enlace(metodo, persona_id, sesion_id, planeados):
-    """El cálculo (`solo_contar`) de un enlace sesión-ficha: queda en `planeados` con su registro y sus ligados (P11-6f), sin escribir."""
-    planeados.append({"tabla": _base.T_SESIONES, "metodo": metodo, "enlace": _enlace_nombre(_base.L_MUSICOS),
-                      "registro": int(sesion_id), "ligados": [int(persona_id)]})
-
 
 def _union_juntar_camara(filas):
     """Los campos de la cámara de varias copias de UNA asistencia (CONTRATOS.md 2.4), en una sola: las listas se suman; `participacion`
@@ -4459,21 +4348,16 @@ def _union_crear_asistencia(entrada, qid, titulo, camara=None):
     return aid
 
 
-def _union_borrar_asistencia(asistencia, persona_id, solo_contar=False, planeados=None):
-    """Quita una asistencia de la ficha `persona_id` (la que sobra o la que quedó al deshacer): por Sesiones, `DELETE` (P6). Con
-    `solo_contar` queda en `planeados` como pedido de Sesiones, sin salir a la red. `ya_no_existia` (404) cuenta como hecho."""
-    if solo_contar:
-        planeados.append({"tabla": _base.T_ASISTENCIAS, "metodo": "DELETE", "cuerpo": {"Id": int(asistencia["Id"])}})
-        return
+def _union_borrar_asistencia(asistencia, persona_id):
+    """Quita una asistencia de la ficha `persona_id` (la que sobra o la que quedó al deshacer): por Sesiones, `DELETE` (P6). `ya_no_existia` (404) cuenta como hecho."""
     asistencias_sesiones.borrar(asistencia["Id"], persona_id)
 
 
-def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None, uid=None):
+def _union_mover_asistencias(plan, qid, sid, uid=None):
     """Paso 2. Por cada asistencia del plan se hace `POST` a Sesiones para la que queda (P6): si no tenía una en esa sesión, la crea; si
     ya la tenía, no duplica y junta en ella los campos de la cámara (CONTRATOS.md 2.4). Después se borra la de la que sobra, por
     Sesiones (`DELETE`, P6). Si la de la que sobra trae algo de la cámara que el plan guardado no tiene, el plan se guarda antes (para
-    que deshacer lo devuelva).
-    Con `solo_contar` (P11-6f): crear una asistencia nueva no se predice: se levanta `SinCalculoDeUnion`. Lo demás queda en `planeados`."""
+    que deshacer lo devuelva)."""
     de_s = {}
     for a in _union_asistencias_de(sid):
         de_s.setdefault(a["sesion_id"], []).append(a)
@@ -4489,10 +4373,8 @@ def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None, 
         camara = _union_juntar_camara(de_s[ses] + [x for x in plan["asistencias"] if x["sesion"] == ses])
         if any(sorted(e.get(k) or []) != sorted(v) if isinstance(v, list) else e.get(k) != v for k, v in camara.items()):
             e.update(camara)
-            _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "plan": _union_json(plan)})
+            _base.nc("PATCH", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records", body={"Id": uid, "plan": _union_json(plan)})
         if not de_q.get(ses):
-            if solo_contar:
-                raise SinCalculoDeUnion("asistencia_nueva")
             de_q[ses] = [{"Id": _union_crear_asistencia(e, qid, plan["titulo_q"], camara)}]
         else:
             # La que queda ya la tiene: el mismo `POST`, para que Sesiones junte. Sesiones no cambia la fecha de la que hay, pero exige
@@ -4500,24 +4382,15 @@ def _union_mover_asistencias(plan, qid, sid, solo_contar=False, planeados=None, 
             fecha = next((x.get("checkin_at") for x in [e] + de_s[ses] + de_q[ses] if x.get("checkin_at")), None)
             if fecha or any(camara.get(k) for k in asistencias_sesiones.CAMPOS_CAMARA_LISTAS):
                 entrada = dict(e, checkin_at=fecha)
-                if solo_contar:
-                    planeados.append({"tabla": _base.T_ASISTENCIAS, "metodo": "POST", "cuerpo": asistencias_sesiones.cuerpo_de_alta(
-                        ses, qid, fecha, plan["titulo_q"] or "", e["registrado_por"], camara)})
-                else:
-                    _union_crear_asistencia(entrada, qid, plan["titulo_q"], camara)
+                _union_crear_asistencia(entrada, qid, plan["titulo_q"], camara)
         for a in de_s[ses]:
-            _union_borrar_asistencia(a, sid, solo_contar, planeados)
+            _union_borrar_asistencia(a, sid)
         de_s[ses] = []
 
 
-def _union_cambiar_enlaces(cambios, solo_contar=False, planeados=None):
+def _union_cambiar_enlaces(cambios):
     """UN pedido a Sesiones con los cambios `[("ligar"|"desligar", ficha, sesión)]`, todos o ninguno: el enlace persona↔sesión es de
-    Sesiones y Personas no lo escribe. Devuelve las sesiones que Sesiones dice que ya no existen: esos enlaces no se tocaron en este pedido. Con
-    `solo_contar` queda en `planeados`, un enlace por cambio."""
-    if solo_contar:
-        for accion, persona_id, sesion_id in cambios:
-            _union_planear_enlace("POST" if accion == "ligar" else "DELETE", persona_id, sesion_id, planeados)
-        return set()
+    Sesiones y Personas no lo escribe. Devuelve las sesiones que Sesiones dice que ya no existen: esos enlaces no se tocaron en este pedido."""
     try:
         return asistencias_sesiones.cambiar_enlaces(cambios)
     except asistencias_sesiones.SesionesSinPersona:
@@ -4525,39 +4398,34 @@ def _union_cambiar_enlaces(cambios, solo_contar=False, planeados=None):
                         "estuvo en cada sesión. Esto quedó a medias: no lo des por hecho.") from None
 
 
-def _union_mover_sesiones(plan, qid, sid, solo_contar=False, planeados=None):
+def _union_mover_sesiones(plan, qid, sid):
     """Paso 3. Cada sesión del plan se liga a `qid` y se quita de `sid`, por Sesiones. Se manda el plan entero, sin mirar antes qué
     está puesto, como los pagos. Devuelve las sesiones que ya no existen (de ellas no se pide nada)."""
     cambios = [c for r in _union_ids(plan, "sesiones") for c in (("ligar", qid, r), ("desligar", sid, r))]
-    return _union_cambiar_enlaces(cambios, solo_contar, planeados)
+    return _union_cambiar_enlaces(cambios)
 
 
-def _union_cambiar_pagos(cambios, solo_contar=False, planeados=None):
+def _union_cambiar_pagos(cambios):
     """UN pedido a Caja con los cambios `[(ficha, "agregar"|"quitar", ids)]`, todos o ninguno. Devuelve los pagos que Caja dice que
     ya no existen. Se manda el plan entero, sin mirar antes qué está puesto: repetirlo no duplica, y si un pedido anterior que
-    Personas dejó de esperar sigue vivo en Caja, este se pone en fila detrás en los candados de esos pagos. Con `solo_contar`
-    queda en `planeados`."""
+    Personas dejó de esperar sigue vivo en Caja, este se pone en fila detrás en los candados de esos pagos."""
     lista = [{"persona_id": int(p), que: sorted(int(i) for i in ids)} for p, que, ids in cambios if ids]
     if not lista:
-        return set()
-    if solo_contar:
-        planeados.append({"tabla": "pagos", "metodo": "POST", "puerta": "caja", "cambios": lista})
         return set()
     return pagos_caja.cambiar(lista)
 
 
-def _union_mover_pagos(plan, qid, sid, solo_contar=False, planeados=None):
+def _union_mover_pagos(plan, qid, sid):
     """Paso 4. Los pagos, por la puerta de Caja. Devuelve los pagos del plan que Caja dice que ya no existen."""
     pagos = _union_ids(plan, "pagos")
-    return _union_cambiar_pagos([(sid, "quitar", pagos), (qid, "agregar", pagos)], solo_contar, planeados)
+    return _union_cambiar_pagos([(sid, "quitar", pagos), (qid, "agregar", pagos)])
 
 
 # --- los pasos 6 y 7: escribir las dos fichas ---
 
-def _union_marcar(antes, qid, sid, solo_contar=False, planeados=None):
+def _union_marcar(antes, qid, sid):
     """Pasos 6 y 7, bajo los candados. Se relee cada ficha: si una casilla que la unión usa cambió respecto al plan, se para.
-    Si no, se escribe la que queda (paso 6) y se vacía y se marca la que sobra (paso 7). Lo ya escrito no se vuelve a escribir.
-    Con `solo_contar` (P11-6f) las lecturas son las mismas, y los dos PATCH quedan en `planeados`; no se tiran cachés."""
+    Si no, se escribe la que queda (paso 6) y se vacía y se marca la que sobra (paso 7). Lo ya escrito no se vuelve a escribir."""
     cols_q = list(antes["queda"])
     cols_s = list(dict.fromkeys(list(UNION_COLUMNAS_QUE_SE_VACIAN) + list(antes["lee_de_sobra"])))
     with _FICHA_TELEFONO_LOCK, _candado_de_ficha(min(qid, sid)), _candado_de_ficha(max(qid, sid)):
@@ -4579,15 +4447,14 @@ def _union_marcar(antes, qid, sid, solo_contar=False, planeados=None):
                 raise _union_no(409, "cambio_mientras_unias", "Una de las dos fichas cambió mientras unías. No se siguió.", casillas=sorted(set(cambio)))
             cuerpo_q = {c: d["despues"] for c, d in antes["queda"].items() if not _union_mismo(c, q.get(c), d["despues"])}
             if cuerpo_q:
-                _union_escribir_ficha(qid, cuerpo_q, solo_contar, planeados)
+                _union_escribir_ficha(qid, cuerpo_q)
             cuerpo_s = {c: None for c in UNION_COLUMNAS_QUE_SE_VACIAN if _union_texto(s.get(c)) != ""}
             if not ficha_unida(s):
                 cuerpo_s["unida_a"] = qid
             if cuerpo_s:
-                _union_escribir_ficha(sid, cuerpo_s, solo_contar, planeados)
+                _union_escribir_ficha(sid, cuerpo_s)
         finally:
-            if not solo_contar:       # (P11-6f) el cálculo no tira cachés
-                _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
+            _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
 
 
 # --- el paso 8: volver a leer y cerrar ---
@@ -4635,14 +4502,9 @@ def _union_dicho_sin_sesion(sin_sesion):
     return {"sesiones_que_no_existen": sorted(sin_sesion)}
 
 
-def _union_cerrar(u, plan, antes, qid, sid, solo_contar=False, planeados=None, no_existen=frozenset(), sin_sesion=frozenset()):
-    """Paso 8. Vuelve a leer las dos fichas y lo que cuelga; solo si todo cuadra pone la unión en `unida`, y vuelve a leer el registro.
-    Con `solo_contar` (P11-6f) no relee: lo que se planeó se da por bueno (como en P11-6e), y solo queda en `planeados` el PATCH de `unida`."""
+def _union_cerrar(u, plan, antes, qid, sid, no_existen=frozenset(), sin_sesion=frozenset()):
+    """Paso 8. Vuelve a leer las dos fichas y lo que cuelga; solo si todo cuadra pone la unión en `unida`, y vuelve a leer el registro."""
     uid = int(u["Id"])
-    if solo_contar:
-        _union_nc(True, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "estado": "unida", "terminada_en": _ahora_utc()})
-        return 200, {"ok": True, "estado": "unida", "union_id": uid, "queda": qid, "sobra": sid,
-                     "movido": _union_cuenta(plan, no_existen)}
     mal = _union_verificar(plan, antes, qid, sid, no_existen, sin_sesion)
     if mal:
         print(f"[warn] unión: lo releído no cuadra ({','.join(mal)})")
@@ -4656,24 +4518,8 @@ def _union_cerrar(u, plan, antes, qid, sid, solo_contar=False, planeados=None, n
                       "movido": _union_cuenta(plan, no_existen, sin_sesion)}, **_union_dicho_sin_sesion(sin_sesion))
 
 
-def _union_plan_al_dia(plan, qid, sid):
-    """P11-6f (`continuar`): el cálculo supone que la ficha que sobra no tiene nada fuera del plan guardado. Si lo tiene, la unión de verdad lo
-    agrega después de mover y hace una pasada más (con su `PATCH` del plan), y eso no se predice: `SinCalculoDeUnion("plan_incompleto")`.
-    Solo lee: `_union_completar_plan` corre sobre una copia. En `unir` no debe saltar: su plan se armó con estas mismas lecturas, y las
-    pruebas de `unir` (`test_calcular_grupo_f`) lo confirman. Esta función corre ANTES de planear nada. Si una lectura de aquí falla, el
-    `except` de `_union_correr` levanta `fallo_despues_de_planear`; si la lectura trae un `_UnionParada` (p. ej. `asistencia_sin_sesion`,
-    409), levanta `parada_despues_de_planear`. En los dos casos no se había planeado nada, así es también en `unir`, y el cálculo no lo
-    contesta como 502 ni como 409 de la unión real."""
-    lo = _union_lo_de_sobra(sid)
-    if _union_completar_plan(json.loads(_union_json(plan)), lo, lambda: _union_asistencias_de(qid), _union_enlaces_de(qid)):
-        raise SinCalculoDeUnion("plan_incompleto")
-
-
-def _union_correr(u, solo_contar=False, planeados=None):
-    """Pasos 2 a 8 de la unión del registro `u`, desde el plan guardado. Devuelve `(código, datos)`; sirve para empezar y para terminar.
-    Con `solo_contar` (P11-6f) no escribe: las escrituras quedan en `planeados`, en orden. Tras los movimientos planeados la ficha que
-    sobra queda sin nada (el plan se armó con todo lo que colgaba), así que no se relee lo que quedó: se usa esa lista vacía, y con ella
-    el plan no cambia y la pasada termina en una vuelta. Eso vale solo sin escrituras ajenas sobre la ficha que sobra entre planear y mover (sin escrituras ajenas durante la unión; no medido, es una carrera). Cualquier parada o fallo DESPUÉS de planear escrituras no se predice: `SinCalculoDeUnion`. Con `solo_contar`, los dos motivos `parada_despues_de_planear` y `fallo_despues_de_planear` también salen de `_union_plan_al_dia`, que corre antes de planear (ver ahí)."""
+def _union_correr(u):
+    """Pasos 2 a 8 de la unión del registro `u`, desde el plan guardado. Devuelve `(código, datos)`; sirve para empezar y para terminar."""
     uid = int(u["Id"])
     try:
         qid, sid = int(u["queda_id"]), int(u["sobra_id"])
@@ -4684,48 +4530,33 @@ def _union_correr(u, solo_contar=False, planeados=None):
     except (KeyError, TypeError, ValueError):
         return _union_sin_confirmar(uid, "registro_ilegible", "El registro de esta unión no se puede leer. No se tocó nada.")
     try:
-        if solo_contar:
-            _union_plan_al_dia(plan, qid, sid)
         sin_sesion = set()
         for _ in range(UNION_PASADAS):
-            _union_mover_asistencias(plan, qid, sid, solo_contar, planeados, uid)
-            sin_sesion |= _union_mover_sesiones(plan, qid, sid, solo_contar, planeados)
-            no_existen = _union_mover_pagos(plan, qid, sid, solo_contar, planeados)
-            if solo_contar:
-                lo = {"asistencias": [], "sesiones": [], "pagos": []}
-            else:
-                lo = _union_lo_de_sobra(sid)
+            _union_mover_asistencias(plan, qid, sid, uid)
+            sin_sesion |= _union_mover_sesiones(plan, qid, sid)
+            no_existen = _union_mover_pagos(plan, qid, sid)
+            lo = _union_lo_de_sobra(sid)
             if _union_completar_plan(plan, lo, lambda: _union_asistencias_de(qid), _union_enlaces_de(qid)):
-                _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "plan": _union_json(plan)})
+                _base.nc("PATCH", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records", body={"Id": uid, "plan": _union_json(plan)})
             if not _union_queda_algo(dict(lo, sesiones=[s for s in lo["sesiones"] if s not in sin_sesion])):
                 break
         else:
             return _union_sin_confirmar(uid, "no_termino", "A la ficha que sobra le siguen llegando cosas. Inténtalo de nuevo en un momento.")
-        _union_marcar(antes, qid, sid, solo_contar, planeados)
-        return _union_cerrar(u, plan, antes, qid, sid, solo_contar, planeados, no_existen, sin_sesion)
-    except SinCalculoDeUnion:
-        raise
+        _union_marcar(antes, qid, sid)
+        return _union_cerrar(u, plan, antes, qid, sid, no_existen, sin_sesion)
     except _UnionParada as p:
-        # Con `solo_contar`, este motivo también sale antes de planear: si `_union_plan_al_dia` trae un `_UnionParada`. El nombre dice «después»
-        # por la pasada; ver `_union_plan_al_dia`.
-        if solo_contar:
-            raise SinCalculoDeUnion("parada_despues_de_planear")
         return p.codigo, dict(p.datos, union_id=uid, puede_terminar=False)
     except Exception as e:                                   # noqa: BLE001
-        # Con `solo_contar`, este motivo también sale antes de planear: una lectura de `_union_plan_al_dia` que falla. Ver ahí.
-        if solo_contar:
-            raise SinCalculoDeUnion("fallo_despues_de_planear")
         print(f"[warn] unión: no se terminó ({type(e).__name__})")
         return _union_sin_confirmar(uid, "no_termino")
     finally:
-        if not solo_contar:          # (P11-6f) el cálculo no tira cachés
-            _union_tirar_caches()
+        _union_tirar_caches()
 
 
 # --- las dos entradas ---
 
 def _union_cuerpo_del_registro(clave, qid, sid, plan, antes, quien):
-    """La fila del registro de la unión, tal como la escribe `_union_apuntar` (P11-6f: la usa también el cálculo, sin escribirla)."""
+    """La fila del registro de la unión, tal como la escribe `_union_apuntar`."""
     return {"clave": clave, "estado": "en_curso", "queda_id": qid, "sobra_id": sid, "plan": _union_json(plan), "antes": _union_json(antes),
             "creada_por": quien, "creada_en": _ahora_utc()}
 
@@ -4782,7 +4613,7 @@ def _union_planear(id_a, id_b, resoluciones, queda_visto=None):
     return qid, sid, plan, antes
 
 
-def unir_fichas(id_a, id_b, resoluciones, clave, quien, queda_visto=None, solo_contar=False, planeados=None):
+def unir_fichas(id_a, id_b, resoluciones, clave, quien, queda_visto=None):
     """Une las fichas `id_a` e `id_b`. Devuelve `(código, datos)`. Quién queda lo decide el servidor (`union_quien_queda`), y las
     casillas que chocan las vuelve a calcular con las fichas leídas ahora: `resoluciones` es `{casilla: opción}` (en teléfonos y correos,
     la lista de los que se quedan, el primero principal). `clave` identifica el intento: repetirlo no hace otra unión.
@@ -4804,34 +4635,21 @@ def unir_fichas(id_a, id_b, resoluciones, clave, quien, queda_visto=None, solo_c
                                  "queda": int(u["queda_id"]), "sobra": int(u["sobra_id"])}
                 if u.get("estado") != "en_curso":
                     return 409, {"ok": False, "motivo": "union_en_otro_estado", "error": "Esa unión ya no se puede terminar.", "union_id": int(u["Id"])}
-                if solo_contar:                              # (P11-6f) terminar una unión a medias no es `unir`: no se predice aquí
-                    raise SinCalculoDeUnion("union_a_medias")
                 return _union_correr(u)
             qid, sid, plan, antes = _union_planear(id_a, id_b, resoluciones, queda_visto)
-            if solo_contar:
-                # (P11-6f) el registro no se escribe ni se vuelve a leer: su `Id` es el previsto, y se planea su alta tal como la escribe `_union_apuntar`
-                u = {"Id": PREVISTO_ID_BASE, "queda_id": qid, "sobra_id": sid, "plan": _union_json(plan), "antes": _union_json(antes)}
-                _union_nc(True, planeados, "POST", _base.T_UNIONES_PERSONAS, _union_cuerpo_del_registro(clave, qid, sid, plan, antes, quien))
-            else:
-                u = _union_apuntar(clave, qid, sid, plan, antes, quien)
+            u = _union_apuntar(clave, qid, sid, plan, antes, quien)
         except _UnionParada as p:
             return p.codigo, p.datos
         except _base.SoloLectura:
             raise
-        except SinCalculoDeUnion:
-            raise
         except Exception as e:                               # noqa: BLE001
             print(f"[warn] unión: no se pudo comprobar ({type(e).__name__})")
             return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer la base para unir. No se hizo nada. Inténtalo en un momento."}
-        return _union_correr(u, solo_contar, planeados)
+        return _union_correr(u)
 
 
-def continuar_union(ficha_id, solo_contar=False, planeados=None):
-    """Termina la unión sin terminar de la ficha `ficha_id` (sea la que queda o la que sobra). Devuelve `(código, datos)`.
-    Con `solo_contar` (P11-6f, el cálculo de `continuar`) no escribe. Los rechazos que se contestan ANTES de planear son los mismos que la
-    unión real: 503 `sin_registro`, 502 `no_se_pudo_comprobar` (lectura del registro), 404 `sin_union_en_curso` y 502 `registro_ilegible`
-    (plan o antes incompletos). Después de planear, o si una lectura previa para o falla (`_union_plan_al_dia`), el cálculo contesta
-    404 «sin cálculo» (`SinCalculoDeUnion`), no el código de la unión real."""
+def continuar_union(ficha_id):
+    """Termina la unión sin terminar de la ficha `ficha_id` (sea la que queda o la que sobra). Devuelve `(código, datos)`."""
     if not _base.T_UNIONES_PERSONAS:
         return 503, {"ok": False, "motivo": "sin_registro", "error": "No se puede unir ahora: falta conectar el registro de uniones. No se hizo nada."}
     with _UNION_LOCK:
@@ -4844,7 +4662,7 @@ def continuar_union(ficha_id, solo_contar=False, planeados=None):
             return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer el registro de uniones. Inténtalo en un momento."}
         if not mias:
             return 404, {"ok": False, "motivo": "sin_union_en_curso", "error": "Esta ficha no tiene una unión sin terminar."}
-        return _union_correr(mias[0], solo_contar, planeados)
+        return _union_correr(mias[0])
 
 
 # ---------- LA UNIÓN: deshacer ----------
@@ -4947,10 +4765,9 @@ def _deshacer_saldos_de_hoy(qid, sid):
     return _deshacer_dicho_credito({"queda": montos[0][0], "sobra": montos[1][0]})
 
 
-def _deshacer_queda(antes, qid, solo_contar=False, planeados=None):
+def _deshacer_queda(antes, qid):
     """Paso a. Cada casilla que la unión cambió en la ficha que quedó vuelve a lo que tenía, si sigue como la unión la dejó.
-    Devuelve `(no_devuelto, rechazadas, contactos)`: las que cambiaron después, y los teléfonos y correos que tiene ahora.
-    Con `solo_contar` (P11-6f) el `PATCH` queda en `planeados` y no sale a la red."""
+    Devuelve `(no_devuelto, rechazadas, contactos)`: las que cambiaron después, y los teléfonos y correos que tiene ahora."""
     contactos = [c for cols in UNION_GRUPOS.values() for c in cols]
     q = _union_leer_ficha(qid, list(dict.fromkeys(list(antes["queda"]) + contactos)) + ["unida_a"])
     if q is None:
@@ -4966,15 +4783,13 @@ def _deshacer_queda(antes, qid, solo_contar=False, planeados=None):
         else:
             no.append({"casilla": c, "ficha": "queda", "por_que": "cambio_despues"})
     if cuerpo:
-        _union_escribir_ficha(qid, cuerpo, solo_contar, planeados)
+        _union_escribir_ficha(qid, cuerpo)
     return no, {n["casilla"] for n in no}, {c: cuerpo[c] if c in cuerpo else q.get(c) for c in contactos}
 
 
-def _deshacer_sobra(antes, qid, sid, rechazadas, contactos_de_q, solo_contar=False, planeados=None):
+def _deshacer_sobra(antes, qid, sid, rechazadas, contactos_de_q):
     """Paso b. La ficha que sobró recupera sus casillas y se le quita la marca. Un teléfono o correo que no pudo salir de la ficha que quedó
-    no se le devuelve (quedaría en las dos); una casilla que ya tiene otro valor no se pisa. Devuelve lo que no se devolvió.
-    Con `solo_contar` (P11-6f) el `PATCH` queda en `planeados`. Si la ficha que sobró está unida a otra, para (409) y eso es después de planear
-    el paso a (ver `_deshacer_correr`)."""
+    no se le devuelve (quedaría en las dos); una casilla que ya tiene otro valor no se pisa. Devuelve lo que no se devolvió."""
     s = _union_leer_ficha(sid, list(UNION_COLUMNAS_QUE_SE_VACIAN) + ["unida_a"])
     if s is None:
         raise _union_no(409, "ficha_desaparecio", "Una de las dos fichas ya no está en la base.")
@@ -4997,15 +4812,13 @@ def _deshacer_sobra(antes, qid, sid, rechazadas, contactos_de_q, solo_contar=Fal
     if ficha_unida(s):
         cuerpo["unida_a"] = None
     if cuerpo:
-        _union_escribir_ficha(sid, cuerpo, solo_contar, planeados)
+        _union_escribir_ficha(sid, cuerpo)
     return no
 
 
-def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
+def _deshacer_asistencias(plan, qid, sid):
     """Paso c. Por cada asistencia del plan: si la que sobró no tiene una en esa sesión se le pide a Sesiones (P6, `POST`), y después, si la
-    unión se la había traído (`mover`), se borra la de la que quedó (por Sesiones, `DELETE`, P6).
-    Con `solo_contar` (P11-6f): crear una asistencia en la que sobró no se predice: se levanta `SinCalculoDeUnion("asistencia_nueva")`,
-    el mismo motivo que `unir` usa para la asistencia nueva de la que queda. Lo demás (el `DELETE` de la que quedó) queda en `planeados`."""
+    unión se la había traído (`mover`), se borra la de la que quedó (por Sesiones, `DELETE`, P6)."""
     de_s, de_q = {}, {}
     for destino, ficha in ((de_s, sid), (de_q, qid)):
         for a in _union_asistencias_de(ficha):
@@ -5013,17 +4826,15 @@ def _deshacer_asistencias(plan, qid, sid, solo_contar=False, planeados=None):
     for e in plan["asistencias"]:
         ses = e["sesion"]
         if not de_s.get(ses):
-            if solo_contar:
-                raise SinCalculoDeUnion("asistencia_nueva")
             camara = _union_juntar_camara([x for x in plan["asistencias"] if x["sesion"] == ses])
             de_s[ses] = [{"Id": _union_crear_asistencia(e, sid, e.get("titulo"), camara)}]
         if e["accion"] == "mover":
             for a in de_q.get(ses, []):
-                _union_borrar_asistencia(a, qid, solo_contar, planeados)
+                _union_borrar_asistencia(a, qid)
             de_q[ses] = []
 
 
-def _deshacer_sesiones(entradas, qid, sid, solo_contar=False, planeados=None):
+def _deshacer_sesiones(entradas, qid, sid):
     """Paso d, sesiones, en UN pedido a Sesiones: cada sesión del plan se liga a la que sobró y, si la unión la había traído, se quita de
     la que quedó. Devuelve las que ya no existen (de ellas no se pide nada)."""
     cambios = []
@@ -5031,14 +4842,14 @@ def _deshacer_sesiones(entradas, qid, sid, solo_contar=False, planeados=None):
         cambios.append(("ligar", sid, e["id"]))
         if e["accion"] == "mover":
             cambios.append(("desligar", qid, e["id"]))
-    return _union_cambiar_enlaces(cambios, solo_contar, planeados)
+    return _union_cambiar_enlaces(cambios)
 
 
-def _deshacer_pagos(plan, qid, sid, solo_contar=False, planeados=None):
+def _deshacer_pagos(plan, qid, sid):
     """Paso d, pagos, en UN pedido a Caja: se ligan todos a la que sobró y se quitan de la que quedó los que la unión trajo (`mover`).
     Devuelve los que Caja dice que ya no existen. Ver `_union_cambiar_pagos`."""
     return _union_cambiar_pagos([(sid, "agregar", _union_ids(plan, "pagos")),
-                                 (qid, "quitar", [e["id"] for e in plan["pagos"] if e["accion"] == "mover"])], solo_contar, planeados)
+                                 (qid, "quitar", [e["id"] for e in plan["pagos"] if e["accion"] == "mover"])])
 
 
 def _deshacer_verificar(plan, antes, qid, sid, no, no_existen=frozenset(), sin_sesion=frozenset()):
@@ -5071,14 +4882,8 @@ def _deshacer_verificar(plan, antes, qid, sid, no, no_existen=frozenset(), sin_s
     return mal
 
 
-def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
-    """Deshace el registro `u` (`unida`, a medias o `deshaciendo`), de los pasos a a e. Devuelve `(código, datos)`; sirve para empezar y para seguir.
-
-    Con `solo_contar` (P11-6f, el cálculo de `deshacer`) no escribe: cada escritura queda en `planeados`, en orden, y no sale a la red. Bajo
-    el mismo supuesto que `unir` (cada escritura se confirma), el cálculo no vuelve a leer lo que acaba de planear: no lee el `deshaciendo`
-    (lo da por puesto), no hace la verificación del paso e y no relee el `deshecha`. No tira cachés. Un rechazo o una excepción DESPUÉS de
-    planear (`planeados` con algo) no se predice: `SinCalculoDeUnion`. Con `planeados` vacío, la unión de verdad tampoco escribió nada,
-    así que se contesta lo mismo que ella (los rechazos de antes de planear, y el 502 `no_se_deshizo` de una excepción de lectura)."""
+def _deshacer_correr(u, quien):
+    """Deshace el registro `u` (`unida`, a medias o `deshaciendo`), de los pasos a a e. Devuelve `(código, datos)`; sirve para empezar y para seguir."""
     uid = int(u["Id"])
     try:
         qid, sid = int(u["queda_id"]), int(u["sobra_id"])
@@ -5094,73 +4899,56 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
             raise _union_no(409, "ficha_desaparecio", "Una de las dos fichas ya no está en la base.")
         if ficha_unida(marca):
             raise _union_no(409, "queda_unida", "La ficha que quedó se unió después a otra. Primero hay que deshacer esa unión.")
-        if not solo_contar:
-            la_otra = _union_leer_ficha(sid, ["unida_a"])
-            if la_otra is not None and ficha_unida(la_otra) and _union_numero(la_otra.get("unida_a")) == qid:
-                parada = _deshacer_caja_reparte(uid, qid, sid, quien)
-                if parada is not None:
-                    return parada
+        la_otra = _union_leer_ficha(sid, ["unida_a"])
+        if la_otra is not None and ficha_unida(la_otra) and _union_numero(la_otra.get("unida_a")) == qid:
+            parada = _deshacer_caja_reparte(uid, qid, sid, quien)
+            if parada is not None:
+                return parada
         if u.get("estado") != "deshaciendo":
-            _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "estado": "deshaciendo"})
-            if not solo_contar and (_base.nc("GET", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records/{uid}") or {}).get("estado") != "deshaciendo":
+            _base.nc("PATCH", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records", body={"Id": uid, "estado": "deshaciendo"})
+            if (_base.nc("GET", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records/{uid}") or {}).get("estado") != "deshaciendo":
                 return _deshacer_sin_confirmar(uid, "deshacer_no_se_pudo_apuntar", "No se pudo apuntar que se iba a deshacer, así que no se tocó nada.")
         with _FICHA_TELEFONO_LOCK, _candado_de_ficha(min(qid, sid)), _candado_de_ficha(max(qid, sid)):
             try:
-                no, rechazadas, contactos = _deshacer_queda(antes, qid, solo_contar, planeados)
-                no += _deshacer_sobra(antes, qid, sid, rechazadas, contactos, solo_contar, planeados)
+                no, rechazadas, contactos = _deshacer_queda(antes, qid)
+                no += _deshacer_sobra(antes, qid, sid, rechazadas, contactos)
             finally:
-                if not solo_contar:       # (P11-6f) el cálculo no tira cachés
-                    _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
+                _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
         with _candado_de_ficha(min(qid, sid)), _candado_de_ficha(max(qid, sid)):
-            _deshacer_asistencias(plan, qid, sid, solo_contar, planeados)
-            sin_sesion = _deshacer_sesiones(plan["sesiones"], qid, sid, solo_contar, planeados)
-            no_existen = _deshacer_pagos(plan, qid, sid, solo_contar, planeados)
-        if not solo_contar:           # (P11-6f) el cálculo no verifica: lo planeado se da por bueno (ver la nota de arriba)
-            mal = _deshacer_verificar(plan, antes, qid, sid, no, no_existen, sin_sesion)
-            if mal:
-                print(f"[warn] unión: lo releído al deshacer no cuadra ({','.join(mal)})")
-                return _deshacer_sin_confirmar(uid, "deshacer_no_cuadra", "Se escribió, pero al volver a leer las fichas algo no cuadra. NO la des por deshecha: "
-                                                                           "vuelve a pulsar «Deshacer la unión» o mira las dos fichas.")
-        saldos = None
-        if not solo_contar:
-            parada, saldos = _deshacer_credito(uid, qid, sid, quien)
-            if parada is not None:
-                return parada
-        _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "estado": "deshecha", "deshecha_por": quien, "deshecha_en": _ahora_utc()})
-        if not solo_contar:
-            releida = _base.nc("GET", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records/{uid}")
-            if not isinstance(releida, dict) or releida.get("estado") != "deshecha":
-                return _deshacer_sin_confirmar(uid, "deshacer_registro_sin_confirmar")
+            _deshacer_asistencias(plan, qid, sid)
+            sin_sesion = _deshacer_sesiones(plan["sesiones"], qid, sid)
+            no_existen = _deshacer_pagos(plan, qid, sid)
+        mal = _deshacer_verificar(plan, antes, qid, sid, no, no_existen, sin_sesion)
+        if mal:
+            print(f"[warn] unión: lo releído al deshacer no cuadra ({','.join(mal)})")
+            return _deshacer_sin_confirmar(uid, "deshacer_no_cuadra", "Se escribió, pero al volver a leer las fichas algo no cuadra. NO la des por deshecha: "
+                                                                       "vuelve a pulsar «Deshacer la unión» o mira las dos fichas.")
+        parada, saldos = _deshacer_credito(uid, qid, sid, quien)
+        if parada is not None:
+            return parada
+        _base.nc("PATCH", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records", body={"Id": uid, "estado": "deshecha", "deshecha_por": quien, "deshecha_en": _ahora_utc()})
+        releida = _base.nc("GET", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records/{uid}")
+        if not isinstance(releida, dict) or releida.get("estado") != "deshecha":
+            return _deshacer_sin_confirmar(uid, "deshacer_registro_sin_confirmar")
         return 200, dict({"ok": True, "estado": "deshecha", "union_id": uid, "queda": qid, "sobra": sid,
                           "sobra_nombre": _union_texto(antes["sobra"]["nombre"]["antes"]), "no_devuelto": no,
                           "devuelto": _union_cuenta(plan, no_existen, sin_sesion)},
                          **_union_dicho_sin_sesion(sin_sesion), **_deshacer_dicho_credito(saldos),
-                         **_deshacer_apunte(u, qid, sid, quien, solo_contar, planeados))
-    except SinCalculoDeUnion:
-        raise
+                         **_deshacer_apunte(u, qid, sid, quien))
     except _UnionParada as p:
-        # Con `solo_contar`: si algo ya está planeado, la unión de verdad ya habría escrito y no se predice (`parada_despues_de_planear`, el
-        # motivo que `unir` y `continuar` usan para su parada después de planear). Con `planeados` vacío, no escribió nada: se contesta igual.
-        if solo_contar and planeados:
-            raise SinCalculoDeUnion("parada_despues_de_planear")
         return p.codigo, dict(p.datos, union_id=uid, puede_deshacer=False)
     except Exception as e:                                   # noqa: BLE001
-        # Con `solo_contar`: igual que la parada, con algo planeado es `fallo_despues_de_planear`. Con `planeados` vacío, el 502 de la unión de verdad.
-        if solo_contar and planeados:
-            raise SinCalculoDeUnion("fallo_despues_de_planear")
         print(f"[warn] unión: no se terminó de deshacer ({type(e).__name__})")
         return _deshacer_sin_confirmar(uid, "no_se_deshizo")
     finally:
-        if not solo_contar:          # (P11-6f) el cálculo no tira cachés
-            _union_tirar_caches()
+        _union_tirar_caches()
 
 
-def deshacer_union(ficha_id, quien, union_visto=None, sobra_esperada=None, solo_contar=False, planeados=None):
+def deshacer_union(ficha_id, quien, union_visto=None, sobra_esperada=None):
     """Deshace la unión de `ficha_id` (la que quedó, o cualquiera de las dos si la unión está a medias). Devuelve `(código, datos)`.
     `union_visto` (opcional): el `Id` de la unión que quien llama vio; si la que toca deshacer es otra, no hace nada; si ya está deshecha, lo dice.
     `sobra_esperada` (opcional): la ficha que tiene que haber sobrado en esa unión (la usa el renglón de «Por resolver», que solo puede deshacer la unión de SU
-    aviso); si la unión que toca es con otra ficha, no hace nada, no apunta nada y contesta 409 `no_es_la_union_del_aviso`.
-    `solo_contar` y `planeados` (P11-6f, el cálculo de `deshacer`): no escribe; las escrituras quedan en `planeados`. Ver `_deshacer_correr`."""
+    aviso); si la unión que toca es con otra ficha, no hace nada, no apunta nada y contesta 409 `no_es_la_union_del_aviso`."""
     if not _base.T_UNIONES_PERSONAS:
         return 503, {"ok": False, "motivo": "sin_registro", "error": "No se puede deshacer ahora: falta conectar el registro de uniones. No se hizo nada."}
     with _UNION_LOCK:
@@ -5174,8 +4962,8 @@ def deshacer_union(ficha_id, quien, union_visto=None, sobra_esperada=None, solo_
                     if sobra_esperada is not None and so != sobra_esperada:
                         return _deshacer_no_es_del_aviso()
                     return 200, dict({"ok": True, "estado": "deshecha", "ya_estaba": True, "union_id": union_visto, "queda": q, "sobra": so},
-                                     **({} if solo_contar else _deshacer_saldos_de_hoy(q, so)),
-                                     **_deshacer_apunte(visto, q, so, quien, solo_contar, planeados))      # si la respuesta anterior se perdió antes del apunte, este pedido lo termina
+                                     **_deshacer_saldos_de_hoy(q, so),
+                                     **_deshacer_apunte(visto, q, so, quien))      # si la respuesta anterior se perdió antes del apunte, este pedido lo termina
                 if visto is None or u is None or int(u["Id"]) != union_visto:
                     return 409, {"ok": False, "motivo": "no_es_esa_union", "error": "La unión que se iba a deshacer ya no es la que toca. No se hizo nada."}
             if sobra_esperada is not None and u is not None and _union_numero(u.get("sobra_id")) != sobra_esperada:
@@ -5187,7 +4975,7 @@ def deshacer_union(ficha_id, quien, union_visto=None, sobra_esperada=None, solo_
         except Exception as e:                               # noqa: BLE001
             print(f"[warn] unión: no se pudo leer el registro para deshacer ({type(e).__name__})")
             return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer el registro de uniones. No se hizo nada. Inténtalo en un momento."}
-        return _deshacer_correr(u, quien, solo_contar, planeados)
+        return _deshacer_correr(u, quien)
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -5215,17 +5003,13 @@ def no_son_la_misma(id_a, id_b):
     return bool(ya["list"])
 
 
-def apuntar_no_son_la_misma(id_a, id_b, quien, solo_contar=False, planeados=None):
-    """Apunta en la bandeja que las fichas `id_a` e `id_b` no son la misma persona; devuelve si quedó apuntado.
-    Con `solo_contar` (P11-6f) el `POST` de la bandeja queda en `planeados` y la respuesta es True: el apunte no se vuelve a leer (lo planeado
-    se da por bueno, como en el resto del cálculo de `deshacer`). Si la bandeja ya lo tiene, no planea nada y lo dice como la unión de verdad."""
+def apuntar_no_son_la_misma(id_a, id_b, quien):
+    """Apunta en la bandeja que las fichas `id_a` e `id_b` no son la misma persona; devuelve si quedó apuntado."""
     try:
         if not no_son_la_misma(id_a, id_b):
-            _union_nc(solo_contar, planeados, "POST", _base.T_BANDEJA_PERSONAS,
-                      {"clave": _no_son_la_misma_clave(id_a, id_b), "origen": NO_SON_LA_MISMA_ORIGEN, "estado": "no_son_la_misma",
+            _base.nc("POST", f"/api/v2/tables/{_base.T_BANDEJA_PERSONAS}/records",
+                     body={"clave": _no_son_la_misma_clave(id_a, id_b), "origen": NO_SON_LA_MISMA_ORIGEN, "estado": "no_son_la_misma",
                        "ficha_id": min(int(id_a), int(id_b)), "otra_ficha_id": max(int(id_a), int(id_b)), "resuelto_por": quien})
-            if solo_contar:
-                return True
         return no_son_la_misma(id_a, id_b)
     except _base.SoloLectura:
         raise
@@ -5239,15 +5023,14 @@ def _union_la_hizo_la_puerta(registro):
     return isinstance(registro, dict) and registro.get("creada_por") in tuple(UNION_SOLA_QUIEN.values()) + (UNION_SOLA_QUIEN_SIN_PRUEBA,)
 
 
-def _deshacer_apunte(registro, qid, sid, quien, solo_contar=False, planeados=None):
+def _deshacer_apunte(registro, qid, sid, quien):
     """Al deshacer una unión: si la hizo la puerta, apunta «no son la misma» (la puerta no vuelve a unirlas) y dice si quedó apuntado
-    (`{"no_son_la_misma": True|False}`, nunca True sin haberlo releído). Si no la hizo la puerta, no hace nada y no dice nada (`{}`).
-    Con `solo_contar` (P11-6f) el apunte queda en `planeados` (ver `apuntar_no_son_la_misma`)."""
+    (`{"no_son_la_misma": True|False}`, nunca True sin haberlo releído). Si no la hizo la puerta, no hace nada y no dice nada (`{}`)."""
     if not _union_la_hizo_la_puerta(registro):
         return {}
     if not (isinstance(qid, int) and isinstance(sid, int)):
         return {"no_son_la_misma": False}
-    return {"no_son_la_misma": apuntar_no_son_la_misma(qid, sid, quien, solo_contar, planeados) is True}
+    return {"no_son_la_misma": apuntar_no_son_la_misma(qid, sid, quien) is True}
 
 
 def _union_sola_clave(E, id_a, id_b):
@@ -5379,25 +5162,8 @@ def _union_sola_sin_lo_ajeno(dato, E, r, id_b):
     return r
 
 
-def _recibir_planeado(E, planeados):
-    """`recibir_y_unir` en el modo escribir SIN escribir (P11-entrada-escribir): lo que mandaría la puerta va a `planeados`, en su orden.
-    Con avisos (21-nov-2026, como la App en `_union_sola_responder` → `_puerta_apuntar_en_bandeja`): la fila de cada aviso que la App
-    apunta va a `planeados` después de la escritura de la ficha, con su clave. Lo que no se predice sin escribir levanta
-    `SinCalculoDeEntrada`: una unión empezada (la escritura la terminaría antes de pasar el dato), una unión (`misma_persona`: la App
-    une con escrituras que el cálculo no planea) y un alta con aviso (`_puerta_planear_escritura`: la clave de su fila lleva el Id que
-    asigna la base)."""
-    if _union_sola_empezada(E) is not None:
-        raise SinCalculoDeEntrada("union_empezada")
-    r = _puerta_recibir(E, False, None, planeados=planeados)
-    if any(a["tipo"] == "misma_persona" for a in r["avisos"]):
-        raise SinCalculoDeEntrada("union")
-    planeados.extend(_puerta_bandeja_mandaria(E, r, r["avisos"], r["accion"]))
-    return r
-
-
-def recibir_y_unir(dato, solo_contar=False, planeados=None):
-    """Pasa `dato` de un sistema por la puerta y une solas las dos fichas cuando la puerta dice que son la misma persona; con `solo_contar` no escribe.
-    Con `planeados` (una lista) tampoco escribe: planea en ella lo que escribiría en el modo escribir (`_recibir_planeado`)."""
+def recibir_y_unir(dato, solo_contar=False):
+    """Pasa `dato` de un sistema por la puerta y une solas las dos fichas cuando la puerta dice que son la misma persona; con `solo_contar` no escribe."""
     if isinstance(dato, dict) and dato.get("otros"):
         return _union_sola_rechazo(dato, "dato_de_sistema_con_otros", solo_contar)
     if isinstance(dato, dict) and dato.get("pantalla"):
@@ -5406,8 +5172,6 @@ def recibir_y_unir(dato, solo_contar=False, planeados=None):
         E = _puerta_leer_entrada(dato)
     except _PuertaIlegible as e:
         return _union_sola_rechazo(dato, str(e), solo_contar)
-    if planeados is not None:
-        return _recibir_planeado(E, planeados)
     empezada = None if solo_contar else _union_sola_empezada(E)
     if empezada is not None:                                 # un corte dejó la unión empezada o sin su aviso: se termina antes de pasar el dato
         u = _union_sola_unir(E, empezada[0], empezada[1], empezada[2])
@@ -5748,37 +5512,8 @@ def _anotar_no_se_supo(e):
                       mercadeo=_anotaciones_no_se_supo(motivo))
 
 
-# Solo el cálculo (`solo_contar`, P11-6d): los renglones que la escritura mandaría se suman a la lectura en memoria, para que el paso
-# siguiente (otra ficha del mismo pedido) los vea como ya escritos. `PREVISTO_ID_BASE` es un número fuera de lo que la tabla da (decisión
-# de diseño, no una medición): así el renglón previsto más nuevo es el de «gana lo último». Nada de esto sale a la red.
-PREVISTO_ID_BASE = 10 ** 12
-
-
-def _planear_renglones(tabla, base, destinos, ficha, previstas, filtrar_nulos):
-    """Lo que la escritura mandaría (solo el cálculo): un POST por cada ficha de `destinos`, en el orden de la escritura (la ficha abierta
-    al final). Cada uno se suma a `previstas`. `filtrar_nulos` igual que la escritura: el permiso no manda las columnas vacías; la foto sí."""
-    planeados = []
-    for destino in [i for i in destinos if i != ficha] + ([ficha] if ficha in destinos else []):
-        fila = dict(base, ficha_id=destino)
-        cuerpo = {k: v for k, v in fila.items() if v is not None} if filtrar_nulos else dict(fila)
-        planeados.append({"tabla": tabla, "metodo": "POST", "cuerpo": cuerpo})
-        previstas.append(dict(fila, Id=PREVISTO_ID_BASE + len(previstas) + 1))
-    return planeados
-
-
-def _con_previstas(leido, previstas):
-    """La lectura de `_anotar_leer` con los renglones previstos sumados. Mismo grupo; el estado se calcula otra vez, y si no se sabe, levanta."""
-    grupo, filas, _estado = leido
-    filas = list(filas) + list(previstas)
-    estado = anotaciones_estado(grupo, filas)
-    if not estado["sabido"]:
-        raise _NoSeSupo(estado["motivo"])
-    return grupo, filas, estado
-
-
-def _anotar_leer(ficha_id, tabla, previstas=None):
-    """`(grupo, filas, estado)` con el estado SABIDO, o levanta `_NoSeSupo`. Cualquier otro fallo de lectura también es «no se pudo saber».
-    `previstas` (solo el cálculo): los renglones que la escritura escribiría antes de esta lectura (`_planear_renglones`)."""
+def _anotar_leer(ficha_id, tabla):
+    """`(grupo, filas, estado)` con el estado SABIDO, o levanta `_NoSeSupo`. Cualquier otro fallo de lectura también es «no se pudo saber»."""
     try:
         leido = _anotaciones_leer(ficha_id, tabla)
     except _NoSeSupo:
@@ -5787,12 +5522,10 @@ def _anotar_leer(ficha_id, tabla, previstas=None):
         raise _NoSeSupo("lectura_fallo")
     if not leido[2]["sabido"]:
         raise _NoSeSupo(leido[2]["motivo"])
-    if previstas:
-        return _con_previstas(leido, previstas)
     return leido
 
 
-def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None, solo_quitar_baja=False):
+def anotar_permiso(ficha_id, cuerpo, quien, solo_quitar_baja=False):
     """Anota el permiso (`sin_preguntar` | `si` | `no` | `baja`) de la persona de la ficha `ficha_id`. Devuelve `(codigo, dict)`. El orden:
       1. Se valida el pedido (`_anotar_pedido`), sin leer ni escribir: 400. Sin la variable de la tabla: 503 `sin_tabla`.
       2. Se lee el grupo de la ficha (ella más las que hoy están unidas a ella; la ficha propia, una unida a otra o la que sobró dan el mismo grupo).
@@ -5826,8 +5559,6 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None, s
     su renglón (completar); (f) completar solo mira lo que cada ficha lee HOY: si un `POST` de completar falla, el siguiente intento completa lo que quede; lo que no se
     puede completar es una ficha cuyo renglón propio de baja se quiere cambiar sin `confirmo`; (g) las baja propias de fichas que ya estaban unidas cuando se anotó otra cosa
     (por la regla «gana lo último», decidida por Tiziano) se sobrescriben sin confirmar en el camino normal si el grupo no leía baja (hallazgo H2, en la cola de la sala)."""
-    if solo_contar and previstas is None:
-        previstas = []                                  # `solo_contar` (P11-6d): contesta lo que escribiría y no escribe nada
     pedido, error = _anotar_pedido(cuerpo)
     if error:
         return 400, {"ok": False, "estado": "pedido_malo", "error": error + " " + _ANOTAR_SIN}
@@ -5851,7 +5582,7 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None, s
         for i in sorted(grupo):
             candados.enter_context(_candado_de_ficha(i))
         try:
-            grupo2, filas, estado = _anotar_leer(ficha, tabla, previstas)
+            grupo2, filas, estado = _anotar_leer(ficha, tabla)
         except _NoSeSupo as e:
             return _anotar_no_se_supo(e)
         if grupo2 != grupo:
@@ -5870,7 +5601,7 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None, s
                 return 200, {"ok": True, "estado": "ya_estaba", "mercadeo": estado}
             return _anotar_no(409, "no_hay_baja", "Esta persona no tiene una baja que quitar. " + _ANOTAR_SIN, mercadeo=estado, motivo="no_hay_baja")
         if estado["permiso"] == valor and not faltan:
-            return 200, dict({"ok": True, "estado": "ya_estaba", "mercadeo": estado}, **({"escrituras": []} if solo_contar else {}))
+            return 200, {"ok": True, "estado": "ya_estaba", "mercadeo": estado}
         # COMPLETAR: la persona (el grupo) ya lee lo pedido pero alguna ficha suelta no. Completar no cambia lo que el grupo lee (el renglón más nuevo ya es lo pedido),
         # así que no pide `visto` y escribe solo en las fichas que faltan. Si el grupo lee OTRA cosa, no se completa: sigue el camino de siempre (`visto`, confirmar).
         completar = estado["permiso"] == valor
@@ -5886,9 +5617,6 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_contar=False, previstas=None, s
         destinos = faltan if completar else sorted(grupo)
         base = {"clase": "permiso", "valor": valor, "canal": pedido["canal"], "dicho_el": pedido["dicho_el"], "nota": pedido["nota"],
                 "quien": quien.strip(), "cuando": _ahora_utc()}
-        if solo_contar:
-            planeados = _planear_renglones(tabla, base, destinos, ficha, previstas, filtrar_nulos=True)
-            return 200, {"ok": True, "estado": "anotado", "renglones": len(planeados), "escrituras": planeados}
         escritos, fallo = [], False                 # [(ficha, Id)]
         for destino in [i for i in destinos if i != ficha] + ([ficha] if ficha in destinos else []):
             try:
@@ -5993,13 +5721,12 @@ def _baja_fichas_de(identidad):
     return sorted(ids)
 
 
-def _baja_anotar_una(ficha, dicho_el, solo_contar=False, previstas=None):
+def _baja_anotar_una(ficha, dicho_el):
     """`anotar_permiso(baja)` en esa ficha, sin `visto` del que llama (`anotar_permiso_sin_visto`)."""
-    return anotar_permiso_sin_visto(ficha, {"valor": "baja", "canal": "whatsapp", "dicho_el": dicho_el}, BAJA_NATALIA_QUIEN,
-                                    solo_contar=solo_contar, previstas=previstas)
+    return anotar_permiso_sin_visto(ficha, {"valor": "baja", "canal": "whatsapp", "dicho_el": dicho_el}, BAJA_NATALIA_QUIEN)
 
 
-def baja_de_natalia(cuerpo, solo_contar=False):
+def baja_de_natalia(cuerpo):
     """`POST /api/servicio/mercadeo/baja` -> `(codigo, dict)`. Ya pasó la llave. El orden: pedido (400, sin leer nada); sin tabla de anotaciones (503); las fichas de la identidad (502 si no se pudieron leer
     completas; 404 `sin_ficha` si no hay ninguna); cada ficha con `anotar_permiso`. Contesta 200 `anotado` solo si CADA ficha quedó en baja y lo comprobó su relectura, y 200 `ya_estaba` si todas ya
     estaban; si alguna no se pudo anotar o confirmar, 502 `sin_confirmar` (con las que sí se anotaron ya escritas: repetir completa). Nunca viaja un dato de la persona."""
@@ -6019,19 +5746,14 @@ def baja_de_natalia(cuerpo, solo_contar=False):
         return 502, {"ok": False, "estado": "sin_confirmar", "error": "No se pudo leer las fichas. " + _BAJA_SIN}
     if not fichas:
         return 404, {"ok": False, "estado": "sin_ficha", "error": "No hay ninguna ficha con esa identidad. " + _BAJA_SIN}
-    estados, planeados = [], []
-    previstas = [] if solo_contar else None            # `solo_contar` (P11-6d): cada ficha ve lo que la anterior escribiría
+    estados = []
     for ficha in fichas:
-        codigo, datos = _baja_anotar_una(ficha, pedido["dicho_el"], solo_contar, previstas)
+        codigo, datos = _baja_anotar_una(ficha, pedido["dicho_el"])
         if codigo != 200 or datos.get("estado") not in ("anotado", "ya_estaba"):
-            if not solo_contar:
-                print(f"[PERSONAS-BAJA] sin confirmar codigo={codigo} estado={datos.get('estado')} fichas={len(fichas)}")
+            print(f"[PERSONAS-BAJA] sin confirmar codigo={codigo} estado={datos.get('estado')} fichas={len(fichas)}")
             return 502, {"ok": False, "estado": "sin_confirmar", "error": "No se pudo confirmar que quedó anotado. NO lo des por anotado."}
         estados.append(datos["estado"])
-        planeados.extend(datos.get("escrituras", []))
     estado = "ya_estaba" if all(e == "ya_estaba" for e in estados) else "anotado"
-    if solo_contar:
-        return 200, {"ok": True, "estado": estado, "fichas": len(fichas), "escrituras": planeados}
     print(f"[PERSONAS-BAJA] {estado} fichas={len(fichas)}")
     return 200, {"ok": True, "estado": estado, "fichas": len(fichas)}
 
@@ -6067,7 +5789,7 @@ def _foto_pedido(cuerpo):
     return {"identidad": identidad.strip(), "valor": valor}, None
 
 
-def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None, nota=None):
+def anotar_foto(ficha_id, valor, quien, nota=None):
     """Anota el permiso de fotos (`si` | `no`) de la persona de la ficha `ficha_id`. Devuelve `(codigo, dict)`. El orden (el de `anotar_permiso`, sin `visto` ni baja):
       1. `valor` y `quien` se validan sin leer (400). Sin la variable de la tabla: 503 `sin_tabla`.
       2. Se lee el grupo de la ficha (ella más las que hoy están unidas). No se pudo: 502 `no_se_pudo_saber` (404 si la ficha ya no está). Nunca se escribe sin saber.
@@ -6077,8 +5799,6 @@ def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None, nota=
       6. Se RELEE bajo los candados: 200 `anotado` solo si cada renglón está en la tabla con su ficha, clase, valor y quien, y el grupo lee `valor`. Si no: 502 `sin_confirmar`.
     «Gana lo último» (`anotaciones_estado`). Sin renglón de foto, la ficha dice «no se sabe».
     `nota` (la pone el servidor, no el pedido): desde dónde se anotó; sin ella el renglón no lleva esa columna."""
-    if solo_contar and previstas is None:
-        previstas = []                                  # `solo_contar` (P11-6d): contesta lo que escribiría y no escribe nada
     if valor not in ANOTACIONES_FOTOS:
         return 400, {"ok": False, "estado": "pedido_malo", "error": "`valor` tiene que ser «si» o «no». " + _FOTO_SIN}
     if not isinstance(quien, str) or not quien.strip():
@@ -6100,7 +5820,7 @@ def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None, nota=
         for i in sorted(grupo):
             candados.enter_context(_candado_de_ficha(i))
         try:
-            grupo2, filas, estado = _anotar_leer(ficha, tabla, previstas)
+            grupo2, filas, estado = _anotar_leer(ficha, tabla)
         except _NoSeSupo as e:
             return _anotar_no_se_supo(e)
         if grupo2 != grupo:
@@ -6114,13 +5834,10 @@ def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None, nota=
             propios[i] = propio["foto"]["valor"]
         faltan = [i for i in sorted(grupo) if propios[i] != valor]
         if estado["foto"]["valor"] == valor and not faltan:
-            return 200, dict({"ok": True, "estado": "ya_estaba", "mercadeo": estado}, **({"escrituras": []} if solo_contar else {}))
+            return 200, {"ok": True, "estado": "ya_estaba", "mercadeo": estado}
         base = {"clase": "foto", "valor": valor, "quien": quien.strip(), "cuando": _ahora_utc()}
         if nota:
             base["nota"] = nota
-        if solo_contar:
-            planeados = _planear_renglones(tabla, base, faltan, ficha, previstas, filtrar_nulos=False)
-            return 200, {"ok": True, "estado": "anotado", "renglones": len(planeados), "escrituras": planeados}
         escritos, fallo = [], False                 # [(ficha, Id)]
         for destino in [i for i in faltan if i != ficha] + ([ficha] if ficha in faltan else []):
             try:
@@ -6152,7 +5869,7 @@ def anotar_foto(ficha_id, valor, quien, solo_contar=False, previstas=None, nota=
         return 200, {"ok": True, "estado": "anotado", "renglones": len(escritos), "mercadeo": nuevo_estado}
 
 
-def foto_de_natalia(cuerpo, solo_contar=False):
+def foto_de_natalia(cuerpo):
     """`POST /api/servicio/mercadeo/foto` -> `(codigo, dict)`. Ya pasó la llave de Mercadeo. El orden: pedido (400, sin leer nada); sin tabla (503); las fichas de la
     identidad (`_baja_fichas_de`: 502 `no_se_pudo_saber` si no se pudieron leer completas; 404 `sin_ficha` si no hay ninguna); cada ficha con `anotar_foto`.
     200 `anotado` si alguna quedó escrita y todas están confirmadas; 200 `ya_estaba` si todas ya leían `valor`; 502 `sin_confirmar` si alguna no se pudo confirmar
@@ -6173,19 +5890,14 @@ def foto_de_natalia(cuerpo, solo_contar=False):
         return 502, {"ok": False, "estado": "no_se_pudo_saber", "error": "No se pudo leer las fichas. " + _FOTO_SIN}
     if not fichas:
         return 404, {"ok": False, "estado": "sin_ficha", "error": "No hay ninguna ficha con esa identidad. " + _FOTO_SIN}
-    estados, planeados = [], []
-    previstas = [] if solo_contar else None            # `solo_contar` (P11-6d): cada ficha ve lo que la anterior escribiría
+    estados = []
     for ficha in fichas:
-        codigo, datos = anotar_foto(ficha, pedido["valor"], FOTO_NATALIA_QUIEN, solo_contar, previstas)
+        codigo, datos = anotar_foto(ficha, pedido["valor"], FOTO_NATALIA_QUIEN)
         if codigo != 200 or datos.get("estado") not in ("anotado", "ya_estaba"):
-            if not solo_contar:
-                print(f"[PERSONAS-FOTO] sin confirmar codigo={codigo} estado={datos.get('estado')} fichas={len(fichas)}")
+            print(f"[PERSONAS-FOTO] sin confirmar codigo={codigo} estado={datos.get('estado')} fichas={len(fichas)}")
             return 502, {"ok": False, "estado": "sin_confirmar", "error": "No se pudo confirmar que quedó anotado. NO lo des por anotado."}
         estados.append(datos["estado"])
-        planeados.extend(datos.get("escrituras", []))
     estado = "ya_estaba" if all(e == "ya_estaba" for e in estados) else "anotado"
-    if solo_contar:
-        return 200, {"ok": True, "estado": estado, "fichas": len(fichas), "valor": pedido["valor"], "escrituras": planeados}
     print(f"[PERSONAS-FOTO] {estado} fichas={len(fichas)}")
     return 200, {"ok": True, "estado": estado, "fichas": len(fichas), "valor": pedido["valor"]}
 

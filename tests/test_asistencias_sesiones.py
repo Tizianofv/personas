@@ -35,7 +35,7 @@ import base  # noqa: E402
 import doble_sesiones  # noqa: E402
 import personas  # noqa: E402
 import personas_portal_escritura  # noqa: E402
-import test_calcular_grupo_f as gf  # noqa: E402
+import corrida_union as gf  # noqa: E402
 
 QUIEN = gf.QUIEN
 CUERPO = {"otra": 12, "clave": gf.CLAVE}

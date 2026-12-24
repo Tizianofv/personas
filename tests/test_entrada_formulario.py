@@ -38,9 +38,8 @@ import base  # noqa: E402
 import doble_escrituras  # noqa: E402
 import doble_nocodb  # noqa: E402
 import personas  # noqa: E402
-import personas_cuenta  # noqa: E402
 import personas_entrada  # noqa: E402
-from test_calcular_grupo_b import Corrida, QUIEN, cuerpo_del_calculo, fila, T_BANDEJA  # noqa: E402
+from corridas import CorridaEntrada as Corrida, fila, T_BANDEJA  # noqa: E402
 
 ESCRIBIR = {"FICHAS_ENTRADA_MODO": "escribir"}
 CONTAR = {"FICHAS_ENTRADA_MODO": "contar"}
@@ -165,19 +164,6 @@ class PermisoDeFormulario(_Base):
             self.assertEqual(codigo, 200, cuerpo)
             self.assertEqual(permisos_nuevos(w, antes), [])
 
-    def test_P6_el_calculo_en_escribir_dice_409_si_hay_permiso_y_predice_sin_el(self):
-        con = [formulario(6, "18095550306", "Formulario Seis", acepta="sí")]
-        with mock.patch.dict(os.environ, ESCRIBIR), Corrida(con) as c:
-            codigo, _ = personas_cuenta.calcular("entrada", cuerpo_del_calculo(6), QUIEN)
-            self.assertEqual(codigo, 409)
-            self.assertEqual(c.escrituras(), [], "el cálculo escribió")
-        sin = [formulario(6, "18095550306", "Formulario Seis")]
-        with mock.patch.dict(os.environ, ESCRIBIR), Corrida(sin) as c:
-            codigo, datos = personas_cuenta.calcular("entrada", cuerpo_del_calculo(6), QUIEN)
-            self.assertEqual(codigo, 200, datos)
-            self.assertEqual(c.escrituras(), [], "el cálculo escribió")
-
-
 class ListasDeWeb(unittest.TestCase):
     """W2 (disenos/web-reservas-a-fichas/DISENO.md, plan final 21-nov-2026): el origen «web» en todas las listas, con su etiqueta y su canal."""
 
@@ -262,14 +248,6 @@ class EntradaWeb(_Base):
             codigo, cuerpo = personas_entrada.entrada_fichas(16)
             self.assertEqual(codigo, 200, cuerpo)
             self.assertEqual(permisos_nuevos(w, antes), [])
-
-    def test_W7_web_calculo_en_escribir_dice_409_si_hay_permiso(self):
-        con = [self.web(17, "18095550317", "Web Siete", acepta="sí")]
-        with mock.patch.dict(os.environ, ESCRIBIR), Corrida(con) as c:
-            codigo, _ = personas_cuenta.calcular("entrada", cuerpo_del_calculo(17), QUIEN)
-            self.assertEqual(codigo, 409)
-            self.assertEqual(c.escrituras(), [], "el cálculo escribió")
-
 
 class AceptaEsTexto(unittest.TestCase):
     """La casilla `acepta` de la bandeja es texto en producción (`bandeja_personas.acepta`, text; lo escribe Natalia como «si» o «no»).

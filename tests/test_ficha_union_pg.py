@@ -13,7 +13,6 @@ la ficha como las anotaba antes (`pg_prueba.espiar_ficha_directa`), así que las
   U5  Postgres caído en el paso de la ficha durante el borrado: la respuesta es la de falla de siempre (502 `sin_confirmar`, la ficha
       no cambia), y `continuar` la termina cuando vuelve la base.
   U6  Postgres caído en la unión: la respuesta es de falla, y `continuar` la termina después.
-  U8  calcular (`solo_contar`) no escribe y anota el `PATCH` de la ficha con la misma forma que la escritura de verdad.
   U9  el registro: `base.PG_FICHA_DIRECTO` incluye la lista nueva y la de P4a sigue igual.
 """
 import contextlib
@@ -32,7 +31,7 @@ import doble_nocodb  # noqa: E402
 import personas  # noqa: E402
 import personas_portal_escritura as pe  # noqa: E402
 import pg_prueba  # noqa: E402
-import test_calcular_deshacer as td  # noqa: E402
+import corrida_union as td  # noqa: E402
 
 QUIEN = td.QUIEN
 CLAVE = td.CLAVE
@@ -44,7 +43,7 @@ ESCRITURA_DE_LA_FICHA = "/api/v2/tables/%s/records" % base.T_PERSONAS
 
 @contextlib.contextmanager
 def corrida(**kw):
-    """La corrida de la unión con las tablas del borrado y de la revisión (como `test_calcular_grupo_e`)."""
+    """La corrida de la unión con las tablas del borrado y de la revisión."""
     with contextlib.ExitStack() as st:
         st.enter_context(mock.patch.object(base, "T_PERSONAS_QUITADAS", doble_nocodb.T_QUITADAS))
         st.enter_context(mock.patch.object(base, "T_UNIONES_PERSONAS", doble_nocodb.T_UNIONES))
@@ -191,20 +190,6 @@ class TestPostgresCaido(unittest.TestCase):
             codigo, datos = continuar()
             self.assertEqual((codigo, datos.get("estado")), (200, "unida"))
             self.assertEqual(fila(OTRA).get("unida_a"), FICHA)
-
-
-class TestCalcular(unittest.TestCase):
-    def test_U8_calcular_no_escribe_y_anota_el_patch_de_la_ficha(self):
-        with corrida() as c:
-            antes = tabla_entera()
-            planeados = []
-            personas.quitar_ficha(FICHA, CLAVE, QUIEN, solo_contar=True, planeados=planeados)
-            self.assertEqual(tabla_entera(), antes, "calcular no escribe")
-            escrituras = [p for p in c.doble.pedidos if p["metodo"] in ("POST", "PATCH", "PUT", "DELETE")]
-            self.assertEqual(escrituras, [], "calcular no manda ninguna escritura a NocoDB")
-            anotados = [p for p in planeados if p["tabla"] == base.T_PERSONAS and p["metodo"] == "PATCH"]
-            self.assertEqual(len(anotados), 1)
-            self.assertEqual(sorted(anotados[0]["cuerpo"]), sorted(list(personas.UNION_COLUMNAS_QUE_SE_VACIAN) + ["quitada_el", "Id"]))
 
 
 if __name__ == "__main__":

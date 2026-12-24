@@ -16,7 +16,7 @@ import pagos_caja  # noqa: E402
 import personas  # noqa: E402
 import personas_portal_escritura  # noqa: E402
 import pg_prueba  # noqa: E402
-import test_calcular_grupo_f as gf  # noqa: E402
+import corrida_union as gf  # noqa: E402
 
 PAGOS = [1, 2, 3]
 SIEMBRA = {(base.T_PERSONAS, base.L_PERSONA_PAGOS, 12): PAGOS}

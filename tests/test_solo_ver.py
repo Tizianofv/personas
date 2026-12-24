@@ -169,7 +169,7 @@ class SoloVer(unittest.TestCase):
                 continue
             textos = valor if isinstance(valor, (dict, tuple, list)) else [valor]
             for t in textos:
-                if isinstance(t, str) and t.startswith(("/api/", "/calcular/", "/ui/", "/healthz", "/personas")):
+                if isinstance(t, str) and t.startswith(("/api/", "/ui/", "/healthz", "/personas")):
                     rutas.add(t)
         rutas |= {personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
                   personas_equipo.EQUIPO_ACCESO_RUTA, servidor.personas_proveedores.RUTA_PRECIO}

@@ -83,7 +83,7 @@ class Recorrido(unittest.TestCase):
         for d in sorted(declaradas):
             concreta = fin._concreta(d.replace(r"\d{1,9}", "1").replace(r"\d+", "1")
                                      .replace(r"[A-Za-z]{2}\.[A-Za-z0-9]{1,128}", "x"))
-            # un prefijo (`/calcular/`, `/ui`, `/ui/api/`) vale si alguna ruta recorrida empieza por él
+            # un prefijo (`/ui`, `/ui/api/`) vale si alguna ruta recorrida empieza por él
             if not any(r == concreta or (d.endswith("/") or d == "/ui") and r.startswith(concreta) for r in recorridas):
                 fuera.append(d)
         self.assertEqual(fuera, [])

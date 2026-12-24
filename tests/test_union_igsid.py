@@ -28,7 +28,7 @@ import personas  # noqa: E402
 import personas_equipo  # noqa: E402,F401
 import personas_memoria  # noqa: E402
 import personas_portal_escritura  # noqa: E402
-import test_calcular_grupo_f as f  # noqa: E402
+import corrida_union as f  # noqa: E402
 
 COLUMNA_IGSID = {"title": "igsid", "uidt": "SingleLineText", "system": False}
 ID_Q, ID_S = "17841400000000011", "17841400000000012"      # ids inventados

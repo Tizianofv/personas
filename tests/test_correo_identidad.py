@@ -46,7 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import personas  # noqa: E402
 import personas_entrada  # noqa: E402
 import doble_nocodb  # noqa: E402
-from test_calcular_grupo_a import Corrida  # noqa: E402
+from corridas import CorridaFichas as Corrida  # noqa: E402
 
 T_PERSONAS = doble_nocodb.T_PERSONAS
 T_ANOTACIONES = doble_nocodb.TABLA_ANOTACIONES
@@ -507,24 +507,6 @@ class CorreoComoIdentidad(unittest.TestCase):
         self.assertEqual(r["accion"], "creada", r)
         self.assertEqual(len(_solo_personas(c)), 1)
 
-    def test_H3_recibir_y_unir_planeado_no_planea_alta_si_el_correo_ya_tiene_ficha(self):
-        # Con la ficha que ya tiene el correo, la puerta deja el aviso `ligado_por_correo` (informativo). 21-nov-2026: como la App, el
-        # cálculo del modo escribir lo planea (la fila de aviso, sin levantar `SinCalculoDeEntrada`), y no planea un alta: la ficha ya existe.
-        planeados = []
-        with Corrida() as c:
-            c.nueva_id = max(f["Id"] for f in c.doble.tablas[T_PERSONAS]) + 1
-            r = _sin_ruido(lambda: personas.recibir_y_unir({"origen": "mensaje", "correo": "p1@ejemplo.test"}, planeados=planeados))
-            self.assertEqual([a["tipo"] for a in r["avisos"]], ["ligado_por_correo"], r["avisos"])
-        self.assertFalse([p for p in planeados if p["tabla"] == T_PERSONAS and p["metodo"] == "POST"], planeados)
-        self.assertEqual(c.escrituras(), [])
-
-    def test_H3b_recibir_y_unir_planeado_planea_el_alta_si_el_correo_es_nuevo(self):
-        planeados = []
-        c, r = _correr(lambda c: personas.recibir_y_unir({"origen": "mensaje", "correo": "nuevo.planeado@ejemplo.test"}, planeados=planeados))
-        altas = [p for p in planeados if p["tabla"] == T_PERSONAS and p["metodo"] == "POST"]
-        self.assertEqual(altas, [{"tabla": T_PERSONAS, "metodo": "POST", "cuerpo": {"email": "nuevo.planeado@ejemplo.test"}}], planeados)
-        self.assertEqual(c.escrituras(), [], "el cálculo no escribe")
-
     def test_H4_recibir_solo_contar_dice_que_crearia_solo_si_no_hay_ficha(self):
         c, r = _correr(lambda c: personas.recibir({"origen": "correo", "correo": "p1@ejemplo.test"}, solo_contar=True))
         self.assertFalse([m for m in r.get("mandaria", []) if m["tabla"] == T_PERSONAS and m["metodo"] == "POST"], r)
@@ -545,14 +527,13 @@ class CorreoComoIdentidad(unittest.TestCase):
                         continue
                     f = nodo.func
                     nombre = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else None)
-                    if nombre in ("recibir", "recibir_y_unir", "_puerta_recibir", "_recibir_planeado"):
+                    if nombre in ("recibir", "recibir_y_unir", "_puerta_recibir"):
                         llamadores.add((ruta.name, fn.name))
         # Sistema (sin `pantalla`): por ellos se busca por correo. Pantalla: las de la App y del portal, que NO cambian aquí.
-        sistema = {("google_contactos.py", "sincronizar"), ("personas_entrada.py", "_entrada_planear_escribir"),
-                   ("personas_entrada.py", "entrada_procesar")}
+        sistema = {("google_contactos.py", "sincronizar"), ("personas_entrada.py", "entrada_procesar")}
         pantalla = {("personas.py", "crear_persona_portal"), ("personas.py", "_guardar_edicion_de_persona"),
                     ("personas_escrituras.py", "crear_persona"), ("personas_escrituras.py", "editar_persona")}
-        internos = {("personas.py", "recibir"), ("personas.py", "recibir_y_unir"), ("personas.py", "_recibir_planeado"),
+        internos = {("personas.py", "recibir"), ("personas.py", "recibir_y_unir"),
                     ("personas.py", "_union_sola_unida"), ("personas.py", "_union_sola_sin_lo_ajeno")}
         self.assertEqual(llamadores, sistema | pantalla | internos,
                          "llamadores nuevos o cambiados: decidir si su alta busca por correo (sistema) o es pantalla")

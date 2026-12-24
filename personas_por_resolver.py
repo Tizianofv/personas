@@ -26,7 +26,7 @@ Un aviso rojo abierto SIN fila de dato es una decisión propia (el aviso solo, c
 `cerrar` con `cubierto`: la ficha NO se toca. Primero los avisos abiertos de la decisión pasan a `resuelto` (con `resuelto_por` y `resuelto_en`),
 después las filas de dato a `aplicado` (el nombre cuenta como `ya_estaba` y el `resultado` guarda `cierre`). Ese orden es a propósito: si se
 corta a medias, las filas de dato siguen saliendo en `decisiones` y la repetición termina lo que falte (al revés, el aviso quedaría abierto sin
-decisión que lo cierre). Nada vuelve a `pendiente`. Con `contar: true` hace todo menos escribir (`_nc_o_plan` de `personas.py`).
+decisión que lo cierre). Nada vuelve a `pendiente`. Con `contar: true` hace todo menos escribir.
 
 Qué NO hay aquí (declarado): las acciones de la pieza 4; en `decisiones`, los conteos de sesiones y pagos de cada ficha y la revisión
 de unión (`union`) que el diseño pone para las tarjetas de Telegram (piezas 4 y 5).
@@ -396,7 +396,7 @@ def _cerrar_filas(d, por, accion, contar, planeados_ficha=()):
         return 200, dict(resumen, ok=True, contar=True, estado="contado", escribiria=len(planeados), huella=_huella(planeados))
     try:
         for c in plan:
-            personas._nc_o_plan(False, None, "PATCH", tabla, c)
+            _base.nc("PATCH", f"/api/v2/tables/{tabla}/records", body=c)
     except _base.SoloLectura:
         raise
     except Exception:                                      # noqa: BLE001

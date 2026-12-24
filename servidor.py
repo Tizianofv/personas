@@ -113,13 +113,6 @@ mira ANTES del cuerpo y de NocoDB: sin ella, con otra o con la variable vacía, 
 Escribe solo los 12 campos de `personas_memoria.MEMORIA_CAMPOS` (no identidad), con la puerta de la edición del portal
 (`personas.editar_memoria_de_natalia`). Respuestas y escrituras: `contrato_dorado/memoria.json`. Nadie la llama todavía (P8a-2).
 
-EL CÁLCULO DEL MODO QUE SOLO CUENTA (P11-5, `personas_cuenta.py`): `POST /calcular/<nombre>` con cabecera X-Personas-Cuenta-Llave
-(PERSONAS_CUENTA_LLAVE) y X-Personas-Cuenta-Quien (la identidad de quien pide, no vacía). La llave se mira ANTES del cuerpo y de NocoDB:
-sin ella, con otra (la de cualquier grupo incluida) o con la variable vacía: 401. Sin identidad: 400. Sin cálculos registrados, todo
-nombre contesta 404 `sin cálculo para esa escritura` (el cliente de la App lo lee como `sin_calculo`). Un cuerpo que no es un objeto
-JSON: 400 `pedido ilegible`. La ruta NUNCA escribe en NocoDB. Cada pedido a esta ruta deja UNA línea `[CALCULAR]` en el registro: el tiempo
-(ms) y cómo terminó (`respuesta_escrita`, o `cliente_cerro` si el cliente cerró antes). Sin identidad, sin cuerpo y sin ids.
-
 LAS PANTALLAS (pieza 1 de `disenos/personas-interfaz/NOTAS.md`, `personas_pagina.py` y `pagina/`): `GET /entrar-personas?c=<boleto>` (canjea el
 boleto de Sesiones y pone la cookie `personas_sesion`), `GET /`, `/personas` y `/personas/<id>` (el armazón, con cookie), `/ui/personas.js`
 y `/ui/personas.css` (sin cookie, sin datos) y `/ui/api/portal-personas…` (la lista y la ficha por GET y `…/<id>/editar` por POST: la
@@ -127,7 +120,7 @@ misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las 
 CREDENCIALES_LLAVE_SERVICIO, PERSONAS_LLAVE_SESION y RAILWAY_SERVICE_CREDENCIALES_URL (los enlaces de la barra de arriba; «Salir» es
 `GET /personas/salir`). Las escrituras piden la cabecera `X-Personas-Ui: 1` y firman con el `nombre` de la cookie.
 
-Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0), PERSONAS_CUENTA_LLAVE,
+Arranque: `python3 servidor.py`. Variables (solo sus nombres): PORT (3000), HOST (0.0.0.0),
 PERSONAS_LECTURA_LLAVE, PERSONAS_REGISTRO_LLAVE, PERSONAS_REGISTRO_ESCRITURA_LLAVE, PERSONAS_PORTAL_LLAVE, PERSONAS_MERCADEO_LLAVE, PERSONAS_NATALIA_LLAVE, PERSONAS_PROYECTOS_LLAVE, PERSONAS_LUCY_LLAVE, COMPRAS_LLAVE_SERVICIO, y para la ruta de
 tipo «D»: GOOGLE_CONTACTOS_CLIENT_ID, GOOGLE_CONTACTOS_CLIENT_SECRET, GOOGLE_CONTACTOS_REFRESH_TOKEN (las mismas de la App). Para los pagos de una ficha (unir, deshacer, `borrar/revisar`): CAJA_URL y
 PERSONAS_CAJA_LLAVE (`pagos_caja.py`); sin ellas no se une ni se borra, y se dice que no se pudo leer.
@@ -141,7 +134,6 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import base
-import personas_cuenta
 import personas_entrada
 import personas_equipo
 import personas_escritura_rutas
@@ -195,13 +187,6 @@ ERROR_QUIEN_MERCADEO = {"ok": False, "estado": "pedido_malo", "error": "Falta sa
 LLAVE_PERSONAS_NATALIA = os.environ.get("PERSONAS_NATALIA_LLAVE", "").strip()
 MEMORIA_RUTA = "/api/servicio/personas/memoria"
 ERROR_IDENTIDAD_NATALIA = {"error": "identidad de Natalia ausente (X-Personas-Natalia-Quien)"}
-# El cálculo del modo que solo cuenta (P11-5, `personas_cuenta.py`): llave propia, NO la del portal ni la de ningún otro grupo. Vacía, la
-# ruta nace cerrada (401). Es el cliente de la App (`panel_reenvio.calcular_personas`, App `3ffe870`) quien manda estas dos cabeceras.
-LLAVE_PERSONAS_CUENTA = os.environ.get("PERSONAS_CUENTA_LLAVE", "").strip()
-CALCULO_PREFIJO = "/calcular/"
-CABECERA_CUENTA_LLAVE = "X-Personas-Cuenta-Llave"
-CABECERA_CUENTA_QUIEN = "X-Personas-Cuenta-Quien"
-ERROR_IDENTIDAD_CUENTA = {"error": "identidad de cálculo ausente (X-Personas-Cuenta-Quien)"}
 # Salud del proceso para verificar despliegues: sin llave y sin NocoDB.
 SALUD_RUTA = "/healthz"
 
@@ -318,9 +303,8 @@ PORTAL_LECTURA = {
 PORTAL_FUERA_DEL_PROGRAMA = {}      # vacía desde la pieza 3c de las pantallas: `entrada/cuadro` la sirve `personas_cuadro`
 
 
-# ESCRITURAS POST del portal y de sesión (partes 3 a 5 y 7): la tabla de las POST, mismo formato que `PORTAL_LECTURA`. K0 de
-# `tests/test_portal_escrituras.py` las compara con las rutas que la App contesta (AST de `portal_personas_post`, de `do_POST` y de
-# `do_PATCH`), con `PORTAL_ESCRITURA_PATCH` y con `PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA` (las que el programa deja fuera, con su motivo).
+# ESCRITURAS POST del portal y de sesión (partes 3 a 5 y 7): la tabla de las POST, mismo formato que `PORTAL_LECTURA`. Sus hermanas:
+# `PORTAL_ESCRITURA_PATCH` y `PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA` (las que el programa deja fuera, con su motivo).
 PORTAL_ESCRITURA = {
     "/api/portal-personas": ("crear", PORTAL_TIPO_A, True),
     r"/api/portal-personas/(\d{1,9})/editar": ("editar", PORTAL_TIPO_A, True),
@@ -341,7 +325,7 @@ PORTAL_ESCRITURA = {
 PORTAL_ESCRITURA_PATCH = {
     r"/api/personas/(\d+)": ("editar_checkin", PORTAL_TIPO_C, True),
 }
-# Rutas de escritura que la App contesta y que el programa NO sirve, con el motivo. K0 exige tabla + esto = las rutas de la App.
+# Rutas de escritura que la App contesta y que el programa NO sirve, con el motivo.
 PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA = {
     "/api/personas/parecidas": (
         "check-in, tipo C, «solo lee y propone» (`do_POST` de la App, línea 17087 en 594ec12). La respuesta sale de `parecidas_a`, que mira la "
@@ -355,8 +339,7 @@ PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA = {
         "la memoria."),
 }
 
-# P6, la ficha del Aprendizaje: `POST /api/aprendizaje/fichas/<id>/editar`. Tabla propia, FUERA de `PORTAL_ESCRITURA`, porque K0 compara
-# esa tabla con las rutas que la App lee del portal y de sesión. Tipo «C» (sesión): la App mira `entra_aprendizaje()` antes de reenviar.
+# P6, la ficha del Aprendizaje: `POST /api/aprendizaje/fichas/<id>/editar`. Tabla propia, FUERA de `PORTAL_ESCRITURA`. Tipo «C» (sesión): la App mira `entra_aprendizaje()` antes de reenviar.
 # Misma llave e identidad que el portal, y `quien` de la cabecera (la App lo calcula con `firma_escrita()`). La expresión es la de la App
 # (`RE_IDENT_CONV`, escrita como literal en `do_POST`); la prueba de la foto la compara con ese literal.
 APRENDIZAJE_ESCRITURA = {
@@ -416,14 +399,6 @@ def fuera_de_la_consulta(ruta_completa):
     if len(valores) == 1 and valores[0] in ("0", "1"):
         return valores[0] == "1", None
     return None, ERROR_FUERA
-
-
-def _registrar_calculo(codigo, inicio, resultado):
-    """UNA línea por cada `POST /calcular/`: cuánto tardó y cómo terminó. Forma fija: sin identidad, sin cuerpo, sin ids ni datos de la
-    ficha; el nombre de la ruta va genérico (`<nombre>`). `codigo` es `-` si no hubo respuesta (el cálculo falló sin contestar)."""
-    ms = int((time.monotonic() - inicio) * 1000)
-    print("[CALCULAR] ruta=/calcular/<nombre> codigo=%s ms=%d resultado=%s"
-          % (codigo if codigo is not None else "-", ms, resultado), flush=True)
 
 
 class Manejador(BaseHTTPRequestHandler):
@@ -510,26 +485,6 @@ class Manejador(BaseHTTPRequestHandler):
         crudo = self.rfile.read(largo) if largo else b""
         codigo, cuerpo = personas_portal_escritura.responder(nombre, interna, grupos, crudo, quien)
         return self._enviar(codigo, cuerpo)
-
-    def _calcular(self, ruta):
-        """`POST /calcular/<nombre>`. Deja UNA línea `[CALCULAR]` por pedido, también cuando la llave o la identidad lo rechazan."""
-        inicio = time.monotonic()
-        codigo, resultado = None, "sin_respuesta"
-        try:
-            # La llave se mira ANTES del cuerpo y de NocoDB; luego la identidad (quien no vacío). Sin llave buena, el cuerpo no se lee.
-            quien = quien_de_la_cabecera(self.headers.get(CABECERA_CUENTA_QUIEN))
-            if not lucy_llave_valida(self.headers.get(CABECERA_CUENTA_LLAVE), LLAVE_PERSONAS_CUENTA):
-                codigo, cuerpo = 401, ERROR_LLAVE
-            elif not quien:
-                codigo, cuerpo = 400, ERROR_IDENTIDAD_CUENTA
-            else:
-                codigo, cuerpo = personas_cuenta.calcular(ruta[len(CALCULO_PREFIJO):], self._pedido(), quien)
-            self._enviar(codigo, cuerpo)
-            resultado = "respuesta_escrita"
-        except (BrokenPipeError, ConnectionResetError):
-            resultado = "cliente_cerro"          # el cliente cerró antes de la respuesta: la escritura de la respuesta falló
-        finally:
-            _registrar_calculo(codigo, inicio, resultado)
 
     def _proyectos_buscar(self):
         """`POST /api/servicio/personas/proyectos/buscar`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
@@ -736,11 +691,6 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._enviar(401, ERROR_LLAVE)
             codigo, cuerpo = personas_entrada.entrada_de_natalia(self._pedido())
             return self._enviar(codigo, cuerpo)
-        if ruta.startswith(CALCULO_PREFIJO):
-            # P11-5: el cálculo del modo que solo cuenta. La llave se mira ANTES del cuerpo y de NocoDB; luego la identidad (quien no vacío).
-            # Sin cálculos registrados (`personas_cuenta.CALCULOS`), cualquier nombre contesta 404. Nada aquí manda pedidos de escritura
-            # a NocoDB (lo vigila `tests/test_calcular_cuenta.py`, que cuenta los pedidos HTTP al doble).
-            return self._calcular(ruta)
         if ruta == MEMORIA_RUTA:
             # P8a-1: la llave de Natalia se mira ANTES del cuerpo y de NocoDB; luego la identidad (quien de la cabecera, no vacío).
             if not lucy_llave_valida(self.headers.get("X-Personas-Natalia-Llave"), LLAVE_PERSONAS_NATALIA):

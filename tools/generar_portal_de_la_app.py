@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""YA NO APLICA (13-dic-2026): la App de registro ya no sirve estas fotos (ver tools/regenerar_fotos_personas.py). Lo de abajo es historia.
+"""YA NO APLICA (13-dic-2026): la App de registro ya no sirve estas fotos. Lo de abajo es historia.
 
 Saca la foto de las lecturas que el programa contesta (`contrato/portal_lectura.json` y su `contrato/SHA256_portal`), desde la App
 de registro.

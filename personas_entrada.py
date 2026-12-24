@@ -177,13 +177,11 @@ def _entrada_confirmado(r):
     return estado != "aplicado" or _entrada_id(r.get("ficha_id")) is not None
 
 
-def entrada_procesar(fila, solo_contar=False, mandaria=None):
+def entrada_procesar(fila):
     """Pasa una fila pendiente por la puerta y apunta el resultado en la misma fila; devuelve la fila apuntada. Contando (`entrada_modo`) no escribe
     ninguna ficha y la deja `contado`; escribiendo, la puerta y la unión sola escriben de verdad y la fila queda `aplicado` o `por_resolver`
     (`descartado` si la puerta la rechazó). Lo que no se confirma deja la fila `pendiente` y levanta `_EntradaSinConfirmar`."""
-    # 🔑 `solo_contar` (P11-6, grupo b): recorre lo mismo que la entrada en modo contar, pero no escribe: lo que mandaría a la bandeja
-    # se añade a `mandaria` (tabla, método y cuerpo) y se devuelve la fila como si estuviera apuntada.
-    modo = "contar" if solo_contar else entrada_modo()
+    modo = entrada_modo()
     escribe = modo == "escribir"
     if fila.get("estado") == ENTRADA_ESTADO_ESCRIBIENDO and not escribe:      # contar solo toca filas `pendiente`: una marcada no se cuenta ni se cambia
         _entrada_registrar(fila, ENTRADA_ESTADO_ESCRIBIENDO, {}, None, "escritura_a_medias", modo)
@@ -238,9 +236,6 @@ def entrada_procesar(fila, solo_contar=False, mandaria=None):
         cambios["ficha_id"] = ficha_id
     if otra is not None:
         cambios["otra_ficha_id"] = otra
-    if solo_contar:
-        mandaria.append({"tabla": _base.T_BANDEJA_PERSONAS, "metodo": "PATCH", "cuerpo": dict(cambios, Id=fila["Id"])})
-        return dict(fila, **cambios)
     try:
         _base.nc("PATCH", f"/api/v2/tables/{_base.T_BANDEJA_PERSONAS}/records", body=dict(cambios, Id=fila["Id"]))
         if escribe:                                           # escribiendo, la fila no dice `aplicado` si al releerla no dice TODO lo que se escribió en ella (el `resultado` también)
@@ -306,119 +301,6 @@ def entrada_fichas(fila_id):
         return 502, {"error": "sin_confirmar"}
     except Exception as e:                                    # noqa: BLE001
         print("[ENTRADA-FICHAS] fila=%s estado=sin_confirmar fallo=%s" % (fila_id, _base._resumen_del_fallo(e)))
-        return 502, {"error": "sin_confirmar"}
-
-
-def entrada_calculada(fila_id):
-    """EL CÁLCULO DE LA ENTRADA (contar; P11-6, grupo b): lo que `entrada_fichas(fila_id)` mandaría a la bandeja, sin mandarlo. Recorre lo
-    mismo que la entrada: barre las pendientes (hasta el tope, en orden de Id) y luego la fila pedida si el barrido no la tocó. No toca el
-    cursor (`_ENTRADA_CURSOR` es de la App, otro proceso). Si el barrido llega al tope, el cursor de la App puede saltar filas: 409 `barrido_lleno`."""
-    mandaria = []
-    try:
-        lista = personas._entrada_lista_pendientes("pendiente", 0, ENTRADA_TOPE_BARRIDO)
-        filas = [f for f in ((lista.get("list") if isinstance(lista, dict) else None) or []) if isinstance(f, dict) and _entrada_id(f.get("Id")) is not None]
-        filas = sorted(filas, key=lambda f: f["Id"])[:ENTRADA_TOPE_BARRIDO]
-        if len(filas) >= ENTRADA_TOPE_BARRIDO:
-            return 409, {"error": "barrido_lleno"}
-        tocadas = set()
-        for pendiente in filas:
-            fila = personas._entrada_leer_fila(pendiente["Id"])
-            if fila is not None and fila.get("estado") == "pendiente":
-                try:
-                    entrada_procesar(fila, solo_contar=True, mandaria=mandaria)
-                except _EntradaSinConfirmar:
-                    pass                                  # como el barrido de la entrada: esa fila no sale, y sigue
-                tocadas.add(fila["Id"])
-        if fila_id not in tocadas:
-            fila = personas._entrada_leer_fila(fila_id)
-            if fila is None:
-                return 404, {"error": "fila_inexistente"}
-            if fila.get("estado") == ENTRADA_ESTADO_ESCRIBIENDO:
-                return 409, {"error": "escritura_a_medias"}
-            if fila.get("estado") == "pendiente":
-                entrada_procesar(fila, solo_contar=True, mandaria=mandaria)
-        return 200, {"ok": True, "estado": "calculado", "escrituras": mandaria}
-    except _EntradaSinConfirmar:
-        return 502, {"error": "sin_confirmar"}
-    except Exception:                                     # noqa: BLE001
-        return 502, {"error": "sin_confirmar"}
-
-
-def _entrada_planear_escribir(fila, mandaria):
-    """Lo que `entrada_procesar` (modo escribir) mandaría para una fila pendiente o marcada, SIN mandarlo (P11-entrada-escribir): la marca
-    `escribiendo` si la fila no la lleva, lo que la puerta escribiría (`recibir_y_unir(planeados=...)`) y el PATCH final, en ese orden. No
-    relee ni comprueba lo releído (no se escribió nada): lo que la escritura confirmaría se da por escrito. De `_entrada_confirmado` de la App
-    solo comprueba DOS condiciones: un `por_resolver` sin aviso no informativo que una persona mire, y un `aplicado` sin ficha (las dos
-    levantan `_EntradaSinConfirmar`, 502). Lo demás de `_entrada_confirmado` (valores, releída, unión, avisos apuntados) no se comprueba
-    aquí: lo que no se predice levanta `personas.SinCalculoDeEntrada` (estado distinto de `por_resolver`/`aplicado`/`descartado`, y permiso).
-
-    Con avisos (21-nov-2026) sigue `entrada_procesar` de la App: la fila de cada aviso va a `mandaria` (`recibir_y_unir(planeados=...)`), la
-    fila se queda `por_resolver` solo con un aviso no informativo que la App daría por apuntado, y si la ficha no la trae el resultado,
-    toma la del aviso (la App: `server.py`, `entrada_procesar`). La `otra_ficha_id` del primer aviso que la tenga va a la fila."""
-    if fila.get("estado") != ENTRADA_ESTADO_ESCRIBIENDO:
-        mandaria.append({"tabla": _base.T_BANDEJA_PERSONAS, "metodo": "PATCH", "cuerpo": {"Id": fila["Id"], "estado": ENTRADA_ESTADO_ESCRIBIENDO}})
-        fila = dict(fila, estado=ENTRADA_ESTADO_ESCRIBIENDO)
-    if fila.get("origen") in _base.ENTRADA_ORIGENES:
-        r = personas.recibir_y_unir(_entrada_dato(fila), planeados=mandaria)
-    else:
-        r = {"estado": "rechazado", "accion": "no_tocada", "caso": "ninguna:origen_desconocido", "valores": {}, "avisos": []}
-    estado = "descartado" if r.get("estado") == "rechazado" else r.get("estado")
-    if estado not in ("descartado", "aplicado", "por_resolver"):
-        raise personas.SinCalculoDeEntrada("estado_no_predecible")
-    if estado == "por_resolver" and not any(a.get("informativo") is False and a.get("tipo") in personas.PUERTA_AVISOS for a in (r.get("avisos") or [])):
-        raise _EntradaSinConfirmar()          # como `_entrada_confirmado` de la App: sin aviso que una persona mire, la fila no queda `por_resolver` (502)
-    if estado == "aplicado" and fila.get("origen") in ENTRADA_PERMISO_CANAL and _entrada_acepta(fila):
-        raise personas.SinCalculoDeEntrada("permiso_de_formulario")     # F6-2 y W2: el permiso lo anota `anotar_permiso`, que el cálculo no predice (se dice 409, no se predice)
-    resumen = _entrada_resumen(r, "escribir")
-    ficha = r.get("ficha_id")
-    ficha_id = personas.CALCULO_FICHA_NUEVA if ficha == personas.CALCULO_FICHA_NUEVA else _entrada_id(ficha)
-    if ficha_id is None:                      # escribiendo, la fila nombra la ficha de su aviso (como la App)
-        ficha_id = next((a["ficha_id"] for a in resumen["avisos"] if a["ficha_id"] is not None), None)
-    if ficha_id is None and estado == "aplicado":
-        raise _EntradaSinConfirmar()         # la App no confirma un `aplicado` sin ficha: 502, sin marcar la fila
-    otra = next((a["otra_ficha_id"] for a in resumen["avisos"] if a["otra_ficha_id"] is not None), None)
-    cambios = {"estado": estado, "resultado": json.dumps(resumen, sort_keys=True, ensure_ascii=True)}
-    if ficha_id is not None:
-        cambios["ficha_id"] = ficha_id
-    if otra is not None:
-        cambios["otra_ficha_id"] = otra
-    mandaria.append({"tabla": _base.T_BANDEJA_PERSONAS, "metodo": "PATCH", "cuerpo": dict(cambios, Id=fila["Id"])})
-
-
-def entrada_calculada_escribir(fila_id):
-    """EL CÁLCULO DE LA ENTRADA CON EL MODO `escribir` (P11-entrada-escribir): lo que `entrada_fichas(fila_id)` escribiría con esta bandeja, sin
-    escribir nada. Recorre lo mismo que el barrido de la entrada (las `pendiente` y las marcadas `escribiendo`, hasta el tope, en orden de Id)
-    y luego la fila pedida si el barrido no la tocó. Solo predice lo que puede: UNA fila procesada, sin unión empezada ni aviso
-    (`personas.SinCalculoDeEntrada` → 409 `no_se_calcula_en_escribir`). Dos o más filas procesadas → 409 `varias_filas_no_se_calculan`: la
-    segunda vería lo que la primera escribió, y el cálculo no lo ve. Cursor 0, como `entrada_calculada`."""
-    try:
-        filas = []
-        for estado in ("pendiente", ENTRADA_ESTADO_ESCRIBIENDO):
-            lista = personas._entrada_lista_pendientes(estado, 0, ENTRADA_TOPE_BARRIDO)
-            filas += [f for f in ((lista.get("list") if isinstance(lista, dict) else None) or []) if isinstance(f, dict) and _entrada_id(f.get("Id")) is not None]
-        filas = sorted(filas, key=lambda f: f["Id"])[:ENTRADA_TOPE_BARRIDO]
-        if len(filas) >= ENTRADA_TOPE_BARRIDO:
-            return 409, {"error": "barrido_lleno"}
-        procesadas = []
-        for pendiente in filas:
-            fila = personas._entrada_leer_fila(pendiente["Id"])
-            if fila is not None and fila.get("estado") in ("pendiente", ENTRADA_ESTADO_ESCRIBIENDO):
-                procesadas.append(fila["Id"])
-        if fila_id not in procesadas:
-            fila = personas._entrada_leer_fila(fila_id)
-            if fila is None:
-                return 404, {"error": "fila_inexistente"}
-            if fila.get("estado") in ("pendiente", ENTRADA_ESTADO_ESCRIBIENDO):
-                procesadas.append(fila_id)
-        if len(procesadas) > 1:
-            return 409, {"error": "varias_filas_no_se_calculan"}
-        mandaria = []
-        for id_fila in procesadas:
-            _entrada_planear_escribir(personas._entrada_leer_fila(id_fila), mandaria)
-        return 200, {"ok": True, "estado": "calculado", "escrituras": mandaria}
-    except personas.SinCalculoDeEntrada:
-        return 409, {"error": "no_se_calcula_en_escribir"}
-    except Exception:                                     # noqa: BLE001
         return 502, {"error": "sin_confirmar"}
 
 

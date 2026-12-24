@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Los escenarios de las ESCRITURAS del portal (paso 5c, parte 3): crear, editar, anotar permiso, resolver y reabrir. Los usan DOS cosas:
-  · `tools/generar_portal_escrituras_de_la_app.py`: corre la App de registro (`594ec12`, copia `git archive`) con su
-    `Handler.portal_personas` contra el doble, y guarda lo que contesta y lo que el doble recibe (`contrato_dorado/portal_escrituras.json`);
-  · `tests/test_portal_escrituras.py`: corre `servidor.py` del repo contra el mismo doble y compara paso a paso con esa foto.
+"""Los escenarios de las ESCRITURAS del portal (paso 5c, parte 3): crear, editar, anotar permiso, resolver y reabrir. Los usan
+`tests/test_portal_escrituras.py` y las pruebas de las pantallas (`ejecutar`, `normalizar` y el entorno).
 
-Cada escenario arranca un proceso nuevo (App o repo) y un doble nuevo, y corre sus pasos en orden. Un paso es un pedido POST con
+Cada escenario arranca un proceso nuevo y un doble nuevo, y corre sus pasos en orden. Un paso es un pedido POST con
 cabeceras del portal. Los valores de llave se nombran con un SÍMBOLO (`portal`, `escritura`, `lectura_mercadeo`, `lectura_registro`,
 `vacia`, `mala`, `ausente`); los valores reales están en `VALORES` y no se guardan en ningún registro.
 
@@ -13,8 +11,8 @@ Campos de un paso:
   llave (símbolo; por defecto `portal`, `None` = sin cabecera),
   quien (texto; `None` = sin cabecera; el texto va como UTF-8 en la cabecera),
   tipo (texto; por defecto `A`; `None` = sin cabecera).
-Los pasos del DORADO son los que tienen llave `portal`, `quien` no vacío y tipo `A`: la App no tiene identidad (la pone el
-programa), así que solo esos pasos se comparan con la App. Lo que no es dorado (llaves, identidad) se prueba en `test_portal_escrituras.py`.
+Los pasos del DORADO (`es_dorado`) son los que tienen llave `portal`, `quien` no vacío y el tipo de su ruta. Los demás (llaves,
+identidad) se prueban en `test_portal_escrituras.py`.
 
 Lo que se apunta de cada paso: el código, el cuerpo de la respuesta y los pedidos que llegaron al doble durante el paso
 (método, ruta, query y cuerpo; nunca las cabeceras).
@@ -361,7 +359,7 @@ def _c(ruta, cuerpo=None, crudo=None, llave="portal", quien=QUIEN_DORADO, metodo
 
 
 def es_dorado(paso):
-    """¿Este paso se compara con la App? Solo con llave del portal, identidad (quien no vacío) y el tipo que pide su ruta («A» en el
+    """¿Es un pedido bien hecho? Solo con llave del portal, identidad (quien no vacío) y el tipo que pide su ruta («A» en el
     portal, «C» en el check-in)."""
     return paso.get("llave") == "portal" and bool(paso.get("quien")) and paso.get("tipo") == paso.get("tipo_de_ruta", "A")
 

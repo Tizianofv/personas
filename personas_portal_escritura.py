@@ -121,9 +121,8 @@ def _con_el_aviso_marcado(aviso, modo, estado, codigo, datos, quien):
     return datos
 
 
-def _unir(ficha, cuerpo, quien, solo_contar=False, planeados=None):
-    """Copia del bloque `mu` de `portal_personas_post` de la App (`594ec12`). Con `solo_contar` (P11-6f, el cálculo de `unir`) no escribe:
-    las escrituras quedan en `planeados`. Un pedido con aviso de «Por resolver» marca además la bandeja: eso no se calcula (`SinCalculoDeUnion`)."""
+def _unir(ficha, cuerpo, quien):
+    """Copia del bloque `mu` de `portal_personas_post` de la App (`594ec12`)."""
     otra = cuerpo.get("otra") if isinstance(cuerpo, dict) else None
     otra = int(otra) if isinstance(otra, str) and re.fullmatch(r"\d{1,9}", otra) else otra
     resoluciones = cuerpo.get("resoluciones") if isinstance(cuerpo, dict) else None
@@ -135,35 +134,21 @@ def _unir(ficha, cuerpo, quien, solo_contar=False, planeados=None):
     aviso, mal = personas.aviso_del_pedido(cuerpo)
     if mal:
         return 400, {"ok": False, "error": mal}
-    if solo_contar:
-        if aviso:
-            raise personas.SinCalculoDeUnion("aviso_de_por_resolver")
-        codigo, datos = personas.unir_fichas(ficha, otra, resoluciones, cuerpo.get("clave"), quien, queda_visto=visto,
-                                             solo_contar=True, planeados=planeados)
-        return codigo, datos
     codigo, datos = personas.unir_fichas(ficha, otra, resoluciones, cuerpo.get("clave"), quien, queda_visto=visto)
     return codigo, _con_el_aviso_marcado(aviso, "unir", "unida", codigo, datos, quien)
 
 
-def _continuar(ficha, cuerpo, quien, solo_contar=False, planeados=None):
-    """Copia del bloque `mc` de `portal_personas_post` de la App (`594ec12`): `continuar_union` no recibe `quien`. Con `solo_contar` (P11-6f,
-    el cálculo de `continuar`) no escribe: las escrituras quedan en `planeados`. Un pedido con aviso de «Por resolver» marca además la
-    bandeja: eso no se calcula (`SinCalculoDeUnion`), igual que en `unir`."""
+def _continuar(ficha, cuerpo, quien):
+    """Copia del bloque `mc` de `portal_personas_post` de la App (`594ec12`): `continuar_union` no recibe `quien`."""
     aviso, mal = personas.aviso_del_pedido(cuerpo)
     if mal:
         return 400, {"ok": False, "error": mal}
-    if solo_contar:
-        if aviso:
-            raise personas.SinCalculoDeUnion("aviso_de_por_resolver")
-        return personas.continuar_union(ficha, solo_contar=True, planeados=planeados)
     codigo, datos = personas.continuar_union(ficha)
     return codigo, _con_el_aviso_marcado(aviso, "unir", "unida", codigo, datos, quien)
 
 
-def _deshacer(ficha, cuerpo, quien, solo_contar=False, planeados=None):
-    """Copia del bloque `md` de `portal_personas_post` de la App (`594ec12`). Con `solo_contar` (P11-6f, el cálculo de `deshacer`) no escribe:
-    las escrituras quedan en `planeados`. Un pedido con aviso de «Por resolver» que salga bien marca además la bandeja: eso no se calcula
-    (`SinCalculoDeUnion`), igual que en `unir`. Un aviso que no sale bien (un rechazo) no marca nada, y ese rechazo sí se predice."""
+def _deshacer(ficha, cuerpo, quien):
+    """Copia del bloque `md` de `portal_personas_post` de la App (`594ec12`)."""
     visto = cuerpo.get("union") if isinstance(cuerpo, dict) else None
     if visto is not None and (isinstance(visto, bool) or not isinstance(visto, int) or not 0 < visto < 10 ** 9):
         return 400, {"ok": False, "error": "El pedido para deshacer no está completo: `union` tiene que ser el número de una unión."}
@@ -173,11 +158,7 @@ def _deshacer(ficha, cuerpo, quien, solo_contar=False, planeados=None):
     aviso, mal = personas.aviso_del_pedido(cuerpo)
     if mal:
         return 400, {"ok": False, "error": mal}
-    codigo, datos = personas.deshacer_union(ficha, quien, union_visto=visto, sobra_esperada=esperada, solo_contar=solo_contar, planeados=planeados)
-    if solo_contar:
-        if aviso and codigo == 200:
-            raise personas.SinCalculoDeUnion("aviso_de_por_resolver")
-        return codigo, datos
+    codigo, datos = personas.deshacer_union(ficha, quien, union_visto=visto, sobra_esperada=esperada)
     return codigo, _con_el_aviso_marcado(aviso, "deshacer", "deshecha", codigo, datos, quien)
 
 

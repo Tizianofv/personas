@@ -76,7 +76,6 @@ def rutas_del_servidor():
     for patron in servidor.PORTAL_LECTURA:
         rutas.add(("GET", _concreta(patron)))
     rutas.add(("GET", servidor.CONFIG_RUTA))
-    rutas.add(("POST", servidor.CALCULO_PREFIJO + "algo"))
     rutas.discard(("POST", BUSCAR))
     return sorted(rutas)
 

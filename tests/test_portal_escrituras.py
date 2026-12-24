@@ -2,20 +2,10 @@
 """Las ESCRITURAS del portal que contesta `servidor.py` (paso 5c, parte 3): la llave del portal, la identidad, el `quien` de la
 cabecera y las respuestas.
 
-La foto de referencia es `contrato_dorado/portal_escrituras.json`, sacada de la App de registro en `594ec12` por
-`tools/generar_portal_escrituras_de_la_app.py`: `rutas_de_la_app` (las rutas POST del portal que la App contesta, leídas con AST)
-y `escenarios` (la respuesta de la App y los pedidos que llegaron a su NocoDB, paso a paso).
+Los escenarios (pasos, caídas y modo del doble) son los de `tests/escenarios_portal_escrituras.py`; corren contra `servidor.py` del repo
+sobre el doble que escribe (`tests/doble_escrituras.py`).
 
 Pruebas:
-  E1  la foto tiene el SHA256 que dice `contrato_dorado/SHA256_portal_escrituras`.
-  E2  los pasos de la foto son los de `tests/escenarios_portal_escrituras.py` (dorado), y el servidor del repo, corrido sobre el
-      doble que escribe (`tests/doble_escrituras.py`), contesta a cada paso con el MISMO código, la MISMA respuesta y los MISMOS
-      pedidos que la App. Y el doble no recibió ningún pedido que no conociera.
-  E3  el día de hoy del programa (`dicho_el`) no entra en la foto: un escenario corre con el día fijado en dos fechas distintas
-      (`tests/reloj.py`) y en los dos casos, normalizado con su día, contesta lo que la foto guarda.
-  K0  tablas de escritura (`servidor.escrituras_del_portal()`: POST y PATCH) + `PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA` = las rutas de
-      escritura que la App contesta (`rutas_de_la_app` del portal y `rutas_checkin_de_la_app` de sesión). Ningún patrón está en la
-      tabla y en la lista de fuera a la vez. Cada salida tiene su motivo escrito.
   K1  sin llave, con llave vacía, con la de otro grupo (Mercadeo, Registro, escritura de Registro) o una llave mala: 401 en CADA
       entrada de la tabla, y cero pedidos a NocoDB. Y sin llave con un cuerpo que no es JSON: 401 (la llave va antes que el cuerpo).
   K1b con `PERSONAS_PORTAL_LLAVE` vacía, la cabecera vacía no abre nada: 401 en cada entrada, cero pedidos.
@@ -23,24 +13,21 @@ Pruebas:
       de la tabla. La llave va antes que la identidad.
   R1  un fallo de escritura no se recuerda como guardado: editar y crear, con la misma `clave_envio`, fallan una vez (la base
       no contesta), y el segundo envío VUELVE a escribir (hay pedido de escritura) y no trae `ya_guardado` / `ya_creada`.
-  X1  la regla de «envío hecho» es la de la App, entera: el predicado `exito` de cada `una_vez` del programa (AST de
-      `personas_portal_escritura.py`) es el texto que la foto saca de la App (`exito_de_la_app`).
-  R2  la regla recorre todos los códigos que pueden dar crear y editar, sacados de la foto (los que aparecen en sus pasos): cada
-      código tiene un par de envíos con la misma clave; el 2.º trae `ya_guardado` / `ya_creada` si y solo si el 1.º cumple el
-      `exito` de la App (evaluado sobre la respuesta del 1.º); si no, no lo trae.
-  HU1 hermanos de `una_vez`: los sitios del programa que usan `una_vez` (AST de `personas_portal_escritura._ejecutar`) son los
-      mismos que la foto (crear y editar), y a cada uno se le exige el MISMO juego de escenarios, sacado de la foto: mismo cuerpo,
-      cuerpo distinto, fallo y cada código que la foto da al sitio. Además, el escenario de cuerpo distinto de cada sitio escribe
-      otra vez (el 2.º no trae ya_*): así se pone roja una huella que ignore el cuerpo, en los dos.
-  A1  el candado de «envío hecho» del programa (`llave_de_envio`, `escribir_una_vez`, `una_vez` y sus constantes) tiene la MISMA
-      forma que el de la App `594ec12` (`candado_de_la_app` de la foto, sacado por AST con `tests/candado.py`). Cualquier
-      diferencia de código (llave nula, vencimiento, tope, expulsión, candado, copia) se ve aquí.
+  R2  la regla de «envío hecho» (`EXITO`) recorre todos los códigos que dan crear y editar (`CODIGOS`): cada código tiene un par de envíos
+      con la misma clave; el 2.º trae `ya_guardado` / `ya_creada` si y solo si el 1.º cumple la regla (evaluada sobre la respuesta del 1.º).
+  HU1 hermanos de `una_vez`: los sitios del programa que usan `una_vez` (AST de `personas_portal_escritura._ejecutar`) son crear, editar y
+      crear_checkin, y a cada uno se le exige el MISMO juego de escenarios: mismo cuerpo, cuerpo distinto, fallo y cada código que da el
+      sitio. Además, el escenario de cuerpo distinto de cada sitio escribe otra vez (el 2.º no trae ya_*): así se pone roja una huella que
+      ignore el cuerpo, en los dos.
   B1  en todo el programa (todos los `.py` fuera de `tests/` y `tools/`), cada uso de `una_vez` o `escribir_una_vez` es un sitio:
       una llamada directa `una_vez(...)` en la rama de su acción de `_ejecutar`. Alias, atributo, import, otra llamada o una
       referencia suelta dan rojo.
   C1  con una clave de envío, sin clave escribe siempre (dos envíos sin clave, dos escrituras).
   C2  con clave, recuerda 600 s: a los 599 s no vuelve a escribir, a los 700 s sí (reloj simulado).
   C3  una excepción de la escritura no se recuerda: el mismo envío vuelve a escribir.
+  C4  no se guardan más de `UNA_VEZ_MAX` envíos: al llenarse se olvida el más viejo (ese vuelve a escribir; el más nuevo no).
+  C5  dos envíos iguales que llegan a la vez escriben una sola vez.
+  C6  lo que se devuelve es una copia: cambiarla no cambia lo recordado.
   K2  las rutas de Registro (cara, nueva, editar, credito) con la llave del portal: 401, cero pedidos.
   I1  con la llave bien: sin `quien`, con `quien` en blanco, sin tipo, con otro tipo («B», «a», vacío): 400 con el texto de
       identidad, cero pedidos. En CADA entrada de la tabla (las tres puertas, en todas las rutas).
@@ -50,10 +37,7 @@ Pruebas:
   Q1  el `quien` que se pasa a cada función es el de la cabecera (espía que solo mira el argumento); el del cuerpo no cuenta.
   Q2  la cabecera con el nombre en UTF-8 llega entera («Pérez»), no como «PÃ©rez».
   Las tres de UNIÓN (unir, unir/continuar, unir/deshacer, paso 5c parte 4) entran en TODAS las pruebas de arriba por la tabla
-  (K0, K1, K1b, K3, I1, H1, H2, Q1, E2). Sus escenarios van en el modo de unión del doble (`union=True`), con su llave en el entorno;
-  sin esa llave, 503 «sin_registro» (`unir_sin_registro`). Lo que la foto cubre de unión: 400 de validación, 404, 409
-  (`cambio_quien_queda`), 502 con NocoDB caída en lectura y en escritura, unión sin
-  enlaces, unión a medias con `continuar`, deshacer, y los 200 de repetición (`ya_estaba`).
+  (K1, K1b, K3, I1, H1, H2, Q1). Lo que la unión escribe lo prueban `test_union_*` y `test_ficha_union_pg`.
 
   Parte 7 (check-in, tipo C): `crear_checkin` (POST /api/personas) y `editar_checkin` (PATCH /api/personas/<id>, tabla
   `PORTAL_ESCRITURA_PATCH`) entran en TODAS las pruebas por `servidor.escrituras_del_portal()`, con el tipo de su fila. Ninguna lleva
@@ -61,38 +45,18 @@ Pruebas:
 
 Lo que NO ve (declarado):
   - La puerta de sesión de la App (`portal_personas`: 401 sin sesión, 403 sin permiso). El programa no la tiene. Tampoco la de
-    `puede_borrar_fichas` (parte 5: `borrar` y `devolver` la piden en la App, y aquí no se mira). Quien tenga la llave del portal puede
-    borrar y devolver sin ese permiso: es la frontera de la decisión de la sala, y la App la mira antes de reenviar. Las pruebas no la
-    cubren, y no tiene que cubrirla el programa.
-  - `borrar` y `devolver` (parte 5) entran en K0, K1, K3, I1, H1 y Q1 por la tabla. Sus escenarios van en `ENTORNO_BORRAR` (tablas de
-    envíos y de uniones). La foto tiene: el éxito de `borrar` (200 `quitada`) y de `devolver` (200 `devuelta`), la repetición de los dos
-    (`ya_estaba`), el 400 de clave (vacía, corta, no texto) y de cuerpo ilegible, el 404 de ficha que no existe, el 409 de paradas (crédito,
-    ya guardada, unida), el 409 `clave_repetida`, el 409 `otra_operacion`, el 409 `no_borrada` de devolver, el 502 de lectura caída, el 502
-    `sin_confirmar` con la escritura caída (POST) y con el PATCH caído, el reintento con la misma clave tras un fallo, y el 503 sin registro.
-    NO tiene (el doble no tiene los datos o el camino no se puede provocar sin tocar NocoDB real): de `borrar`, los 502 `registro_ilegible`
-    y `no_se_pudo_apuntar`, los 409 `borrado_en_otro_estado` y `cambio_mientras_la_borrabas`, el 404 y el 409 `ficha_desaparecio`, y las
-    paradas 2 (reserva por venir), 3 (envío por salir), 4 (no escribir o permiso no sabido), 6 (proyecto) y 7 (no se pudo medir); de
-    `devolver`, los 409 `otra_operacion`, `viva`, `ocupado` y `cambio_mientras_la_devolvias`. Todo eso es HUECO DE PRUEBA declarado, no
-    «no puede pasar»: en producción sí puede pasar.
-  - La unión CON enlaces (asistencias, sesiones, proyectos, pagos, inscripciones que hay que mover): el doble del modo de unión
-    declara que las listas de enlace salen vacías; una unión que tendría que mover algo da 500 y la prueba lo ve. Tampoco la marca
-    VÁLIDA de un aviso de «Por resolver» (`unir_con_aviso` da `marcado: false`: el doble no tiene aviso real), ni `deshacer` con
-    NocoDB caída en medio de sus escrituras (el doble solo tumba un método entero).
+    `puede_borrar_fichas` (parte 5: `borrar` y `devolver` la piden en la App, y aquí no se mira).
   - Que la App reenvíe la llave, la identidad y el `quien`: eso es de la App (encargo siguiente); aquí solo se prueba lo que el
     programa hace con lo que recibe.
   - El doble no es NocoDB: no imita sus códigos ni sus textos de error; una operación que cae se simula con `caidas`.
-  - Ramas que la foto no ejercita: la marca válida de «Por resolver» (resolver y reabrir dan 400 o 409 con sus claves de prueba: la
-    bandeja del doble tiene una sola marca, de otro grupo); el cambio de teléfono (lee sesiones y conversaciones, que el
-    doble no tiene); la columna `notas` (el doble no la declara); los 400 de `dicho_el`, `nota` y `confirmo` de permiso.
-  - El campo `cuando` de las anotaciones es la hora de la corrida: la foto y la prueba lo reemplazan por «<ahora>» en los dos lados
-    (`escenarios_portal_escrituras.normalizar`) y la prueba solo comprueba que sea una fecha ISO con zona.
-  - Q1 mira el argumento con un espía que no escribe: el comportamiento de las funciones lo cubre E2. Y el `quien` sí llega a
-    NocoDB solo en las anotaciones de permiso: crear y editar no lo guardan en la tabla de personas (por eso Q1 hace falta).
+  - Q1 mira el argumento con un espía que no escribe.
   - El límite de cuerpo y el `Content-Length` no numérico no se prueban (no están portados; ver `el-programa-personas.md`).
 """
 import ast
-import hashlib
+import copy
 import json
+import threading
+import time
 import types
 import sys
 import unittest
@@ -106,18 +70,21 @@ sys.path.insert(0, str(RAIZ))
 import escenarios_portal_escrituras as esc  # noqa: E402
 import doble_nocodb  # noqa: E402
 import reloj  # noqa: E402  (el día de hoy fijado: ver tests/reloj.py)
-import servidor  # noqa: E402  (la tabla real: K0, H1, H2 y Q1 comparan con ella)
+import servidor  # noqa: E402  (la tabla real: H1, H2 y Q1 comparan con ella)
 import personas  # noqa: E402
 import personas_escrituras  # noqa: E402  (parte 7: crear y editar del check-in, tipo C)
 import personas_portal_escritura  # noqa: E402
-import candado  # noqa: E402  (el candado de «envío hecho»: la forma y los usos, sacados del código)
+import candado  # noqa: E402  (los usos de «envío hecho», sacados del código)
 
-# Sitios de `una_vez` que NO son del portal: la ficha del Aprendizaje (P6, tipo C) tiene su propia foto, `contrato_dorado/aprendizaje.json`,
-# y `tests/test_aprendizaje.py` (A6) prueba su `exito` contra la App y su hermano «cuerpo distinto». Aquí solo se exige que existan.
+# Sitios de `una_vez` que NO son del portal: la ficha del Aprendizaje (P6, tipo C), con su hermano «cuerpo distinto» en
+# `tests/test_aprendizaje.py` (A6). Aquí solo se exige que existan.
 AMBITOS_DE_APRENDIZAJE = {"ficha-editar"}
 
-FOTA = RAIZ / "contrato_dorado" / "portal_escrituras.json"
-SHA_DECLARADO = RAIZ / "contrato_dorado" / "SHA256_portal_escrituras"
+# Cuándo un envío queda recordado como hecho, por acción, y los códigos que cada sitio de `una_vez` puede contestar.
+EXITO = {"crear": lambda r: r[0] == 201 and r[1].get("estado") == "creada",
+         "editar": lambda r: r[0] == 200 and r[1].get("estado") == "guardado"}
+CODIGOS = {"crear": {201, 400, 409, 422, 502}, "editar": {200, 400, 404, 409, 422, 502}, "crear_checkin": {201, 400, 409, 500, 502}}
+
 COMANDO = reloj.comando_programa()     # el día del programa fijado (`dicho_el`, `_borrar_reservas`): ver tests/reloj.py
 QUIEN = esc.QUIEN_DORADO
 RUTA_CREAR = esc.RUTA_PORTAL
@@ -215,8 +182,8 @@ def _acciones_con_aviso():
     return salida
 
 
-def _accion_de_la_foto(paso):
-    """La acción de `_ejecutar` que contesta un paso de la foto, o None si no es un sitio de `una_vez` (crear, editar o crear_checkin)."""
+def _accion_del_paso(paso):
+    """La acción de `_ejecutar` que contesta un paso, o None si no es un sitio de `una_vez` (crear, editar o crear_checkin)."""
     ruta = paso["ruta"]
     if ruta == esc.RUTA_PORTAL:
         return "crear"
@@ -227,174 +194,7 @@ def _accion_de_la_foto(paso):
     return None
 
 
-
-MARCA_DETALLE = "Detalle técnico: "
-
-
-def _detalle_de_falla_de_postgres(real, foto):
-    """P4c (`disenos/cerrar-nocodb`): cuando una escritura de la FICHA falla, el «Detalle técnico» de la respuesta dice «Personas: …»
-    (Postgres), y la foto de la App dice «NocoDB …» (la misma falla en NocoDB). Solo ese texto se deja fuera de la comparación, y solo
-    si la foto dice NocoDB y la respuesta dice Postgres; el resto de la respuesta (el mensaje de la falla, el código y la marca de
-    «sin confirmar») se compara entero. Sin ese cambio la respuesta no se toca. Decidir si la foto cambia es de la sala."""
-    if not (isinstance(real, dict) and isinstance(foto, dict) and MARCA_DETALLE in str(real.get("error", ""))
-            and MARCA_DETALLE in str(foto.get("error", ""))):
-        return real, foto
-    detalle_foto = foto["error"].split(MARCA_DETALLE, 1)[1]
-    detalle_real = real["error"].split(MARCA_DETALLE, 1)[1]
-    if not detalle_foto.startswith("NocoDB "):
-        return real, foto
-    assert detalle_real.startswith("Personas: no se pudo guardar en "), "la falla de la ficha no dice Postgres: %r" % detalle_real
-    cortar = lambda texto: texto.split(MARCA_DETALLE, 1)[0] + MARCA_DETALLE
-    return dict(real, error=cortar(real["error"])), dict(foto, error=cortar(foto["error"]))
-
-
-# Desde la pieza 7 (conteo de conversaciones por Natalia) Personas no lee `natalia_conversaciones` en NocoDB. La foto de la App (que sigue
-# leyéndola) tiene esos pedidos. Se quitan de los dos lados, y solo ellos: el conteo lo cubre `test_conteo_conversaciones.py`.
-TABLA_CONVERSACIONES_NOCODB = "mtfpik394m8r7ih"
-
-
-def _sin_conversaciones(pedidos):
-    return [q for q in pedidos if TABLA_CONVERSACIONES_NOCODB not in str(q.get("ruta", ""))]
-
-
-# P5 (`disenos/cerrar-nocodb`): el enlace persona↔sesión (`L_MUSICOS` y su espejo `L_PERSONA_SESIONES`) ya no se pide a NocoDB: va al puente
-# de Postgres. La foto de la App (que sigue escribiéndolo por NocoDB) tiene esos pedidos. Del lado de la foto se quitan; del lado real, la
-# prueba exige que NO haya ninguno (así quitarlos no tapa una escritura).
-ENLACES_SESIONES_NOCODB = ("/links/ctgr3ukg2fgp2ct/", "/links/c4bb25mgcv6ghak/")
-
-
-def _enlaces_de_sesiones(pedidos):
-    return [q for q in pedidos if any(e in str(q.get("ruta", "")) for e in ENLACES_SESIONES_NOCODB)]
-
-
-def _sin_enlaces_de_sesiones(pedidos):
-    return [q for q in pedidos if not any(e in str(q.get("ruta", "")) for e in ENLACES_SESIONES_NOCODB)]
-
-
-# Los pagos se le piden a Caja (`pagos_caja.py`) y las inscripciones ya no se miran: la foto de la App tiene esas lecturas de enlace por
-# NocoDB. Del lado de la foto se quitan; del lado real, el doble da error si le llega una (así quitarlas no tapa un atajo).
-ENLACES_DE_CAJA_E_INSCRIPCIONES = ("/links/cz8lk59aw92xg9p/", "/links/c7ofb5a4o5qb1q2/")
-
-
-def _sin_enlaces_que_ya_no_van(pedidos):
-    return [q for q in pedidos if not any(e in str(q.get("ruta", "")) for e in ENLACES_DE_CAJA_E_INSCRIPCIONES)]
-
-
-# La lista vieja de «proyectos» ya no existe para Personas (Tiziano, 22-dic-2026). La foto de la App todavía la trae: sus lecturas de
-# enlace, la clave `proyectos` (en las respuestas, el plan y lo medido) y la parada 6 entre las revisadas. Se quitan del lado de la foto;
-# del lado real la prueba exige que no quede rastro (así quitarlos no tapa un atajo).
-ENLACES_DE_PROYECTOS = ("/links/cknlb4k94rqjqhq/", "/links/c4dwqncvgjhq4m8/")
-
-
-def _sin_lecturas_del_credito(reales, foto):
-    """Al quitar una unión Personas lee además, de cada ficha, si sigue unida (para preguntar antes a Caja) y, si ya estaba quitada, su
-    saldo. La App no lo hacía. Solo se quitan esas LECTURAS y solo cuando la foto no las trae."""
-    def nueva(q):
-        return (q.get("metodo") == "GET" and q.get("query", {}).get("fields") in ("Id,credito", "Id,unida_a") and q not in foto)
-    return [q for q in reales if not nueva(q)]
-
-
-def _sin_proyectos(x):
-    if isinstance(x, dict):
-        return {k: ([n for n in v if n != 6] if k == "paradas_revisadas" else _sin_proyectos(v))
-                for k, v in x.items() if k != "proyectos"}
-    if isinstance(x, list):
-        return [_sin_proyectos(v) for v in x if not (isinstance(v, dict) and any(e in str(v.get("ruta", "")) for e in ENLACES_DE_PROYECTOS))]
-    if isinstance(x, str) and x.startswith("{") and ('"proyectos"' in x):
-        return json.dumps(_sin_proyectos(json.loads(x)), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-    return x
-
-
-# El saldo de crédito lo dice la vista de Caja (24-dic-2026): una ficha con la casilla vacía tiene saldo 0, donde la foto de la App
-# guarda null. Solo ese campo y solo ese cambio se pasan del lado de la foto; un «no se sabe» del programa sigue dando rojo.
-def _saldo_de_caja(x):
-    if isinstance(x, dict):
-        d = {k: _saldo_de_caja(v) for k, v in x.items()}
-        if d.get("llave") == "credito" and d.get("valor", "") is None:
-            d["valor"] = 0
-        return d
-    return [_saldo_de_caja(v) for v in x] if isinstance(x, list) else x
-
-
 class EscriturasDelPortalEnElPrograma(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.foto = json.loads(FOTA.read_text(encoding="utf-8"))
-        cls.por_nombre = {e["nombre"]: e for e in cls.foto["escenarios"]}
-
-    # ---- E: la foto y lo que contesta el servidor -------------------------------------------------------------------------
-
-    def test_E1_la_foto_tiene_el_sha_declarado(self):
-        real = hashlib.sha256(FOTA.read_bytes()).hexdigest()
-        declarado = SHA_DECLARADO.read_text(encoding="utf-8").split()[0]
-        self.assertEqual(real, declarado)
-
-    def test_E2a_la_foto_tiene_los_pasos_de_los_escenarios_del_repo(self):
-        self.assertEqual(sorted(self.por_nombre), sorted(e["nombre"] for e in esc.ESCENARIOS))
-        for escenario in esc.ESCENARIOS:
-            with self.subTest(escenario=escenario["nombre"]):
-                dorado = [p for p in escenario["pasos"] if esc.es_dorado(p)]
-                guardado = self.por_nombre[escenario["nombre"]]["pasos"]
-                self.assertEqual(len(guardado), len(dorado))
-                for paso, foto in zip(dorado, guardado):
-                    self.assertEqual(foto["ruta"], paso["ruta"])
-                    self.assertEqual(foto["quien"], paso["quien"])
-                    self.assertEqual(foto.get("metodo", "POST"), paso.get("metodo", "POST"))
-                    if "crudo" in paso:
-                        self.assertEqual(foto["crudo"], paso["crudo"])
-                    else:
-                        self.assertEqual(foto["cuerpo"], paso["cuerpo"])
-
-    def test_E2_cada_escenario_contesta_como_la_app(self):
-        # Los pasos salen de `esc.ESCENARIOS` y NO de la foto: la foto guarda los cuerpos con las claves ordenadas, y el orden de
-        # las claves decide el orden de los campos que se piden y escriben (la App los recibió en orden de inserción).
-        for escenario in esc.ESCENARIOS:
-            nombre = escenario["nombre"]
-            with self.subTest(escenario=nombre):
-                foto = self.por_nombre[nombre]
-                pasos = [p for p in escenario["pasos"] if esc.es_dorado(p)]
-                real, errores = _correr_escenario(escenario, pasos)
-                self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                self.assertEqual(len(real), len(foto["pasos"]))
-                real = doble_nocodb.tras_el_esquema(real, foto["pasos"])
-                de_foto = doble_nocodb.sin_esquema(foto["pasos"])
-                for r in real:
-                    for q in r["pedidos"]:
-                        self.assertTrue(_cuandos_son_iso(q), "un «cuando» que no es fecha ISO con zona: %r" % q)
-                for r, f in zip(real, de_foto):
-                    self.assertEqual(r["status"], f["status"])
-                    if nombre == "crear_lectura_caida":
-                        # La foto se paraba al leer la estructura («No se pudo leer cómo es la tabla»). La estructura ya es local:
-                        # con las lecturas caídas, falla al comprobar las fichas y tampoco crea nada.
-                        self.assertEqual(r["respuesta"]["motivo"], "no_se_pudo_comprobar")
-                        self.assertEqual([q for q in r["pedidos"] if q["metodo"] != "GET"], [])
-                        continue
-                    self.assertNotIn("proyect", json.dumps([r["respuesta"], r["pedidos"]]).replace("/proyectos/", ""))
-                    f = dict(f, respuesta=_sin_proyectos(f["respuesta"]), pedidos=_sin_proyectos(f["pedidos"]))
-                    real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], _saldo_de_caja(f["respuesta"]))
-                    self.assertEqual(esc.normalizar(real_r), foto_r)
-                    self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")
-                    de_la_foto = _sin_enlaces_que_ya_no_van(_sin_enlaces_de_sesiones(_sin_conversaciones(f["pedidos"])))
-                    reales = _sin_enlaces_de_sesiones(_sin_conversaciones(esc.normalizar(r["pedidos"])))
-                    self.assertEqual(_sin_lecturas_del_credito(reales, de_la_foto), de_la_foto)
-
-    def test_E3_el_dia_no_entra_en_la_comparacion(self):
-        """Prueba de que la foto no depende del día: un escenario que escribe la anotación de origen (`dicho_el`) corre con el día del
-        programa fijado en dos fechas (la de la foto y otra). En los dos, normalizado con SU día, contesta lo que la foto guarda."""
-        nombre = "crear_ok"
-        escenario = next(e for e in esc.ESCENARIOS if e["nombre"] == nombre)
-        pasos = [p for p in escenario["pasos"] if esc.es_dorado(p)]
-        foto = self.por_nombre[nombre]
-        for dia in (reloj.DIA_FIJO, "2026-11-20"):
-            with self.subTest(dia=dia):
-                real, errores = esc.ejecutar(escenario, reloj.comando_programa(dia), cwd=str(RAIZ))
-                self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                self.assertEqual(len(real), len(foto["pasos"]))
-                for r, f in zip(real, doble_nocodb.sin_esquema(foto["pasos"])):
-                    self.assertEqual(esc.normalizar(r["respuesta"], dia), _saldo_de_caja(f["respuesta"]), "respuesta distinta con el día %s" % dia)
-                    self.assertEqual(esc.normalizar(r["pedidos"], dia), f["pedidos"], "pedidos distintos con el día %s" % dia)
-                    self.assertTrue(_cuandos_son_iso(r["pedidos"]), "un «cuando» que no es fecha ISO con zona")
 
     # ---- K: la tabla contra la App ------------------------------------------------------------------------------------
 
@@ -471,30 +271,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                 self.assertIn(escribe, [q["metodo"] for q in segundo["pedidos"]],
                               "el reintento tiene que volver a escribir")
 
-    def test_X1_el_exito_del_programa_es_el_de_la_app(self):
-        """Cada `una_vez` del programa (AST de `personas_portal_escritura.py`) tiene el mismo `exito` que la App (la foto): el del portal
-        (crear y editar) y el del check-in («persona»), que no lleva `exito` en la App (`None` en las dos)."""
-        arbol = ast.parse((RAIZ / "personas_portal_escritura.py").read_text(encoding="utf-8"))
-        de_programa = {}
-        for nodo in ast.walk(arbol):
-            if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name) and nodo.func.id == "una_vez":
-                exitos = [ast.unparse(kw.value.body) for kw in nodo.keywords if kw.arg == "exito"]
-                if nodo.args[0].value not in AMBITOS_DE_APRENDIZAJE:
-                    de_programa[nodo.args[0].value] = exitos[0] if exitos else None
-        self.assertEqual(de_programa, self.foto["exito_de_la_app"])
-
-    def test_R2_la_regla_recorre_los_codigos_de_la_foto(self):
-        # Los códigos que la App contesta a crear y a editar, sacados de la foto (sus pasos, no una lista tecleada).
-        codigos = {}
-        for e in self.foto["escenarios"]:
-            for paso in e["pasos"]:
-                if paso["ruta"] == RUTA_CREAR:
-                    codigos.setdefault("crear", set()).add(paso["status"])
-                elif paso["ruta"].endswith("/editar"):
-                    codigos.setdefault("editar", set()).add(paso["status"])
-        self.assertTrue(codigos.get("crear") and codigos.get("editar"))
-        exitos = {"crear": eval("lambda r: " + self.foto["exito_de_la_app"]["portal-persona-crear"]),
-                  "editar": eval("lambda r: " + self.foto["exito_de_la_app"]["portal-persona-editar"])}
+    def test_R2_la_regla_recorre_todos_los_codigos(self):
         ya_clave = {"crear": "ya_creada", "editar": "ya_guardado"}
         cubiertos = {"crear": set(), "editar": set()}
         for nombre in [e["nombre"] for e in esc.ESCENARIOS if "reintento" in e["nombre"]]:
@@ -505,16 +282,14 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
             self.assertEqual(errores, [], nombre)
             primero, segundo = real
             cubiertos[accion].add(primero["status"])
-            recordado = bool(exitos[accion]((primero["status"], primero["respuesta"])))
+            recordado = bool(EXITO[accion]((primero["status"], primero["respuesta"])))
             with self.subTest(escenario=nombre):
-                self.assertEqual(ya_clave[accion] in segundo["respuesta"], recordado,
-                                 "la regla de la App dice recordado=%s" % recordado)
+                self.assertEqual(ya_clave[accion] in segundo["respuesta"], recordado, "la regla dice recordado=%s" % recordado)
                 if recordado:
                     self.assertIs(segundo["respuesta"][ya_clave[accion]], True)
         for accion in ("crear", "editar"):
             with self.subTest(accion=accion):
-                self.assertTrue(codigos[accion] <= cubiertos[accion],
-                                "códigos de la foto sin reintento: %s" % sorted(codigos[accion] - cubiertos[accion]))
+                self.assertTrue(CODIGOS[accion] <= cubiertos[accion], "códigos sin reintento: %s" % sorted(CODIGOS[accion] - cubiertos[accion]))
 
     def _accion_de_cada_sitio_una_vez(self):
         """Los sitios de `una_vez` del programa (`candado.usos_y_sitios`, B1): ámbito -> acción. Ningún uso fuera de ellos."""
@@ -522,16 +297,15 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
         self.assertEqual(violaciones, [], "uso de una_vez fuera de un sitio")
         return {ambito: accion for ambito, accion, _archivo, _linea in sitios if ambito not in AMBITOS_DE_APRENDIZAJE}
 
-    def _juego_de_escenarios_de_la_foto(self):
+    def _juego_de_escenarios(self):
         """Por acción (crear / editar / crear_checkin): los escenarios de dos pasos con la misma clave, clasificados (fallo, mismo cuerpo,
-        cuerpo distinto), y los códigos que la foto da a esa acción. La acción de cada paso la da `_accion_de_la_foto`."""
-        juego, codigos, primeros = {}, {}, {}
-        for e in self.foto["escenarios"]:
-            pasos = e["pasos"]
-            accion = _accion_de_la_foto(pasos[0])
+        cuerpo distinto), y los códigos con que empiezan. La acción de cada paso la da `_accion_del_paso`."""
+        juego, primeros = {}, {}
+        for e in esc.ESCENARIOS:
+            pasos = [p for p in e["pasos"] if esc.es_dorado(p)]
+            accion = _accion_del_paso(pasos[0]) if pasos else None
             if accion is None:
                 continue
-            codigos.setdefault(accion, set()).update(p["status"] for p in pasos if _accion_de_la_foto(p) == accion)
             if e.get("caidas_una_vez"):
                 clase = "fallo"
             elif len(pasos) == 2 and all(p.get("cuerpo", {}).get("clave_envio") for p in pasos):
@@ -539,21 +313,23 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
             else:
                 continue
             juego.setdefault(accion, {}).setdefault(clase, e["nombre"])
-            primeros.setdefault(accion, set()).add(pasos[0]["status"])
-        return juego, codigos, primeros
+            real, errores = _correr_escenario(e, pasos[:1])
+            self.assertEqual(errores, [], e["nombre"])
+            primeros.setdefault(accion, set()).add(real[0]["status"])
+        return juego, primeros
 
     def test_HU1_hermanos_de_una_vez_tienen_el_mismo_juego(self):
         por_ambito = self._accion_de_cada_sitio_una_vez()
         acciones = set(por_ambito.values())
-        juego, codigos, primeros = self._juego_de_escenarios_de_la_foto()
-        self.assertEqual(acciones, set(juego), "todo sitio de una_vez tiene escenarios en la foto")
+        juego, primeros = self._juego_de_escenarios()
+        self.assertEqual(acciones, set(juego), "todo sitio de una_vez tiene escenarios")
         requeridas = {"fallo", "mismo_cuerpo", "cuerpo_distinto"}
         for accion in acciones:
             with self.subTest(accion=accion):
                 self.assertTrue(requeridas <= set(juego[accion]),
                                 "falta un escenario en %s: %s" % (accion, sorted(requeridas - set(juego[accion]))))
-                self.assertTrue(codigos[accion] <= primeros[accion],
-                                "códigos de la foto sin reintento en %s: %s" % (accion, sorted(codigos[accion] - primeros[accion])))
+                self.assertTrue(CODIGOS[accion] <= primeros[accion],
+                                "códigos sin reintento en %s: %s" % (accion, sorted(CODIGOS[accion] - primeros[accion])))
         for accion in acciones:
             self.assertEqual(set(juego[accion]), set(juego["crear"]), "el juego de %s es el mismo que el de crear" % accion)
         # Comportamiento: en cada sitio, el escenario de cuerpo distinto escribe otra vez y el 2.º no trae ya_*.
@@ -568,12 +344,6 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                 segundo = real[1]
                 self.assertNotIn(ya_clave[accion], segundo["respuesta"])
                 self.assertTrue([q for q in segundo["pedidos"] if q["metodo"] != "GET"], "el cuerpo distinto tiene que escribir")
-
-    def test_A1_el_candado_del_programa_es_el_de_la_app(self):
-        """Compara las funciones y constantes NOMBRADAS del candado. NO compara el enlace a nivel de módulo de `copy`, `time`,
-        `hashlib`, `json` y `threading`: reasignarlos queda fuera (frontera declarada; la burla SH pasa esta prueba)."""
-        arbol = ast.parse((RAIZ / "personas_portal_escritura.py").read_text(encoding="utf-8"))
-        self.assertEqual(candado.candado_del_modulo(arbol), candado.al_interprete_de_ahora(self.foto["candado_de_la_app"]))
 
     def test_B1_no_hay_usos_de_una_vez_fuera_de_los_sitios(self):
         """Ve `Name`, `Attribute`, `alias` y `FunctionDef`. NO ve accesos por cadena (`globals()[...]`, `getattr`): pasan (la burla
@@ -720,7 +490,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
 
 class CandadoEnProceso(unittest.TestCase):
-    """C1 a C3: el candado con reloj simulado. Solo se cambia la fuente del instante (`time` del módulo, en la prueba); el camino de
+    """C1 a C6: el candado con reloj simulado. Solo se cambia la fuente del instante (`time` del módulo, en la prueba); el camino de
     código es el de producción."""
 
     def setUp(self):
@@ -785,6 +555,57 @@ class CandadoEnProceso(unittest.TestCase):
         _res, repetido = self._llamar("k2", escribir)
         self.assertEqual(len(intentos), 2)
         self.assertFalse(repetido)
+
+    def test_C4_al_llenarse_se_olvida_el_mas_viejo(self):
+        escrituras = []
+
+        def escribir():
+            escrituras.append(1)
+            return (200, {"estado": "guardado"})
+        with mock.patch.object(personas_portal_escritura, "UNA_VEZ_MAX", 3):
+            for clave in ("a", "b", "c", "d"):
+                self._llamar(clave, escribir)
+            self.assertEqual(len(personas_portal_escritura._UNA_VEZ), 3)
+            _res, repetido = self._llamar("d", escribir)
+            self.assertTrue(repetido, "el más nuevo sigue recordado")
+            _res, repetido = self._llamar("a", escribir)
+            self.assertFalse(repetido, "el más viejo se olvidó")
+        self.assertEqual(len(escrituras), 5)
+
+    def test_C5_dos_envios_iguales_a_la_vez_escriben_una_vez(self):
+        escrituras, respuestas = [], []
+        dentro, seguir = threading.Event(), threading.Event()
+
+        def escribir():
+            escrituras.append(1)
+            dentro.set()
+            seguir.wait(5)
+            return (200, {"estado": "guardado"})
+        hilos = [threading.Thread(target=lambda: respuestas.append(self._llamar("k5", escribir))) for _ in range(2)]
+        hilos[0].start()
+        self.assertTrue(dentro.wait(5))
+        hilos[1].start()
+        entrada = personas_portal_escritura._UNA_VEZ[("portal-persona-editar", "k5")]
+        limite = time.time() + 5
+        while entrada["usos"] < 2 and time.time() < limite:
+            time.sleep(0.01)
+        self.assertEqual(entrada["usos"], 2, "el segundo envío no llegó al candado")
+        seguir.set()
+        for h in hilos:
+            h.join(5)
+        self.assertEqual(len(escrituras), 1)
+        self.assertEqual(sorted(repetido for _res, repetido in respuestas), [False, True])
+
+    def test_C6_cambiar_lo_devuelto_no_cambia_lo_recordado(self):
+        def escribir():
+            return (200, {"estado": "guardado", "rec": {"instagram": "x"}})
+        primero, _ = self._llamar("k6", escribir)
+        primero[1]["rec"]["instagram"] = "cambiado"
+        segundo, _ = self._llamar("k6", escribir)
+        segundo[1]["rec"]["instagram"] = "otra vez"
+        tercero, repetido = self._llamar("k6", escribir)
+        self.assertTrue(repetido)
+        self.assertEqual(tercero[1]["rec"], {"instagram": "x"})
 
 
 if __name__ == "__main__":
