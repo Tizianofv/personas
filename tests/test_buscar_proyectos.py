@@ -202,10 +202,10 @@ class ConVariable(unittest.TestCase):
             codigo, _ = _buscar(self.puerto, ruta, "Persona de prueba", cabeceras={CABECERA_PROYECTOS: LLAVE_REGISTRO})
             self.assertEqual(codigo, 401, "la llave de Registro, en la cabecera de Proyectos, abrió " + ruta)
             self.assertEqual(self.doble.lecturas, antes)
-        for ruta in (RUTA_BUSCAR, "/api/servicio/personas/credito", "/api/servicio/personas/creditos-vivos"):
+        for ruta in (RUTA_BUSCAR, "/api/servicio/personas/bandeja"):
             antes = self.doble.lecturas
             cuerpo = {"q": "Persona de prueba", "limite": 3} if ruta == RUTA_BUSCAR else (
-                {"telefono": "18097770001"} if ruta.endswith("credito") else {})
+                {})
             # La llave de Proyectos puesta en la cabecera de Registro: esa cabecera es la que abre las rutas de Registro.
             codigo, _ = _post(self.puerto, ruta, json.dumps(cuerpo).encode("utf-8"), {CABECERA_REGISTRO: LLAVE_PROYECTOS})
             self.assertEqual(codigo, 401, "la llave de Proyectos abrió " + ruta)

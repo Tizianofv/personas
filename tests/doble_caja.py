@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""DOBLE DE LA PUERTA DE CAJA PARA LOS PAGOS DE UNA FICHA: las dos rutas de `caja_puerta_personas.py` (repo `caja`), solo en 127.0.0.1.
+"""DOBLE DE LA PUERTA DE CAJA PARA LOS PAGOS DE UNA FICHA: las dos rutas de `caja_puerta_personas.py` (repo `caja`) y `credito/separar`, solo en 127.0.0.1.
+`separar` queda aparte (`separaciones`, no cuenta en `pedidos` ni en `falla_en`): contesta «no hacía falta» salvo que la prueba
+ponga `al_separar(cuerpo) -> (código, respuesta)`.
 Los pagos ligados viven en el diccionario `enlaces` del doble de NocoDB, bajo `(T_PERSONAS, L_PERSONA_PAGOS, ficha)`, que es donde las
 pruebas los siembran y los miran. Un pago de `borrados` no sale al leer, no se toca al cambiar y sale en `no_existen`, como en Caja.
 Caja de verdad contra Postgres se prueba fuera del repo (necesita el árbol de `caja`).
@@ -25,6 +27,7 @@ class DobleCaja:
     def __init__(self, enlaces, anotar=None):
         self.enlaces, self.anotar = enlaces, anotar
         self.borrados, self.pedidos = set(), []
+        self.separaciones, self.al_separar = [], None
         self.caida, self.falla_en, self.corte_tras_guardar = False, None, False
         self._veces, self._candado, self.servidor = {}, threading.Lock(), None
 
@@ -33,6 +36,15 @@ class DobleCaja:
 
     def atender(self, metodo, ruta, consulta, llave, cuerpo):
         with self._candado:
+            if ruta == "/api/servicio/credito/separar":
+                self.separaciones.append(cuerpo)
+                if llave != LLAVE:
+                    return 403, {"ok": False, "motivo": "llave"}
+                if self.caida:
+                    return 503, {"ok": False, "guardado": False, "motivo": "sin_base"}
+                if self.al_separar:
+                    return self.al_separar(cuerpo)
+                return 200, {"ok": True, "guardado": False, "movido": 0.0, "saldo_queda": 0.0, "saldo_vuelve": 0.0, "ya": False}
             self.pedidos.append((metodo, ruta, cuerpo))
             self._veces[metodo] = self._veces.get(metodo, 0) + 1
             if llave != LLAVE:

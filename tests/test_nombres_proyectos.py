@@ -46,8 +46,7 @@ LLAVE_REGISTRO = "llave-de-prueba-registro-personas"
 RUTA_NOMBRES = "/api/servicio/personas/proyectos/nombres"
 RUTA_PROYECTOS = "/api/servicio/personas/proyectos/buscar"
 RUTA_BUSCAR = "/api/servicio/personas/buscar"
-RUTA_CREDITO = "/api/servicio/personas/credito"
-RUTA_CREDITOS_VIVOS = "/api/servicio/personas/creditos-vivos"
+RUTA_BANDEJA = "/api/servicio/personas/bandeja"
 CABECERA_PROYECTOS = "X-Personas-Proyectos-Llave"
 CABECERA_REGISTRO = "X-Personas-Registro-Llave"
 CABECERA_LECTURA = "X-Personas-Lectura-Llave"
@@ -251,8 +250,8 @@ class ConVariable(unittest.TestCase):
         codigo, _ = _pedir(self.puerto, [1], cabeceras={CABECERA_REGISTRO: LLAVE_PROYECTOS})
         self.assertEqual(codigo, 401, "la llave de Proyectos, en la cabecera de Registro, abrió la ruta de nombres")
         self.assertEqual(self.doble.lecturas, antes)
-        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona de prueba", "limite": 3}), (RUTA_CREDITO, {"telefono": "18097770001"}),
-                             (RUTA_CREDITOS_VIVOS, {}), (RUTA_PROYECTOS, {"q": "Persona de prueba", "limite": 3})):
+        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona de prueba", "limite": 3}), (RUTA_BANDEJA, {}),
+                             (RUTA_PROYECTOS, {"q": "Persona de prueba", "limite": 3})):
             antes = self.doble.lecturas
             codigo, _ = _post(self.puerto, ruta, json.dumps(cuerpo).encode("utf-8"), {CABECERA_REGISTRO: LLAVE_PROYECTOS})
             if ruta == RUTA_PROYECTOS:

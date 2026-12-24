@@ -416,14 +416,6 @@
   "pv": null
  },
  {
-  "title": "credito",
-  "column_name": "credito",
-  "uidt": "Decimal",
-  "dt": "decimal",
-  "system": false,
-  "pv": null
- },
- {
   "title": "bsuid",
   "column_name": "bsuid",
   "uidt": "SingleLineText",

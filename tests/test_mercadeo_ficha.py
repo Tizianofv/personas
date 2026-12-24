@@ -36,9 +36,9 @@ import base  # noqa: E402
 import personas  # noqa: E402
 import personas_mercadeo as pm  # noqa: E402
 import servidor  # noqa: E402
-import test_natalia_credito as nc  # noqa: E402  (el relevo que corta)
+import relevo_pg as nc  # noqa: E402  (el relevo que corta)
 import test_buscar_finanzas as fin  # noqa: E402  (las llaves y rutas salidas del código)
-import test_llave_finanzas_creditos as todas  # noqa: E402
+import test_rutas_con_llave as todas  # noqa: E402
 
 LLAVE = "llave-de-mercadeo-de-prueba"
 DE_NATALIA = "llave-de-natalia-de-prueba"
@@ -153,7 +153,7 @@ class Puerta(_Base):
                           "X-Personas-Portal-Tipo": "A", "X-Personas-Cuenta-Quien": "alguien", "X-Personas-Natalia-Quien": "alguien",
                           "X-Personas-Mercadeo-Quien": "alguien"})
         nuevas = {("POST", r) for r in servidor.MERCADEO_FICHA_RUTAS}
-        rutas = [r for r in todas.rutas_con_llave() + [("POST", todas.RUTA)] if r not in nuevas]
+        rutas = [r for r in todas.rutas_con_llave() if r not in nuevas]
         self.assertGreaterEqual(len(rutas), 70)
         abiertas = [(v, r, c) for v, r in rutas
                     for c in [todas._crudo(self.puertos[0], v, r, cabeceras, {"q": "prueba", "ids": [1], "fila": 1})[0]] if c != 401]

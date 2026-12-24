@@ -163,9 +163,13 @@ class TestListas(_Base):
         r = base.leer_personas_pg(RUTA, {"where": "(telefono,eq,8095550002)", "fields": "Id,credito"})
         self.assertEqual(self.ids_de(r["list"]), [2, 4])
 
-    def test_L3_gt_sobre_credito_numerico(self):
-        r = base.leer_personas_pg(RUTA, {"where": "(credito,gt,0)", "fields": "Id"})
-        self.assertEqual(self.ids_de(r["list"]), [2, 3, 5])
+    def test_L3_gt_sobre_columna_numerica(self):
+        r = base.leer_personas_pg(RUTA, {"where": "(Visitas,gt,2)", "fields": "Id"})
+        self.assertEqual(self.ids_de(r["list"]), [1, 3, 7])
+
+    def test_L3_por_credito_no_se_filtra(self):
+        with self.assertRaises(base.ErrorDeLecturaPg):
+            base.leer_personas_pg(RUTA, {"where": "(credito,gt,0)", "fields": "Id"})
 
     def test_L3_or_de_eq_como_leer_fichas(self):
         r = base.leer_personas_pg(RUTA, {"where": "(bsuid,eq,BS-A)~or(bsuid,eq,BS-E)", "fields": "Id,telefono,bsuid"})
@@ -197,7 +201,7 @@ class TestListas(_Base):
         self.assertEqual(len(r["list"]), 7)
 
     def test_L4_cuenta_con_where(self):
-        r = base.leer_personas_pg(RUTA, {"where": "(credito,gt,0)", "limit": 1, "fields": "Id"})
+        r = base.leer_personas_pg(RUTA, {"where": "(Visitas,gt,2)", "limit": 1, "fields": "Id"})
         self.assertEqual(r["pageInfo"]["totalRows"], 3)
 
     def test_L4_lista_sin_filas_da_pageInfo_completo(self):
@@ -260,8 +264,6 @@ class TestRutaSinRespaldo(_Base):
         import personas
         self.assertEqual(personas.leer_ficha_para_lucy(1)["Id"], 1)
         self.assertIsNone(personas.leer_ficha_para_lucy(999))
-        self.assertTrue(personas.hay_creditos_vivos())
-        self.assertEqual(sorted(f["Id"] for f in personas.fichas_con_credito_vivo()), [2, 3, 5])
 
 
 if __name__ == "__main__":

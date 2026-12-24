@@ -82,6 +82,23 @@
 
   // Un fallo de escritura. El 502 `sin_confirmar` (el pedido ya salió y no se sabe si quedó) no trae `error`: se dice aparte.
   // Unir o deshacer puede dejar sin mover enlaces a sesiones que Sesiones dice que ya no existen: se dice cuántos.
+  // Lo que se dice del crédito al unir y al quitar la unión. Los montos los manda el servidor (los que dice Caja).
+  function montoCredito(n) { return dinero(n) || "RD$0"; }
+  function avisoDeUnirCredito(c, queda, sobra) {
+    return "Crédito a favor: «" + queda + "» tiene " + montoCredito(c.queda) + " y «" + sobra + "» " + montoCredito(c.sobra)
+      + ". Al unir se suman: la ficha que queda tendrá " + montoCredito(c.junto) + ".";
+  }
+  var CREDITO_AL_DESHACER = "Cada ficha vuelve con su crédito. Si la que quedó gastó más de lo que era suyo, esa parte se descuenta de la que vuelve; el total no cambia.";
+  function notaCredito(r) {
+    var c = r && r.credito;
+    if (!c) return "";
+    return " Crédito: la ficha " + r.queda + " queda con " + montoCredito(c.queda) + " y la ficha " + r.sobra + " con " + montoCredito(c.sobra) + "."
+      + (c.movido > 0 ? " " + montoCredito(c.movido) + " del crédito junto ya se había gastado: se descontaron de la ficha " + r.sobra + "." : "");
+  }
+  // La nota del crédito pasa a la ficha que se vuelve a abrir sin ir en la dirección.
+  var CLAVE_DE_NOTA = "personas-nota-de-credito";
+  function guardarNota(nota) { try { window.sessionStorage.setItem(CLAVE_DE_NOTA, nota); } catch (e) { /* sin memoria: la ficha enseña su saldo */ } }
+  function sacarNota() { try { var n = window.sessionStorage.getItem(CLAVE_DE_NOTA) || ""; window.sessionStorage.removeItem(CLAVE_DE_NOTA); return n; } catch (e) { return ""; } }
   function colaSinSesion(r) { var n = ((r && r.sesiones_que_no_existen) || []).length; return n ? "&sinsesion=" + n : ""; }
   function notaSinSesion(n) { return n > 0 ? " Ojo: " + n + " sesión(es) de estas fichas ya no existen: ese enlace no se pasó de ficha." : ""; }
 
@@ -613,7 +630,7 @@
     var HECHOS = { unir: "Unidas: quedó una sola ficha.", continuar: "Unión terminada: quedó una sola ficha.",
                    deshacer: "Unión deshecha: cada ficha volvió a estar sola.", devolver: "Devuelta. Vuelve a salir en la lista, con su mismo número de ficha." };
     var hecho = new URLSearchParams(location.search).get("hecho");
-    if (!SOLO_VER && hecho && Object.prototype.hasOwnProperty.call(HECHOS, hecho)) mensajeHecho = HECHOS[hecho] + notaSinSesion(Number(new URLSearchParams(location.search).get("sinsesion")));
+    if (!SOLO_VER && hecho && Object.prototype.hasOwnProperty.call(HECHOS, hecho)) mensajeHecho = HECHOS[hecho] + notaSinSesion(Number(new URLSearchParams(location.search).get("sinsesion"))) + (hecho === "deshacer" ? sacarNota() : "");
     api("/ui/api/yo").then(function (r) {
       puedeBorrar = !!(r && Array.isArray(r.permisos) && r.permisos.indexOf("borrar_fichas") !== -1);
       if (st.dato && modo === "ficha") pintar();
@@ -658,7 +675,7 @@
         var frasePreg = u.estado === "en_curso"
           ? "¿Deshacer la unión que quedó a medias? Las dos fichas vuelven a como estaban antes de empezar a unirlas. Lo que se haya escrito en esta ficha después se queda como está."
           : "¿Deshacer la unión? La otra ficha vuelve a existir, con el mismo número de ficha, sus teléfonos, correos, sesiones y asistencias de antes. Lo que se haya escrito en esta ficha después de unir se queda como está.";
-        return [h("div", { class: "aviso", role: "alert" }, [h("p", { texto: frasePreg }),
+        return [h("div", { class: "aviso", role: "alert" }, [h("p", { texto: frasePreg }), h("p", { texto: CREDITO_AL_DESHACER }),
           h("div", { class: "fila-cab" }, [
             h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Sí, deshacer la unión", onclick: function () { preguntaDeshacer = false; accion(ruta + "/unir/deshacer", { union: u.id, sobra: u.sobra }, "deshacer", yo); } }),
             h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "Cancelar", onclick: function () { preguntaDeshacer = false; pintar(); } })])])];
@@ -689,6 +706,7 @@
       st.enviando = true; st.mensaje = null; pintar();
       api(ruta, { method: "POST", body: JSON.stringify(cuerpo) }).then(function (r) {
         if (!r || r.ok !== true) { st.enviando = false; st.mensaje = { tipo: "error", texto: "La respuesta del servidor no confirma que se hizo. Abre la ficha y mira cómo quedó." }; return pintar(); }
+        if (hecho_ === "deshacer") guardarNota(notaCredito(r));
         location.replace("/personas/" + encodeURIComponent(destino) + "?hecho=" + hecho_ + colaSinSesion(r));
       }, function (err) {
         st.enviando = false; st.mensaje = { tipo: "error", texto: textoDeEscritura(err) }; pintar();
@@ -788,6 +806,9 @@
         return nodos;
       }
       nodos.push(h("p", { class: "mudo", texto: "Queda la ficha «" + quedaNombre + "», y las sesiones, asistencias y pagos de las dos pasan a esa." }));
+      var mismoNombre = quedaNombre === sobraNombre;           // dos fichas de la misma persona: se distinguen por el número
+      if (r.credito) nodos.push(h("p", { texto: avisoDeUnirCredito(r.credito, quedaNombre + (mismoNombre ? " · ficha " + r.queda.id : ""),
+        sobraNombre + (mismoNombre ? " · ficha " + r.sobra.id : "")) + " Si después deshaces la unión, " + CREDITO_AL_DESHACER.charAt(0).toLowerCase() + CREDITO_AL_DESHACER.slice(1) }));
       var choques = r.casillas.filter(function (c) { return c.estado === "choque"; });
       if (choques.length) {
         var cajas = [h("h2", { texto: "Escoge qué se queda en cada dato que no coincide:" })];
@@ -817,7 +838,7 @@
         });
         nodos.push(h("section", { class: "caja" }, cajas));
       }
-      var sumas = r.casillas.filter(function (c) { return c.estado === "suma" && c.clase !== "credito"; })
+      var sumas = r.casillas.filter(function (c) { return c.estado === "suma"; })
         .map(function (c) { return etiquetaDe(c.casilla); });
       if (sumas.length) nodos.push(h("p", { class: "mudo", texto: "Se suma sin que hagas nada: " + sumas.join(", ") + "." }));
       if (r.nota_actividad) nodos.push(h("p", { class: "mudo", texto: r.nota_actividad }));
@@ -1042,7 +1063,7 @@
       if (amarillo && Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union)) {
         // Como la pantalla de hoy: primero la pregunta «¿Deshacer la unión?», y solo después se escribe.
         if (st.pregunta === a.clave) {
-          acciones.push(h("span", { class: "mudo", texto: "¿Deshacer la unión?" }));
+          acciones.push(h("span", { class: "mudo", texto: "¿Deshacer la unión? " + CREDITO_AL_DESHACER }));
           acciones.push(boton("Sí, deshacer la unión", function () { st.pregunta = null; deshacerAviso(a); }));
           acciones.push(boton("No", function () { st.pregunta = null; pintar(); }));
         } else acciones.push(boton("Deshacer la unión", function () { st.pregunta = a.clave; pintar(); }));
@@ -1083,7 +1104,7 @@
       st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
       api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra, aviso: a.clave }) }).then(function (r) {
         st.enviando = false;
-        if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola." + notaSinSesion((r.sesiones_que_no_existen || []).length);
+        if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola." + notaSinSesion((r.sesiones_que_no_existen || []).length) + notaCredito(r);
         else if (r && r.ok === true) st.error = "La unión quedó a medias. Abre la ficha y repite «Deshacer la unión» para terminarla.";
         else st.error = "La respuesta del servidor no confirma que se deshizo: no des por hecho que quedó así.";
         cargar();

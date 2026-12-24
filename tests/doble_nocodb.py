@@ -309,7 +309,8 @@ class Doble:
     def responder(self, metodo, ruta, query):
         if ruta == "/prueba/esquema-personas":      # no es NocoDB: lo pide el lanzador de las pruebas (`reloj.py`); no se cuenta
             extra = [COLUMNA_INSTRUMENTO] if self.instrumentos else []
-            return 200, list(COLUMNAS_META[T_PERSONAS]) + extra
+            # `credito` sigue en la tabla medida de producción, pero ya no está en el esquema que lee Personas (`esquema_personas.json`).
+            return 200, [c for c in COLUMNAS_META[T_PERSONAS] if c["title"] != "credito"] + extra
         # H3: una tabla propia va por Postgres (base.tabla_propia_pg), no por aquí. Con `PERSONAS_GOLDEN_CODIGO_VIEJO=1` (la copia
         # del código de antes de las propias por Postgres) sí llega aquí: se contesta desde sus filas, como NocoDB.
         if pg_prueba.es_ruta_de_tabla_propia(ruta) and not SIRVE_PERSONAS:

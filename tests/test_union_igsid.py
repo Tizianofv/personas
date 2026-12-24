@@ -109,6 +109,7 @@ class UnionIgsid(unittest.TestCase):
         memoria = json.loads((RAIZ / "contrato_dorado" / "memoria.json").read_text(encoding="utf-8"))
         conocidas |= set(memoria["campos_natalia"]) | set(memoria["identidad_natalia"])
         self.assertGreater(len(conocidas), 30, "la lista de columnas conocidas salió casi vacía: la prueba no mira nada")
+        conocidas.discard("credito")          # no es una casilla de la ficha: es el saldo que dice Caja
         meta = [{"title": c, "uidt": "SingleLineText", "system": False} for c in sorted(conocidas | {"igsid"})]
         _, sin, _ = personas.union_clasificar_columnas(meta)
         self.assertEqual(sin, [], "columnas que el programa conoce y la unión no sabe unir: agrégalas a `UNION_CLASES`")

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""LAS CUATRO RUTAS DE SERVICIO DE PERSONAS QUE PIDEN REGISTRO Y CAJA. Solo lectura.
+"""LAS RUTAS DE SERVICIO DE PERSONAS QUE PIDEN OTROS PROGRAMAS. Solo lectura.
 
 Forma tomada del encargo de la sala (4-nov-2026), que cita `disenos/personas-programa-aparte/DISENO.md` (paso 4 y tabla de la
 sección 3) y `disenos/registro-caja-programa-aparte/DISENO.md` 2.1.1. Esos archivos no se leyeron desde este árbol.
@@ -8,17 +8,12 @@ Rutas (en `PERSONAS_LECTURA_POST` de `server.py`, despachadas por `Handler.perso
 cabecera `X-Personas-Registro-Llave`, variable `PERSONAS_REGISTRO_LLAVE`. La de Mercadeo (`X-Personas-Lectura-Llave`,
 `PERSONAS_LECTURA_LLAVE`) NO las abre, y la de Registro no abre las de Mercadeo. El agente `personas_registro` de la tabla de credenciales
 da el permiso `lee_personas_registro`):
-  POST /api/servicio/personas/credito  {"telefono": "<texto>"}
-       → 200 {"credito": <número>, "persona_id": <entero o null>}. Sin ficha: credito 0, persona_id null.
   POST /api/servicio/personas/buscar   {"q": "<texto>", "limite": <entero 1..12>}
        → 200 {"personas": [ficha, …]}, con las fichas que devuelve `personas.buscar_personas` (mismo score, mismo orden).
          Con `q` de menos de 2 caracteres (después de recortar) → {"personas": []} SIN leer Personas.
   POST /api/servicio/personas/proyectos/buscar   (llave PROPIA de Proyectos, `X-Personas-Proyectos-Llave`, en `servidor.py`)
        mismo pedido {"q", "limite"}, misma regla (`buscar_para_proyectos` usa `_fichas_que_busca`, la de `buscar`); la respuesta
        es {"personas": [{"id", "nombre"}, …]}: solo esos dos campos, en el mismo orden de ids.
-  POST /api/servicio/personas/creditos-vivos  {}
-       → 200 {"fichas": [ {Id, nombre, telefono, credito}, … ]}: las de `personas.fichas_con_credito_vivo()` (credito > 0, lista bruta).
-         Hay créditos vivos si la lista no está vacía. Ante fallo: 502.
   POST /api/servicio/personas/bandeja  {"estados": [...], "campos": "...", "pagina": <1..1000>, "tope": <1..1000>, "cursor": <0 o más>}
        → 200 {"filas": [fila, …], "ultima": <bool>}. Forma del cliente de Registro (`personas_cliente.py`): una sola llamada para todos los
          estados, filas por `Id` mayor que `cursor` (los `Id` son únicos en la tabla), cada fila con su `estado`, en orden de `Id`.
@@ -29,9 +24,9 @@ da el permiso `lee_personas_registro`):
 
 Cada función devuelve `(codigo, cuerpo)` y recibe `s`, el módulo `server`, igual que `personas_lectura`.
 
-Lectura: las cuatro usan el lector ESTRICTO de Personas (`personas._anotaciones_leer_tabla`), no `nc_list_all` ni `get_personas`:
+Lectura: usan el lector ESTRICTO de Personas (`personas._anotaciones_leer_tabla`), no `nc_list_all` ni `get_personas`:
 `nc_list_all` da por última una respuesta sin `pageInfo` y `get_personas` la toma como lista completa, y eso daría un vacío falso.
-Ante cualquier fallo de la lectura: 502 con mensaje fijo, nunca una lista vacía ni un crédito 0.
+Ante cualquier fallo de la lectura: 502 con mensaje fijo, nunca una lista vacía.
 
 No pasan por `personas_servicio.Puerta`: esa puerta es para los módulos de zona (Mercadeo, chat, Proveedores, Lucy). Esta ruta
 llama a `personas` directo, igual que `personas_lectura.py`.
@@ -43,7 +38,6 @@ import re
 
 import personas
 
-CREDITO_CAMPOS = "Id,credito"
 PERSONA_CAMPOS_BUSCAR = personas.PERSONA_FIELDS + ",unida_a,quitada_el"
 BUSCAR_LIMITE_MAX = 12
 BUSCAR_TEXTO_MINIMO = 2
@@ -60,32 +54,6 @@ ERROR_BANDEJA_SIN_TABLA = {"ok": False, "error": "La bandeja de la entrada no es
 def _entero_en(v, minimo, maximo):
     """Un entero de verdad (ni `True`, ni texto, ni decimal) entre `minimo` y `maximo` (o sin techo si `maximo` es `None`)."""
     return isinstance(v, int) and not isinstance(v, bool) and v >= minimo and (maximo is None or v <= maximo)
-
-
-def _telefono_de_credito(telefono):
-    """El mismo recorte que `personas.credito_de_cliente`: solo dígitos, y 10 dígitos reciben el «1» de República Dominicana."""
-    tel = re.sub(r"\D", "", str(telefono or ""))
-    if len(tel) == 10:
-        tel = "1" + tel
-    return tel
-
-
-def credito(s, cuerpo):
-    if not (isinstance(cuerpo, dict) and set(cuerpo) == {"telefono"} and isinstance(cuerpo["telefono"], str)):
-        return 400, {"ok": False, "error": "El pedido de crédito es {\"telefono\": \"…\"}, en texto."}
-    tel = _telefono_de_credito(cuerpo["telefono"])
-    if not tel:
-        return 200, {"credito": 0.0, "persona_id": None}
-    try:
-        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, CREDITO_CAMPOS, "(telefono,eq,%s)" % tel)
-        if not filas:
-            return 200, {"credito": 0.0, "persona_id": None}
-        persona_id = personas._anotaciones_entero(filas[0].get("Id"))
-        if persona_id is None:
-            raise ValueError("Id sin forma de entero")
-        return 200, {"credito": float(filas[0].get("credito") or 0), "persona_id": persona_id}
-    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: no hay dato firme que dar
-        return 502, dict(ERROR_FIJO_LECTURA)
 
 
 def _cuerpo_buscar_valido(cuerpo, maximo=BUSCAR_LIMITE_MAX):
@@ -307,20 +275,6 @@ def texto_por_id(s, cuerpo, fuera=False):
                 entrada["quitada_el"] = f.get("quitada_el") if personas.ficha_quitada(f) else None
             salida.append(entrada)
     return 200, {"personas": salida}
-
-
-CREDITOS_VIVOS_CAMPOS = "Id,nombre,telefono,credito"
-
-
-def creditos_vivos(s, cuerpo):
-    """La forma de `personas.fichas_con_credito_vivo()` (la que pide el reporte mensual): las fichas con `credito > 0`, con
-    `Id`, `nombre`, `telefono` y `credito`. Lista bruta, sin filtrar; la leen con el lector estricto, no con `nc_list_all`."""
-    if cuerpo != {}:
-        return 400, {"ok": False, "error": "El pedido de creditos-vivos es {}: no lleva parámetros."}
-    try:
-        return 200, {"fichas": personas._anotaciones_leer_tabla(s.T_PERSONAS, CREDITOS_VIVOS_CAMPOS, "(credito,gt,0)")}
-    except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista vacía falsa
-        return 502, dict(ERROR_FIJO_LECTURA)
 
 
 def _leer_pagina_de_la_bandeja(s, estados, campos, cursor, pagina, tope):

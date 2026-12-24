@@ -122,7 +122,7 @@ COMANDO = reloj.comando_programa()     # el día del programa fijado (`dicho_el`
 QUIEN = esc.QUIEN_DORADO
 RUTA_CREAR = esc.RUTA_PORTAL
 RUTA_REGISTRO = ["/api/servicio/personas/cara", "/api/servicio/personas/nueva", "/api/servicio/personas/editar"]
-RUTA_REGISTRO_LECTURA = "/api/servicio/personas/credito"
+RUTA_REGISTRO_LECTURA = "/api/servicio/personas/buscar"
 AVISO_DE_PRUEBA = "aviso-" + "d" * 40        # formato válido de aviso (no existe en el doble): va en las tres de unión para la Q1
 
 

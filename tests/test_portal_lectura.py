@@ -376,7 +376,7 @@ class ElPortalDeLectura(unittest.TestCase):
     def test_K6_la_llave_del_portal_en_las_cabeceras_de_otras_rutas_401_sin_leer(self):
         # La llave del portal, en la cabecera que esas rutas miran, no abre: ni config ni una de Registro.
         ajenas = [("GET", "/api/servicio/personas/config", "X-Personas-Lectura-Llave"),
-                  ("POST", "/api/servicio/personas/credito", "X-Personas-Registro-Llave")]
+                  ("POST", "/api/servicio/personas/buscar", "X-Personas-Registro-Llave")]
         for metodo, ruta, cabecera in ajenas:
             with self.subTest(ruta=ruta, cabecera=cabecera):
                 antes = self.doble.lecturas

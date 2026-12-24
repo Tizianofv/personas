@@ -309,6 +309,7 @@ def _pg_columnas_de(tabla=PG_TABLA_PERSONAS):
                 raise ErrorDeLecturaPg("Postgres no tiene la tabla " + (
                     "de Personas (esquema y tabla de base.py)" if tabla == PG_TABLA_PERSONAS else tabla))
             if tabla == PG_TABLA_PERSONAS:
+                cols["credito"] = "numeric"         # no es la casilla: el saldo de Caja (`_fuente_de_personas`)
                 _pg_meta["columnas"] = cols
             else:
                 _pg_meta["tablas"][tabla] = cols
@@ -358,11 +359,11 @@ def _pg_valor(v):
 # Lo que se LEE como `credito` de una ficha sale de la vista de Caja `caja_credito_saldo`, no de la casilla `personas.credito`.
 # Una ficha unida no tiene fila en la vista (su saldo está en la ficha de la que cuelga): se lee 0. Si la vista no está, no se
 # puede leer o no trae a una ficha no unida, se lee `CREDITO_NO_SE_SABE`: un texto, para que quien lo tome por número falle
-# (`float()` levanta) en vez de leer 0. La casilla se sigue ESCRIBIENDO cuando Natalia lo pide (`personas_natalia.credito`).
+# (`float()` levanta) en vez de leer 0. La casilla no se lee, no se escribe y no se filtra por ella: el programa se porta igual
+# con la columna puesta y con la columna borrada (`_pg_columnas_de`).
 PG_VISTA_CREDITO = "caja_credito_saldo"
 CREDITO_NO_SE_SABE = "no se sabe"
 CREDITO_TOPE_MS = 5000                  # tope de una lectura que pasa por la vista (número de diseño, no medido)
-_PG_DONDE_CREDITO = "(credito,"
 
 
 def credito_leido(v):
@@ -384,10 +385,9 @@ def _fuente_de_personas(con_vista):
         sql.SQL(", ").join(columnas), saldo, tabla, union)
 
 
-def leer_con_credito(con, consultar, exige=False):
+def leer_con_credito(con, consultar):
     """`consultar(cur, fuente)` hace sus SELECT sobre `fuente`, que es `personas` con `credito` = saldo de Caja. Si la vista no
-    contesta, se repite con `credito` nulo (quien arma la fila lo pasa por `credito_leido`). Con `exige` (la consulta filtra por
-    crédito) no se repite: levanta. Si la conexión se rompió, levanta siempre. En una conexión sin autocommit no cierra la
+    contesta, se repite con `credito` nulo (quien arma la fila lo pasa por `credito_leido`). Si la conexión se rompió, levanta. En una conexión sin autocommit no cierra la
     transacción de quien llama."""
     import psycopg
     if not con.autocommit and con.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
@@ -401,11 +401,16 @@ def leer_con_credito(con, consultar, exige=False):
             cur.execute("SELECT set_config('statement_timeout', %s, true)", (antes,))
             return salida
     except psycopg.Error as e:
-        if exige or con.broken:
+        if con.broken:
             raise
         print("[warn] no se pudo leer el saldo de crédito de Caja (%s)" % type(e).__name__)
     with con.transaction(), con.cursor() as cur:
         return consultar(cur, _fuente_de_personas(False))
+
+
+def _pg_sin_casilla(tabla, cols):
+    """Las columnas por las que se puede filtrar o escribir: en la ficha, `credito` no es una columna."""
+    return {c: t for c, t in cols.items() if not (tabla == PG_TABLA_PERSONAS and c == "credito")}
 
 
 def _pg_condicion(where, cols, vivas):
@@ -480,13 +485,12 @@ def _leer_tabla_pg(nombre, id_una, query):
         tabla = sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(nombre))
         vivas = sql.SQL("{} IS NOT TRUE").format(sql.Identifier("__nc_deleted"))
         conexion = _pg_conexion()
-        donde_credito = _PG_DONDE_CREDITO in str(query.get("where") or "")
-        con_credito = nombre == PG_TABLA_PERSONAS and ("credito" in columnas or donde_credito)
+        con_credito = nombre == PG_TABLA_PERSONAS and "credito" in columnas
 
         def leer(consultar):
-            """Corre `consultar(cur, fuente)`; `fuente` trae el saldo de Caja si la consulta pide o filtra `credito`."""
+            """Corre `consultar(cur, fuente)`; `fuente` trae el saldo de Caja si la consulta pide `credito`."""
             if con_credito:
-                return leer_con_credito(conexion, consultar, exige=donde_credito)
+                return leer_con_credito(conexion, consultar)
             with conexion.cursor() as cur:
                 return consultar(cur, tabla)
 
@@ -515,7 +519,7 @@ def _leer_tabla_pg(nombre, id_una, query):
         if query.get("where") in (None, ""):
             condicion, valores = vivas, ()
         else:
-            condicion, valores = _pg_condicion(query["where"], cols, vivas)
+            condicion, valores = _pg_condicion(query["where"], _pg_sin_casilla(nombre, cols), vivas)
         sentido = " DESC" if query.get("sort") == "-Id" else ""      # `sort` solo llega como `Id` o `-Id` (la bandeja pide `Id`)
 
         def consultar_lista(cur, fuente):
@@ -609,7 +613,7 @@ def _columnas_de_escritura(cuerpo, cols, tabla):
 def _fila_visible(cur, tabla, cols, rid):
     """La fila `rid` con las columnas que NocoDB muestra, con los nombres de NocoDB (misma forma que una lectura)."""
     from psycopg import sql
-    visibles = sorted(c for c in cols if c not in _PG_SISTEMA and not _pg_sale_fuera(c))
+    visibles = sorted(c for c in _pg_sin_casilla(tabla, cols) if c not in _PG_SISTEMA and not _pg_sale_fuera(c))
     cur.execute(sql.SQL("SELECT {} FROM {} WHERE id = %s").format(
         sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _tabla_sql(tabla)), (rid,))
     fila = cur.fetchone()
@@ -638,7 +642,7 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
         rid = cuerpo["Id"] if "Id" in cuerpo else int(id_ruta)
         if isinstance(rid, bool) or not isinstance(rid, int) or (id_ruta is not None and int(id_ruta) != rid):
             raise ErrorDeNocodb(400, "Personas: el Id del PATCH a %s no es uno solo" % tabla)
-    datos = _columnas_de_escritura(cuerpo, cols, tabla)
+    datos = _columnas_de_escritura(cuerpo, _pg_sin_casilla(tabla, cols), tabla)
     if permitidas is not None and set(datos) - set(permitidas):
         raise ErrorDeNocodb(400, "Personas: columna que este camino no escribe en %s: %s"
                             % (tabla, ",".join(sorted(set(datos) - set(permitidas)))))
@@ -801,7 +805,7 @@ def invalidate_caras():
 # P4b: se amplía con `PG_FICHA_DE_UNION` (quitar, devolver y la unión escriben la ficha directo también).
 PG_FICHA_DE_UNION = frozenset({
     # P4b (`disenos/cerrar-nocodb`): las columnas que `quitar_ficha`, `devolver_ficha` y la unión (`unir`, `continuar`, `deshacer`)
-    # escriben en la ficha, y solo esas: las de `personas.UNION_CLASES` menos `credito` (la unión no la escribe nunca), más `quitada_el`
+    # escriben en la ficha, y solo esas: las de `personas.UNION_CLASES`, más `quitada_el`
     # (la marca de borrado) y `unida_a` (la marca de unión). `tests/test_ficha_union_pg.py` compara esta lista con `UNION_CLASES`.
     "nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "igsid", "caras",
     "instagram", "Cumpleanos", "Monto_tipico", "Forma_pago", "Sala_preferida", "Fuentes", "Maestro Clientes",

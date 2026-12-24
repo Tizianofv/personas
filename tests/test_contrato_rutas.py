@@ -9,7 +9,7 @@ La foto de referencia es `contrato_dorado/contrato.json` (sacada de la App). Est
       llave de Mercadeo: y no se lee NocoDB.
   R3b con la variable llena, las cuatro rutas de Registro dan 401 sin cabecera, con una llave mala y con la llave de
       Mercadeo puesta en la cabecera de Registro; y no se lee NocoDB.
-  R3c con la llave de Registro, las cuatro rutas contestan (no 401); credito, buscar y creditos-vivos dan 200 (el doble sabe `gt`
+  R3c con la llave de Registro, las rutas contestan (no 401); buscar da 200 (
       desde el paso 5c, parte 2).
   L1  con `PERSONAS_LECTURA_LLAVE` vacía, TODAS las rutas de Mercadeo (sacadas de `servidor.LECTURA_POST`) y `config` dan 401
       sin cabecera y con cabecera vacía, y no se lee NocoDB.
@@ -39,11 +39,9 @@ import doble_duenos  # noqa: E402  (P7: sesiones, Mercadeo y asistencias por la 
 
 CONTRATO = RAIZ / "contrato_dorado" / "contrato.json"
 LLAVE_REGISTRO = "llave-de-prueba-registro-personas"
-RUTAS_REGISTRO = [("credito", "/api/servicio/personas/credito", {"telefono": "18097770001"}),
-                  ("buscar", "/api/servicio/personas/buscar", {"q": "prueba", "limite": 3}),
+RUTAS_REGISTRO = [("buscar", "/api/servicio/personas/buscar", {"q": "prueba", "limite": 3}),
                   ("bandeja", "/api/servicio/personas/bandeja",
-                   {"estados": ["contado"], "campos": "Id,estado", "pagina": 5, "tope": 5, "cursor": 0}),
-                  ("creditos_vivos", "/api/servicio/personas/creditos-vivos", {})]
+                   {"estados": ["contado"], "campos": "Id,estado", "pagina": 5, "tope": 5, "cursor": 0})]
 
 
 def _puerto_libre():
@@ -166,9 +164,6 @@ class ElRegistroTieneSuLlave(unittest.TestCase):
             self.assertNotEqual(codigo, 401, nombre)
         self.assertEqual(_pedir_registro(self.puerto, RUTAS_REGISTRO[0][1], RUTAS_REGISTRO[0][2], LLAVE_REGISTRO)[0], 200)
         self.assertEqual(_pedir_registro(self.puerto, RUTAS_REGISTRO[1][1], RUTAS_REGISTRO[1][2], LLAVE_REGISTRO)[0], 200)
-        # creditos-vivos pide `credito > 0` (operador `gt`). Hasta el paso 5c, parte 2, el doble no sabía `gt` y esta prueba afirmaba
-        # un 502 (límite del doble). Ahora el doble compara números (`gt`, `gte`, `lt`, `lte`) y la ruta contesta 200.
-        self.assertEqual(_pedir_registro(self.puerto, RUTAS_REGISTRO[3][1], RUTAS_REGISTRO[3][2], LLAVE_REGISTRO)[0], 200)
 
 
 class ElRegistroConLaVariableVacia(unittest.TestCase):

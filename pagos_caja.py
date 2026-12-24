@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """LOS PAGOS DE UNA FICHA POR CAJA (`disenos/cerrar-nocodb/UNIR-FICHAS.md`, paso 3). Los pagos son de Caja: Personas no los lee ni los
-mueve por NocoDB, se lo pide a la puerta de Caja (`caja_puerta_personas.py` del repo `caja`), sin respaldo:
+mueve por NocoDB, se lo pide a la puerta de Caja (`caja_puerta_personas.py` del repo `caja`), sin respaldo. Al quitar una unión se le pide además repartir el crédito
+(`separar`, `disenos/credito-a-caja/CONTRATO-CAJA.md`), con la misma cabecera.
 
     cabecera  X-Personas-Caja-Llave  (`base.PERSONAS_CAJA_LLAVE`); la dirección es `base.CAJA_URL`
     GET  /api/servicio/personas/pagos?persona=N          → 200 {"ok": true, "leido": true, "persona": N, "pagos": [...]}
@@ -33,9 +34,9 @@ class CajaNoContesto(OSError):
 class CajaRechazo(RuntimeError):
     """Caja contestó con un código de error."""
 
-    def __init__(self, codigo):
+    def __init__(self, codigo, motivo=None):
         super().__init__("Caja contestó %s" % codigo)
-        self.codigo = codigo
+        self.codigo, self.motivo = codigo, motivo
 
 
 def _pedir(metodo, ruta, cuerpo=None):
@@ -50,7 +51,11 @@ def _pedir(metodo, ruta, cuerpo=None):
         with urllib.request.urlopen(req, timeout=_base.CAJA_TOPE_SEG) as r:
             codigo, crudo = r.status, r.read()
     except urllib.error.HTTPError as e:
-        raise CajaRechazo(e.code) from None
+        try:
+            motivo = json.loads(e.read().decode("utf-8")).get("motivo")
+        except (OSError, ValueError, AttributeError, http.client.HTTPException):
+            motivo = None
+        raise CajaRechazo(e.code, motivo) from None
     except (OSError, http.client.HTTPException) as e:          # sin conexión, tiempo agotado, conexión cortada
         raise CajaNoContesto("no hubo respuesta de Caja (%s)" % type(e).__name__) from None
     try:
@@ -83,3 +88,19 @@ def cambiar(cambios):
     if r.get("guardado") is not True or not isinstance(no_existen, list) or not all(_es_numero(p) for p in no_existen):
         raise CajaNoContesto("Caja no confirmó el cambio")
     return set(no_existen)
+
+
+RUTA_SEPARAR = "/api/servicio/credito/separar"
+
+
+def separar(persona_id, devuelta_id, llave, quien):
+    """Después de quitar una unión: si la ficha que se quedó está en negativo, Caja pasa la diferencia desde la que vuelve (el total
+    no cambia). Devuelve `{"movido", "saldo_queda", "saldo_vuelve"}`. Con las dos todavía unidas, `CajaRechazo` con motivo
+    `sigue_unida` y nada escrito. `llave` es una por acto: repetirla no mueve dos veces."""
+    r = _pedir("POST", RUTA_SEPARAR, {"persona_id": int(persona_id), "devuelta_id": int(devuelta_id), "idempotencia": llave,
+                                      "quien": str(quien).strip()[:80]})
+    claves = ("movido", "saldo_queda", "saldo_vuelve")
+    if not isinstance(r.get("guardado"), bool) \
+            or not all(isinstance(r.get(k), (int, float)) and not isinstance(r.get(k), bool) for k in claves):
+        raise CajaNoContesto("Caja no confirmó el reparto del crédito")
+    return {k: r[k] for k in claves}

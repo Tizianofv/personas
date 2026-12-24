@@ -4,6 +4,7 @@
 La tabla de prueba trae el DDL medido en producción el 19-dic-2026 (`pg_prueba.DDL_COLUMNAS`). Si el JSON y esa tabla no tienen las mismas
 columnas propias, esta prueba sale roja y dice cuáles le faltan a la tabla o le sobran. Es un aviso: no detiene el programa.
 Las columnas de enlace, de sistema, de respaldo y de marcador (`_nc_ph_`) no son propias: no se comparan.
+`credito` sigue en la tabla hasta que Tiziano mande borrarla, pero el programa ya no la tiene como casilla: tampoco se compara.
 """
 import os
 import subprocess
@@ -26,9 +27,9 @@ NO_DATO = frozenset({"ID", "CreatedTime", "LastModifiedTime", "CreatedBy", "Last
 
 
 class EsquemaPersonas(unittest.TestCase):
-    def test_el_archivo_tiene_las_58_columnas_y_titulos_unicos(self):
+    def test_el_archivo_tiene_las_57_columnas_y_titulos_unicos(self):
         titulos = [c["title"] for c in base._ESQUEMA_PERSONAS]
-        self.assertEqual(len(titulos), 58)
+        self.assertEqual(len(titulos), 57)
         self.assertEqual(len(set(titulos)), len(titulos), "títulos repetidos en el esquema")
 
     def test_cada_tipo_es_de_nocodb_conocido_o_de_no_dato(self):
@@ -45,7 +46,7 @@ class EsquemaPersonas(unittest.TestCase):
 
     def test_la_forma_de_siempre_con_opciones_en_colOptions(self):
         todas = base._opciones_select(base.T_PERSONAS, None, columnas=base.TODAS_LAS_COLUMNAS)
-        self.assertEqual(len(todas), 58)
+        self.assertEqual(len(todas), 57)
         por_titulo = {c["title"]: c for c in todas}
         self.assertEqual(por_titulo["genero"]["colOptions"]["options"][0], {"title": "Bachata"})
         self.assertNotIn("colOptions", por_titulo["telefono"])

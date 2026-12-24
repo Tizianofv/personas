@@ -12,7 +12,7 @@
   K0  las rutas que piden las pruebas son las de la tabla real `servidor.ESCRITURA_RUTAS`.
   K1  la llave de escrituras: sin cabecera, con cabecera vacía, con la llave de Mercadeo, con la de lectura de Registro,
       con una llave mala, y con la variable vacía: 401 en las tres rutas, y el doble no recibe ningún pedido.
-  K2  la llave de escrituras no abre las lecturas: 401 y cero pedidos en `credito` (de Registro) y en `identidad` (de Mercadeo).
+  K2  la llave de escrituras no abre las lecturas: 401 y cero pedidos en `buscar` (de Registro) y en `identidad` (de Mercadeo).
   K3  con la llave de escrituras, las tres rutas no dan 401 (la llave es la correcta y funciona).
   K4  sin llave, un cuerpo que no es JSON da 401 y no 400. No prueba el orden llave/cuerpo.
 
@@ -50,6 +50,13 @@ def _correr(pasos, entorno=None, caidas=(), caida_pg=False):
     return esc.ejecutar(escenario, COMANDO, cwd=str(RAIZ))
 
 
+def _sin_credito(paso):
+    """La foto es de cuando Personas servía `credito`; la ruta ya no existe (el crédito es de Caja): contesta 404 y no lee nada."""
+    if paso.get("ruta") != esc.RUTA_CREDITO:
+        return paso
+    return dict(paso, status=404, respuesta={"error": "ruta no existe"}, pedidos=[])
+
+
 class EscriturasDeRegistroEnPersonas(unittest.TestCase):
 
     @classmethod
@@ -70,7 +77,7 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 # P4b: el PATCH de la ficha que va directo a Postgres también llega al doble (el espía del proceso lo anota como lo
                 # anotaba NocoDB), así que la foto se compara entera.
-                esperados = doble_nocodb.sin_esquema(self.por_nombre[escenario["nombre"]]["pasos"])
+                esperados = [_sin_credito(p) for p in doble_nocodb.sin_esquema(self.por_nombre[escenario["nombre"]]["pasos"])]
                 self.assertEqual(len(pasos), len(esperados))
                 for real, foto in zip(pasos, esperados):
                     self.assertEqual(real, foto)
@@ -114,7 +121,7 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                 self.assertEqual(paso["pedidos"], [])
 
     def test_K2_la_llave_de_escrituras_no_abre_las_lecturas(self):
-        pasos = [esc._lectura(esc.RUTA_CREDITO, esc.RUTA_LECTURA_REGISTRO_CABECERA, {"telefono": "18097770001"}, "escritura"),
+        pasos = [esc._lectura("/api/servicio/personas/buscar", esc.RUTA_LECTURA_REGISTRO_CABECERA, {"q": "prueba", "limite": 3}, "escritura"),
                  esc._lectura(esc.RUTA_IDENTIDAD, esc.RUTA_LECTURA_MERCADEO_CABECERA, {"identidad": "18097770001"}, "escritura")]
         resultados, _ = _correr(pasos)
         for paso in resultados:

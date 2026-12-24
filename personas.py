@@ -3320,7 +3320,6 @@ UNION_CLASES = {
     "Preferencias_operativas": "largo", "Sensibilidad_precio": "largo", "Consumo": "largo",
     "instrumento": "lista", "genero": "lista",
     "caras": "caras",
-    "credito": "credito",
 }
 UNION_GRUPOS = {"telefonos": ("telefono", "telefono_2"), "correos": ("email", "email_2")}
 UNION_CLAVE_DE_GRUPO = {"telefonos": clave_telefono, "correos": clave_correo}
@@ -3364,7 +3363,7 @@ def _union_numero(v):
 
 
 def _union_credito(f):
-    """`(monto, legible)` del crédito de una ficha: vacío es 0; un texto que no es número no es legible."""
+    """`(monto, legible)` del saldo que Caja dice de una ficha (no es una casilla): vacío es 0; un texto que no es número no es legible."""
     v = f.get("credito")
     if v is None or str(v).strip() == "":
         return 0, True
@@ -3374,7 +3373,7 @@ def _union_credito(f):
 
 def union_quien_queda(a, b):
     """`(queda, sobra, por_que)` con las dos fichas leídas: la que tiene crédito; si ninguna, la de más `Visitas`; si empatan,
-    la de `Id` menor. Si las dos tienen crédito, la de `Id` menor y `por_que` es `credito_en_las_dos`."""
+    la de `Id` menor. Si las dos tienen crédito, la de `Id` menor y `por_que` es `credito_en_las_dos` (Caja los suma solos)."""
     con_credito = [f for f in (a, b) if (_union_credito(f)[0] or 0) != 0]
     if len(con_credito) == 1:
         q, motivo = con_credito[0], "credito"
@@ -3496,8 +3495,6 @@ def _union_casillas(clases, q, s):
             if clase not in hechas:
                 hechas.add(clase)
                 salida.append(_union_contacto(clase, q, s))
-        elif clase == "credito":
-            salida.append({"casilla": col, "clase": clase, "estado": "no_se_escribe"})
         elif clase == "lista":
             salida.append(_union_lista(col, q, s))
         elif clase == "caras":
@@ -3555,7 +3552,7 @@ def _union_revisar_completo(id_a, id_b):
         motivos.append({"motivo": "casilla_ausente", "casillas": ausentes, "texto": "La tabla no trae estas casillas: " + ", ".join(ausentes) + "."})
     if motivos:
         return 200, {"ok": True, "unible": False, "motivos": motivos, "cuelga": UNION_SIN_CONTAR}, None
-    filas = [_union_leer_ficha(i, list(clases) + ["unida_a", "quitada_el"]) for i in (id_a, id_b)]
+    filas = [_union_leer_ficha(i, list(clases) + ["credito", "unida_a", "quitada_el"]) for i in (id_a, id_b)]
     if None in filas:
         return 404, {"ok": False, "error": "Una de las dos fichas ya no está en la base."}, None
     q, s, por_que = union_quien_queda(*filas)
@@ -3565,14 +3562,16 @@ def _union_revisar_completo(id_a, id_b):
     quitadas = [f["Id"] for f in filas if ficha_quitada(f)]
     if quitadas:
         motivos.append({"motivo": "ficha_quitada", "ids": quitadas, "texto": "Una de las dos fichas fue borrada de Personas."})
-    if por_que == "credito_en_las_dos":
-        motivos.append({"motivo": "credito_en_las_dos", "texto": "Las dos fichas tienen crédito a favor."})
     if not all(_union_credito(f)[1] for f in filas):
         motivos.append({"motivo": "credito_ilegible", "texto": "El crédito de una de las fichas no se puede leer."})
     casillas = _union_casillas(clases, q, s)
     quien = lambda f: {"id": f["Id"], "nombre": str(f.get("nombre") or "").strip()}      # noqa: E731
-    return 200, {"ok": True, "unible": not motivos, "motivos": motivos, "queda": quien(q), "sobra": quien(s), "por_que_queda": por_que,
-                 "casillas": casillas, "choques": [c["casilla"] for c in casillas if c["estado"] == "choque"], "cuelga": UNION_SIN_CONTAR}, (q, s)
+    datos = {"ok": True, "unible": not motivos, "motivos": motivos, "queda": quien(q), "sobra": quien(s), "por_que_queda": por_que,
+             "casillas": casillas, "choques": [c["casilla"] for c in casillas if c["estado"] == "choque"], "cuelga": UNION_SIN_CONTAR}
+    (mq, lq), (ms, ls) = _union_credito(q), _union_credito(s)
+    if lq and ls and (mq or ms):          # lo que la pantalla dice del crédito antes de unir; no se escribe ni se mueve nada
+        datos["credito"] = {"queda": mq, "sobra": ms, "junto": round(mq + ms, 2)}
+    return 200, datos, (q, s)
 
 
 # ---------- REVISAR EL BORRADO DE UNA FICHA (P2: sin escribir) ----------
@@ -4409,8 +4408,8 @@ def _enlace_nombre(enlace):
 
 
 def _union_escribir_ficha(ficha_id, cuerpo, solo_contar=False, planeados=None):
-    """El `PATCH` a `personas` de la unión. `credito` no se escribe."""
-    if "credito" in cuerpo or "Id" in cuerpo:
+    """El `PATCH` a `personas` de la unión."""
+    if "Id" in cuerpo:
         raise ValueError("la unión no escribe esa casilla")
     _ficha_o_plan(solo_contar, planeados, dict(cuerpo, Id=int(ficha_id)))
 
@@ -4849,6 +4848,11 @@ def continuar_union(ficha_id, solo_contar=False, planeados=None):
 
 
 # ---------- LA UNIÓN: deshacer ----------
+# EL CRÉDITO (`disenos/credito-a-caja`, paso 8): al unir no se mueve ningún movimiento (la vista de Caja suma los de las dos). Al quitar la unión
+# cada ficha vuelve a ver los suyos, y si la que quedó resulta en negativo (gastó lo de la otra) Caja pasa la diferencia (`separar`; el total no
+# cambia). `separar` solo se puede con las dos fichas ya separadas, así que ANTES de tocar nada se le pregunta a Caja con las fichas todavía unidas:
+# contesta `sigue_unida` sin escribir. Sin esa respuesta no se quita nada. Si Caja falla después, la unión queda `deshaciendo` y repetir «deshacer»
+# manda la misma llave.
 # Deshacer sigue los pasos de la unión al revés, con lo que el registro guardó (`plan` y `antes`): devuelve las casillas de la ficha que quedó y de la
 # que sobró, vuelve a crear las asistencias de la que sobró y devuelve los enlaces. Cada paso mira antes de escribir y se puede repetir: si se corta,
 # volver a pedir «deshacer» sigue desde donde quedó (estado `deshaciendo`). Lo que alguien cambió después de unir no se pisa: se lista.
@@ -4885,6 +4889,62 @@ def union_que_se_puede_deshacer(ficha_id):
     filas = _union_filas_del_registro(f"(queda_id,eq,{int(ficha_id)})~or(sobra_id,eq,{int(ficha_id)})")
     u = _deshacer_elegir(filas, int(ficha_id))
     return None if u is None else {"id": int(u["Id"]), "estado": u["estado"], "queda": _union_numero(u.get("queda_id")), "sobra": _union_numero(u.get("sobra_id"))}
+
+
+def _deshacer_llave_de_credito(uid):
+    return "personas:separar:%d" % uid
+
+
+def _deshacer_caja_reparte(uid, qid, sid, quien):
+    """`None` si Caja está lista para repartir el crédito (con las fichas todavía unidas contesta `sigue_unida` y no escribe nada);
+    si no, la respuesta con la que se para antes de tocar nada."""
+    try:
+        pagos_caja.separar(qid, sid, _deshacer_llave_de_credito(uid), quien)
+    except pagos_caja.CajaRechazo as e:
+        if e.motivo == "sigue_unida":
+            return None
+        print(f"[warn] unión: Caja no está lista para repartir el crédito ({e.codigo} {e.motivo})")
+    except (OSError, RuntimeError) as e:
+        print(f"[warn] unión: Caja no está lista para repartir el crédito ({type(e).__name__})")
+    else:
+        return None
+    return 503, {"ok": False, "motivo": "caja_no_contesto", "union_id": uid, "puede_deshacer": True,
+                 "error": "No se quitó la unión: Caja no contestó y sin ella no se puede repartir el crédito. No se tocó nada. "
+                          "Inténtalo en un momento."}
+
+
+def _deshacer_credito(uid, qid, sid, quien):
+    """Con las fichas ya separadas, Caja reparte. Devuelve `(None, saldos)`, o `(respuesta, None)` si no se confirmó."""
+    try:
+        r = pagos_caja.separar(qid, sid, _deshacer_llave_de_credito(uid), quien)
+    except (OSError, RuntimeError) as e:
+        motivo = getattr(e, "motivo", None)
+        print(f"[warn] unión: el crédito no se repartió ({type(e).__name__} {motivo})")
+        if motivo == "insuficiente":
+            texto = ("Las dos fichas ya se separaron, pero Caja no pudo repartir el crédito: la que vuelve no tiene con qué cubrir lo "
+                     "que se gastó de más. La unión queda sin terminar. Avisa a Tiziano.")
+        else:
+            texto = ("Las dos fichas ya se separaron, pero no se confirmó el reparto del crédito entre ellas: Caja no contestó. Hasta "
+                     "entonces una puede salir con el saldo en negativo. Vuelve a pulsar «Deshacer la unión» para terminarlo; el total no cambia.")
+        return (503, {"ok": False, "motivo": "credito_sin_repartir", "union_id": uid, "puede_deshacer": True, "error": texto}), None
+    return None, {"queda": r["saldo_queda"], "sobra": r["saldo_vuelve"], "movido": r["movido"]}
+
+
+def _deshacer_dicho_credito(saldos):
+    """Lo que la respuesta suma sobre el crédito; con todo en cero, nada."""
+    return {"credito": saldos} if saldos and any(saldos.values()) else {}
+
+
+def _deshacer_saldos_de_hoy(qid, sid):
+    """Para un «ya estaba deshecha»: los saldos que se leen ahora; si no se saben, nada."""
+    try:
+        montos = [_union_credito(_union_leer_ficha(i, ["credito"]) or {"credito": "no está"}) for i in (qid, sid)]
+    except Exception as e:                                   # noqa: BLE001
+        print(f"[warn] unión: no se pudieron leer los saldos ({type(e).__name__})")
+        return {}
+    if not all(legible for _, legible in montos):
+        return {}
+    return _deshacer_dicho_credito({"queda": montos[0][0], "sobra": montos[1][0]})
 
 
 def _deshacer_queda(antes, qid, solo_contar=False, planeados=None):
@@ -5034,6 +5094,12 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
             raise _union_no(409, "ficha_desaparecio", "Una de las dos fichas ya no está en la base.")
         if ficha_unida(marca):
             raise _union_no(409, "queda_unida", "La ficha que quedó se unió después a otra. Primero hay que deshacer esa unión.")
+        if not solo_contar:
+            la_otra = _union_leer_ficha(sid, ["unida_a"])
+            if la_otra is not None and ficha_unida(la_otra) and _union_numero(la_otra.get("unida_a")) == qid:
+                parada = _deshacer_caja_reparte(uid, qid, sid, quien)
+                if parada is not None:
+                    return parada
         if u.get("estado") != "deshaciendo":
             _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "estado": "deshaciendo"})
             if not solo_contar and (_base.nc("GET", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records/{uid}") or {}).get("estado") != "deshaciendo":
@@ -5055,6 +5121,11 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
                 print(f"[warn] unión: lo releído al deshacer no cuadra ({','.join(mal)})")
                 return _deshacer_sin_confirmar(uid, "deshacer_no_cuadra", "Se escribió, pero al volver a leer las fichas algo no cuadra. NO la des por deshecha: "
                                                                            "vuelve a pulsar «Deshacer la unión» o mira las dos fichas.")
+        saldos = None
+        if not solo_contar:
+            parada, saldos = _deshacer_credito(uid, qid, sid, quien)
+            if parada is not None:
+                return parada
         _union_nc(solo_contar, planeados, "PATCH", _base.T_UNIONES_PERSONAS, {"Id": uid, "estado": "deshecha", "deshecha_por": quien, "deshecha_en": _ahora_utc()})
         if not solo_contar:
             releida = _base.nc("GET", f"/api/v2/tables/{_base.T_UNIONES_PERSONAS}/records/{uid}")
@@ -5063,7 +5134,8 @@ def _deshacer_correr(u, quien, solo_contar=False, planeados=None):
         return 200, dict({"ok": True, "estado": "deshecha", "union_id": uid, "queda": qid, "sobra": sid,
                           "sobra_nombre": _union_texto(antes["sobra"]["nombre"]["antes"]), "no_devuelto": no,
                           "devuelto": _union_cuenta(plan, no_existen, sin_sesion)},
-                         **_union_dicho_sin_sesion(sin_sesion), **_deshacer_apunte(u, qid, sid, quien, solo_contar, planeados))
+                         **_union_dicho_sin_sesion(sin_sesion), **_deshacer_dicho_credito(saldos),
+                         **_deshacer_apunte(u, qid, sid, quien, solo_contar, planeados))
     except SinCalculoDeUnion:
         raise
     except _UnionParada as p:
@@ -5102,6 +5174,7 @@ def deshacer_union(ficha_id, quien, union_visto=None, sobra_esperada=None, solo_
                     if sobra_esperada is not None and so != sobra_esperada:
                         return _deshacer_no_es_del_aviso()
                     return 200, dict({"ok": True, "estado": "deshecha", "ya_estaba": True, "union_id": union_visto, "queda": q, "sobra": so},
+                                     **({} if solo_contar else _deshacer_saldos_de_hoy(q, so)),
                                      **_deshacer_apunte(visto, q, so, quien, solo_contar, planeados))      # si la respuesta anterior se perdió antes del apunte, este pedido lo termina
                 if visto is None or u is None or int(u["Id"]) != union_visto:
                     return 409, {"ok": False, "motivo": "no_es_esa_union", "error": "La unión que se iba a deshacer ya no es la que toca. No se hizo nada."}
@@ -6197,48 +6270,6 @@ def anotar_origen_al_nacer(ficha_id, origen):
     if not getattr(SILENCIO_PUERTA_REGISTRO, "activo", False):
         print("[PUERTA-FICHAS-ORIGEN] origen=%s origen_anotado=%s motivo=%s" % (origen, resultado, motivo))
     return resultado
-
-
-# ---------- Caja y el crédito a favor: las lecturas de la tabla de fichas (paso 2 de `disenos/personas-programa-aparte/DISENO.md`) ----------
-# Salieron de `server.py` de la App con el mismo cuerpo. Lo que viene de otra zona va como `_base.<nombre>`.
-# En este repo no hay llamadores fuera del módulo: quien los necesite los importa de aquí.
-
-
-def credito_de_cliente(telefono):
-    """Crédito a favor disponible (RD$) del cliente, por teléfono. 0 si no tiene ficha."""
-    tel = re.sub(r"\D", "", str(telefono or ""))
-    if len(tel) == 10:
-        tel = "1" + tel
-    if not tel:
-        return 0.0, None
-    rows = _base.nc_list_all(_base.T_PERSONAS, {"where": f"(telefono,eq,{tel})", "fields": "Id,credito"})
-    if not rows:
-        return 0.0, None
-    return float(rows[0].get("credito") or 0), rows[0]["Id"]
-
-
-def hay_creditos_vivos():
-    """¿Hay AL MENOS UN cliente con crédito a favor en toda la casa? Una consulta, barata.
-
-    No dice de quién ni cuánto —eso sería el dinero de otro cliente asomándose en la pantalla
-    de éste—: solo si existe algo que encontrar. Es lo que decide si vale la pena avisar de una
-    reserva sin teléfono (ver `estado_credito`): el día que nadie tenga crédito, ese aviso no
-    podría revelar nada y no sale.
-    """
-    try:
-        r = _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records",
-                 query={"where": "(credito,gt,0)", "fields": "Id", "limit": 1})
-        return bool(r.get("list"))
-    except Exception as e:
-        # Que no se pueda contestar NO puede tumbar la pantalla de pagos: se calla el aviso.
-        print(f"[warn] no se pudo saber si hay créditos vivos: {e}")
-        return False
-
-
-def fichas_con_credito_vivo():
-    """Las fichas con crédito a favor (`credito > 0`): `Id`, `nombre`, `telefono` y `credito`. El bloque de crédito del reporte mensual las pide aquí."""
-    return _base.nc_list_all(_base.T_PERSONAS, {"where": "(credito,gt,0)",
-                                        "fields": "Id,nombre,telefono,credito"})
 
 
 # ---------- La entrada: las lecturas de la bandeja (paso 2b de `disenos/personas-programa-aparte/DISENO.md`) ----------

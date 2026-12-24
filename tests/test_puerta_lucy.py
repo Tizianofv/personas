@@ -49,8 +49,7 @@ LLAVE_PORTAL = "llave-de-prueba-portal-personas"
 RUTA_LUCY_BUSCAR = "/api/servicio/personas/lucy/buscar"
 RUTA_LUCY_FICHAS = "/api/servicio/personas/lucy/fichas-por-id"
 RUTA_BUSCAR = "/api/servicio/personas/buscar"
-RUTA_CREDITO = "/api/servicio/personas/credito"
-RUTA_CREDITOS_VIVOS = "/api/servicio/personas/creditos-vivos"
+RUTA_BANDEJA = "/api/servicio/personas/bandeja"
 RUTA_PROYECTOS_BUSCAR = "/api/servicio/personas/proyectos/buscar"
 RUTA_PROYECTOS_NOMBRES = "/api/servicio/personas/proyectos/nombres"
 CABECERA_LUCY = "X-Personas-Lucy-Llave"
@@ -305,8 +304,8 @@ class ConLlave(Puerta):
             self.assertEqual(self.doble.lecturas, antes)
 
     def test_L7_la_pareja_no_se_abre_entre_grupos(self):
-        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona", "limite": 2}), (RUTA_CREDITO, {"telefono": "18097770001"}),
-                             (RUTA_CREDITOS_VIVOS, {}), (RUTA_PROYECTOS_BUSCAR, {"q": "Persona", "limite": 2}),
+        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona", "limite": 2}), (RUTA_BANDEJA, {}),
+                             (RUTA_PROYECTOS_BUSCAR, {"q": "Persona", "limite": 2}),
                              (RUTA_PROYECTOS_NOMBRES, {"ids": [1]})):
             antes = self.doble.lecturas
             codigo, _ = _json(self.puerto, ruta, cuerpo, {CABECERA_LUCY: LLAVE_LUCY})
@@ -316,11 +315,11 @@ class ConLlave(Puerta):
             for cabecera in ({CABECERA_REGISTRO: LLAVE_REGISTRO}, {CABECERA_PROYECTOS: LLAVE_PROYECTOS}, {CABECERA_PORTAL: LLAVE_PORTAL}):
                 codigo, _ = _json(self.puerto, ruta, cuerpo, cabecera)
                 self.assertEqual(codigo, 401, "%s abierta con otra llave %r" % (ruta, sorted(cabecera)))
-        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona", "limite": 2}), (RUTA_CREDITO, {"telefono": "18097770001"}),
-                             (RUTA_CREDITOS_VIVOS, {}), (RUTA_PROYECTOS_BUSCAR, {"q": "Persona", "limite": 2}),
+        for ruta, cuerpo in ((RUTA_BUSCAR, {"q": "Persona", "limite": 2}), (RUTA_BANDEJA, {}),
+                             (RUTA_PROYECTOS_BUSCAR, {"q": "Persona", "limite": 2}),
                              (RUTA_PROYECTOS_NOMBRES, {"ids": [1]})):
             antes = self.doble.lecturas
-            cabecera = {CABECERA_REGISTRO: LLAVE_LUCY} if ruta in (RUTA_BUSCAR, RUTA_CREDITO, RUTA_CREDITOS_VIVOS) else {CABECERA_PROYECTOS: LLAVE_LUCY}
+            cabecera = {CABECERA_REGISTRO: LLAVE_LUCY} if ruta in (RUTA_BUSCAR, RUTA_BANDEJA) else {CABECERA_PROYECTOS: LLAVE_LUCY}
             codigo, _ = _json(self.puerto, ruta, cuerpo, cabecera)
             self.assertEqual(codigo, 401, "la llave de Lucy, puesta en la cabecera de otro grupo, abrió %s" % ruta)
             self.assertEqual(self.doble.lecturas, antes)

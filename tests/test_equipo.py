@@ -394,7 +394,6 @@ class TestLoQueExisteHoy(unittest.TestCase):
         self._tabla(True)
         casos = [
             (RUTA_BUSCAR, {"q": "Tecnico", "limite": 12}, LLAVE_REGISTRO_PERSONAS, CABECERA_REGISTRO),
-            ("/api/servicio/personas/creditos-vivos", {}, LLAVE_REGISTRO_PERSONAS, CABECERA_REGISTRO),
             ("/api/servicio/personas/pagina", {"q": "Tecnico"}, doble_mod.LLAVE_LECTURA, CABECERA_LECTURA),
         ]
         for ruta, cuerpo, llave, cabecera in casos:
