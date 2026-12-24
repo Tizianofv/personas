@@ -247,5 +247,17 @@ class ContinuarGrupoF(unittest.TestCase):
         _, datos_c, _ = caso["correr"](True)
         self.assertEqual(datos_c["escrituras"], esperado, "el cálculo no dice lo que el texto a mano dice")
 
+    def test_F8_terminar_de_verdad_tira_las_caches(self):
+        """La lista y las caras no se quedan con lo de antes de la unión."""
+        with mock.patch.object(personas, "invalidate_portal_personas") as lista, mock.patch.object(base, "invalidate_caras") as caras:
+            def limpiar():
+                lista.reset_mock()                     # lo que tiró la preparación (unir a medias) no cuenta
+                caras.reset_mock()
+                return contextlib.nullcontext()
+            codigo, datos, _ = caso_continuar("enlace_de_sesion_a_medias")["correr"](False, limpiar)
+        self.assertEqual(codigo, 200, datos)
+        self.assertTrue(lista.called and caras.called)
+
+
 if __name__ == "__main__":
     unittest.main()
