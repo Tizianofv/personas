@@ -6,8 +6,8 @@ Estático (esta máquina no tiene node): la lista de escrituras sale del código
   AC2  las que preguntan antes (la pregunta de la página, o la confirmación del servidor 409 `pide_confirmar`) tienen su pregunta
        en el archivo, antes de la escritura, y la escritura sin pregunta es la que hoy tampoco pregunta.
   AC3  las preguntas que hacía la pantalla vieja de la App (ya quitada de allá) siguen en la nueva con su mismo texto.
-  AC4  los textos que faltaban (Mercadeo: «Vuelve a sin preguntar», «Anotar baja», «Mirar de nuevo»; progreso «Borrando…»
-       y «Deshaciendo el borrado…») están en la página.
+  AC4  los textos que faltaban (Mercadeo: «Vuelve a sin preguntar», «Anotar baja», «Mirar de nuevo») están en la página. El progreso
+       de borrar, devolver, unir y deshacer lo mira ejecutado `test_pantallas_unir_borrar.py`.
 
 Lo que NO ve: que el botón de verdad pregunte en un navegador (eso va en el recorrido del reporte).
 """
@@ -40,8 +40,7 @@ ACCIONES = [
 # Preguntas de la pantalla vieja que la nueva tiene que conservar (texto exacto).
 PREGUNTAS_VIEJAS = ["¿Borrar a", "¿Deshacer la unión?", "¿Deshacer la unión que quedó a medias?", "Hay cambios sin guardar en esta ficha. ¿Descartarlos?"]
 # Textos que faltaban y ahora deben estar.
-CONSTRUIDOS = ["Vuelve a sin preguntar", "Anotar baja", "Mirar de nuevo", "Borrando… No cierres ni toques nada hasta que termine.",
-               "Deshaciendo el borrado… No toques nada hasta que termine."]
+CONSTRUIDOS = ["Vuelve a sin preguntar", "Anotar baja", "Mirar de nuevo"]
 
 
 def _texto():
@@ -109,11 +108,6 @@ class Construidos(unittest.TestCase):
         t = _texto()
         for txt in CONSTRUIDOS:
             self.assertIn(txt, t, "falta «%s» en pagina/personas.js" % txt)
-
-    def test_ac4c_el_progreso_sale_solo_mientras_se_envia(self):
-        t = _texto()
-        for txt in ["Borrando… No cierres ni toques nada hasta que termine.", "Deshaciendo el borrado… No toques nada hasta que termine."]:
-            self.assertRegex(t, r"if \(B\.enviando\) nodos\.push\(h\(\"p\"[^\n]*" + re.escape(txt), "el progreso «%s» no depende de B.enviando" % txt)
 
     def test_ac4b_baja_y_sin_preguntar_salen_de_la_lista_de_botones(self):
         t = _texto()

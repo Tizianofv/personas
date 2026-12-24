@@ -4222,7 +4222,7 @@ def _union_asistencias_de(ficha_id):
         if isinstance(a.get("Id"), bool) or not isinstance(a.get("Id"), int):
             raise ValueError("una asistencia no trae su Id")
         if isinstance(a.get("sesion_id"), bool) or not isinstance(a.get("sesion_id"), int):
-            raise _union_no(409, "asistencia_sin_sesion", "Una asistencia de la ficha no dice a qué sesión es: la App no sabe moverla.")
+            raise _union_no(409, "asistencia_sin_sesion", "Una asistencia de una de las fichas no dice a qué sesión es, y sin eso no se puede mover.")
     return sorted(filas, key=lambda a: a["Id"])
 
 

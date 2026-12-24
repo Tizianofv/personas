@@ -178,6 +178,24 @@ class TestPostgresCaido(unittest.TestCase):
             self.assertEqual((codigo, datos.get("estado")), (200, "quitada"))
             self.assertIsNotNone(fila(FICHA).get("quitada_el"))
 
+    def test_U5b_devolver_deja_marcado_devolviendo_antes_de_tocar_la_ficha(self):
+        def estados():
+            return [r["estado"] for r in personas._quitar_registros("(ficha_id,eq,%d)" % FICHA)]
+        with corrida():
+            self.assertEqual(borrar()[0], 200)
+            quitada = tabla_entera()
+            self.assertEqual(estados(), ["quitada"])
+            pg_prueba.caida_de_escrituras(True)
+            try:
+                codigo, datos = devolver()
+            finally:
+                pg_prueba.caida_de_escrituras(False)
+            self.assertEqual((codigo, datos.get("sin_confirmar")), (502, True), datos)
+            self.assertEqual(estados(), ["devolviendo"], "quedó apuntado que se estaba devolviendo")
+            self.assertEqual(tabla_entera(), quitada, "la ficha no cambió")
+            self.assertEqual(devolver()[0], 200)
+            self.assertEqual(estados(), ["devuelta"])
+
     def test_U6_caida_en_la_union_responde_de_falla_y_continuar_la_termina(self):
         with corrida():
             pg_prueba.caida_de_escrituras(True)

@@ -6,7 +6,8 @@ con el canje de Credenciales falso de `test_pantallas`.
       su árbol si está en esta máquina).
   D2  lo que no vale cae en la lista, y ningún valor del pedido se vuelve una dirección.
   D3  una página pedida sin sesión manda a la entrada con su `a` e `id`; de vuelta y sin sesión (sin galletas) no hay otra vuelta.
-  D4  cada aviso a una persona es una página con logo o barra, una frase y un botón; `/api/…` y `/ui/api/…` siguen en JSON.
+  D4  cada aviso a una persona es una página con logo o barra, un título, una frase si hace falta y un botón, y cada frase sale solo
+      donde es cierta; `/api/…` y `/ui/api/…` siguen en JSON.
 """
 import ast
 import re
@@ -84,32 +85,60 @@ class Entrada(unittest.TestCase):
         self.assertEqual((codigo, cab2.get("Location")), (401, None))
         self.assertIn('href="%s?a=ficha&amp;id=2"' % ENTRADA, cuerpo.decode())
         self.assertIn(">Entrar otra vez</a>", cuerpo.decode())
+        self.assertIn("<h1>Este navegador no guardó tu entrada</h1>", cuerpo.decode())      # de vuelta y sin ninguna cookie
 
-    def aviso(self, respuesta, codigo, frase, boton, href):
+    def aviso(self, respuesta, codigo, titulo, frase, boton, href, inicio=False):
         c, cab, cuerpo = respuesta
         t = cuerpo.decode()
         self.assertEqual(c, codigo, t[:200])
         self.assertIn("text/html", cab["Content-Type"])
         self.assertIn('alt="Caribbean Dream Studios"', t)
-        self.assertIn("<span>%s</span>" % frase, t)
+        self.assertIn("<h1>%s</h1>" % titulo, t)
+        self.assertEqual(re.findall(r"<p>([^<]*)</p>", t), [frase] if frase else [])
         self.assertEqual(re.findall(r'<a class="btn prim" href="([^"]*)">([^<]*)</a>', t), [(href, boton)])
+        self.assertEqual(re.findall(r'<a class="btn" href="([^"]*)">Ir a Inicio</a>', t), [PUBLICA + "/"] if inicio else [])
         self.assertNotIn("{{", t)
         self.assertNotRegex(t.lower(), "boleto|desde sesiones|la app")
         return t
 
     def test_d4_cada_aviso_es_una_pagina_con_boton(self):
-        t = self.aviso(self.m.pedir("GET", "/entrar-personas?c=no-existe&a=ficha&id=4"), 401, "No se pudo entrar con ese enlace.",
-                       "Entrar otra vez", ENTRADA + "?a=ficha&amp;id=4")
+        vencido = "Ese enlace ya venció"
+        t = self.aviso(self.m.pedir("GET", "/entrar-personas?c=no-existe&a=ficha&id=4"), 401, vencido,
+                       "Entra otra vez y llegas a la misma página.", "Entrar otra vez", ENTRADA + "?a=ficha&amp;id=4")
+        self.aviso(self.m.pedir("GET", "/entrar-personas?c=no-existe"), 401, vencido, "Entra otra vez y llegas a la misma página.",
+                   "Entrar otra vez", ENTRADA)
+        # Un destino que la entrada no sabe volver a pedir: no se promete la misma página.
+        self.aviso(self.m.pedir("GET", "/entrar-personas?c=no-existe&a=nueva"), 401, vencido, "Entra otra vez para seguir.",
+                   "Entrar otra vez", ENTRADA)
+        self.aviso(self.m.pedir("GET", "/entrar-personas"), 401, "No se pudo entrar con ese enlace", "", "Entrar otra vez", ENTRADA)
         self.assertNotIn("gsb-links", t)                              # no se sabe quién es: solo el logo
         self.m.sesiones.boletos["otro"] = {"tecnico_id": 9, "nombre": "Sin Personas", "permisos": ["mercadeo"]}
-        t = self.aviso(self.m.pedir("GET", "/entrar-personas?c=otro&a=borradas"), 403, "No tienes acceso a Personas.",
-                       "Ir a Inicio", PUBLICA + "/")
+        t = self.aviso(self.m.pedir("GET", "/entrar-personas?c=otro&a=borradas"), 403, "Tu acceso no incluye Personas",
+                       "Si lo necesitas, pídeselo a Rosi o a Tiziano.", "Ir a Inicio", PUBLICA + "/")
+        self.m.sesiones.boletos["raro"] = {"tecnico_id": 9, "permisos": "personas"}
+        self.aviso(self.m.pedir("GET", "/entrar-personas?c=raro"), 403, "No se pudo comprobar tu acceso",
+                   "No quiere decir que no lo tengas. Inténtalo otra vez en un momento.", "Volver a intentar", ENTRADA, inicio=True)
         self.assertIn("gsb-links", t)                                 # se sabe quién es: la barra
         cookie = self.canjear("")[1]["Set-Cookie"].split(";")[0]
         for ruta in ("/personas/abc", "/favicon.ico", "/personas/1234567890"):
-            t = self.aviso(self.m.pedir("GET", ruta, cookie), 404, "Esa página no existe.", "Ir a Personas", "/personas")
+            t = self.aviso(self.m.pedir("GET", ruta, cookie), 404, "Esa página no existe", "", "Ir a Personas", "/personas")
             self.assertIn("gsb-links", t, ruta)
-        self.aviso(self.m.pedir("GET", "/nada"), 404, "Esa página no existe.", "Ir a Personas", "/personas")
+        self.aviso(self.m.pedir("GET", "/nada"), 404, "Esa página no existe", "", "Ir a Personas", "/personas")
+
+    def test_d4d_con_una_cookie_que_no_vale_es_sesion_cerrada(self):
+        casos = [("/personas/2?de_entrada=1", "Entra otra vez y sigues donde estabas.", ENTRADA + "?a=ficha&amp;id=2"),
+                 ("/personas?de_entrada=1", "Entra otra vez y sigues donde estabas.", ENTRADA),
+                 ("/personas/nueva?de_entrada=1", "Entra otra vez para seguir.", ENTRADA)]
+        for ruta, frase, href in casos:
+            self.aviso(self.m.pedir("GET", ruta, "personas_sesion=vieja.mala"), 401, "Tu sesión se cerró", frase, "Entrar otra vez", href)
+
+    def test_d4e_si_no_se_le_pudo_preguntar_a_credenciales_no_dice_que_vencio(self):
+        for url in ("http://127.0.0.1:1", "no-es-una-direccion"):
+            m = tp.Mundo({"RAILWAY_SERVICE_CREDENCIALES_URL": "credenciales.prueba.invalid", "CREDENCIALES_CANJE_URL": url})
+            self.addCleanup(m.cerrar)
+            self.aviso(m.pedir("GET", "/entrar-personas?c=algo&a=borradas"), 401, "No se pudo comprobar tu acceso",
+                       "No quiere decir que no lo tengas. Inténtalo otra vez en un momento.", "Volver a intentar",
+                       ENTRADA + "?a=borradas", inicio=True)
 
     def test_d4b_lo_de_programas_y_pantalla_sigue_en_json(self):
         for ruta in ("/api/nada", "/api/portal-personas/abc"):

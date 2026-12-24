@@ -4,10 +4,8 @@ button,input,select,textarea{font-family:inherit}
 button{cursor:pointer}
 .raiz{max-width:1280px;width:100%;box-sizing:border-box;margin:0 auto;padding:24px 24px 40px;display:flex;flex-direction:column;gap:16px}
 .raiz.ficha{max-width:1200px;gap:18px}
-.aviso-pag{max-width:1040px}
-.aviso.con-boton{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.aviso.con-boton span{flex:1 1 240px}
-#sesion-cerrada{box-sizing:border-box;width:calc(100% - 48px);max-width:1232px;margin:16px auto -8px}
+.raiz.aviso-pag{max-width:480px}
+#sesion-cerrada{box-sizing:border-box;width:calc(100% - 48px);max-width:432px;margin:24px auto 0}
 h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
 .mudo{color:#5f6a65;margin:0}
 .fila-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -65,12 +63,47 @@ h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
 .btn.rojo{background:#b3261e;border-color:#b3261e;color:#fff}
 .fila-op{display:flex;align-items:center;gap:10px;justify-content:space-between;max-width:520px;padding:6px 0;border-top:1px solid #eceee9;font-size:14px;overflow-wrap:anywhere}
 .numero{margin-left:2px;font-size:12px;font-weight:700;color:#fff;background:#b3261e;border-radius:999px;padding:2px 8px}
-.caja>.buscador{flex:0 0 auto;height:42px;padding:0 12px}
 .caja-borrar{border-color:#e8b4af}
-.caja-unir{border-color:#9fd3cd}
+/* Avisos (`disenos/avisos-interfaz`): una caja, título, una frase si hace falta y un botón. */
+.caja.aviso-caja{padding:24px;gap:16px;margin-top:24px}
+.caja.aviso-caja h1,.caja.aviso-caja h2{margin:0;font:700 24px/1.2 "Bricolage Grotesque",sans-serif;letter-spacing:0;text-transform:none;color:#16201c}
+.aviso-caja p{margin:6px 0 0;font-size:15px;line-height:1.45;color:#3f4a45}
+.aviso-caja .logo-aviso{height:20px;width:auto;align-self:flex-start}
+.aviso-caja .btn{justify-content:center}
+.bot{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media (max-width:460px){.aviso-caja .bot>*{flex:1 1 100%}}
+/* Unir y borrar (`disenos/personas-interfaz/maqueta/UnirBorrar*.dc.html`). */
+.paso{font-size:15px;line-height:1.45}
+.paso p{margin:0}
+.caja.paso h2{font:700 19px/1.25 "Bricolage Grotesque",sans-serif;letter-spacing:0;text-transform:none;color:#16201c}
+.paso .bot .btn{justify-content:center}
+.paso .bot .frase{flex:1 1 220px}
+.paso .error{background:#fbe9e7;border:1px solid #f0c4be;color:#8a1f17}
+.paso .aviso{background:#fff4d6;color:#6f4d00;border-radius:10px;padding:10px 12px}
+.chico{font-size:14px}
+.girando{display:flex;gap:10px;align-items:center}
+.gira{width:18px;height:18px;border-radius:50%;border:3px solid #d6ebe8;border-top-color:#0f7c74;box-sizing:border-box;animation:gira .8s linear infinite;flex:0 0 auto}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.gira{animation:none}}
+.ent{box-sizing:border-box;width:100%;max-width:520px;height:38px;border:1px solid #cfd5cf;border-radius:9px;background:#fff;padding:0 10px;font-size:15px;color:#16201c}
+.otras{max-width:520px}
+.otra{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;text-align:left;border:0;border-top:1px solid #eceee9;background:none;padding:10px 4px;min-height:48px;font-size:15px;color:#16201c;overflow-wrap:anywhere}
+.otra:hover{background:#f7f8f5}
+.otra .quien{flex:1 1 auto;min-width:0}
+.otra .quien b{display:block}
+.otra .quien .mudo{font-size:13px}
+.cho{display:grid;grid-template-columns:130px minmax(0,1fr);gap:6px 12px;align-items:start}
+.cho .lbl{padding-top:10px;font-size:13px;font-weight:600;color:#3f4a45}
+.ops{display:flex;gap:8px;flex-wrap:wrap}
+.ops button{min-height:44px;padding:6px 12px;border-radius:10px;border:1px solid #cfd5cf;background:#fff;color:#16201c;font-size:14px;text-align:left;line-height:1.3;overflow-wrap:anywhere;white-space:pre-wrap}
+.ops button[aria-checked=true]{border-color:#0f7c74;box-shadow:inset 0 0 0 1px #0f7c74;background:#eef6f4}
+.ops button:disabled{opacity:.55;cursor:default}
+.ops small{display:block;color:#55605b;font-size:12px}
 .razones{margin:0;padding-left:20px;color:#3f4a45;display:flex;flex-direction:column;gap:4px}
-button.enlace{border:0;background:none;padding:0;color:#0b6a63;font-weight:600;font-size:14px}
+button.enlace{border:0;background:none;padding:4px 0;color:#0b6a63;font-weight:600;font-size:13px;text-decoration:underline}
+button.enlace:disabled{opacity:.55;cursor:default}
 @media (max-width:760px){.cols2,.campos{grid-template-columns:1fr}}
+@media (max-width:819px){.cab h1{flex:1 1 100%;font-size:24px}.cab .btn{flex:1 1 auto;justify-content:center}.cho{grid-template-columns:minmax(0,1fr);gap:4px}.cho .lbl{padding-top:0}.ops button{flex:1 1 100%}.paso .bot>*{flex:1 1 100%}.caja.paso{padding:14px}.ent{font-size:16px;height:44px;max-width:none}.otras{max-width:none}}
 /* La barra única (GAL System). Copiar ENTERO en la hoja de cada programa. Todo lleva el prefijo gsb. Sin JavaScript. Solo claro. */
 .gsb,.gsb *{box-sizing:border-box}
 .gsb{position:relative;display:flex;align-items:center;gap:16px;width:100%;height:60px;margin:0;padding:0 24px;background:#fff;border:0;border-bottom:1px solid #dfe3de;box-shadow:none;font:400 14px/1.2 "Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;color:#16201c;text-align:left;justify-content:flex-start;flex-wrap:nowrap;flex:0 0 auto}

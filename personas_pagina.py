@@ -11,8 +11,9 @@ ABRIR LO DE DENTRO (`disenos/pantallas-y-enlaces/ABRIR-LO-DE-DENTRO.md`): la ent
 `borradas`; lista cerrada `PAGINAS_DE_DENTRO`) y va a esa página; cualquier otra cosa cae en la lista. La dirección a la que manda se arma
 solo con textos de aquí y con un número validado, nunca con algo copiado del pedido. Una página pedida sin sesión redirige a la entrada de
 Credenciales (`<RAILWAY_SERVICE_CREDENCIALES_URL>/entrar-personas`) con su `a` e `id`; si viene de volver de la entrada
-(`MARCA_DE_VUELTA`) y sigue sin sesión, no redirige: enseña el aviso. Todo aviso a una persona es `pagina/aviso.html` (logo o barra, una
-frase y un botón).
+(`MARCA_DE_VUELTA`) y sigue sin sesión, no redirige: enseña el aviso. Todo aviso a una persona es `pagina/aviso.html` (la barra, o el
+logo dentro de la caja; un título, una frase si hace falta y un botón; `disenos/avisos-interfaz`). Cada frase se dice solo en el caso
+en que es cierta.
 
 🔴 LO QUE LE TOCA A SESIONES (no se toca aquí; ver el reporte): emitir el boleto (`POST /api/pase/personas`, destino `personas`) y que
 `/api/pase/canjear` conteste, para ese destino, `permisos` con `personas` (la regla `entra_personas` de hoy, mirada AL CANJEAR) y
@@ -169,10 +170,16 @@ def leer_cookie(valor: str | None, llave: str, ahora: float | None = None) -> di
     return datos
 
 
-def canjear(codigo: str, base: str, llave: str) -> dict | None:
-    """El boleto canjeado en Credenciales, o None si no sirve por cualquier motivo (sin razón)."""
-    if not codigo or not base.startswith(("http://", "https://")):
+SIN_RESPUESTA = "sin_respuesta"      # no se pudo preguntar: no es lo mismo que un boleto que no sirve
+
+
+def canjear(codigo: str, base: str, llave: str) -> dict | str | None:
+    """El boleto canjeado en Credenciales; None si Credenciales dice que no sirve (404, sin razón) o no hay boleto; `SIN_RESPUESTA`
+    si no se le pudo preguntar o contestó otra cosa. Con cualquiera de las dos no se deja entrar."""
+    if not codigo:
         return None
+    if not base.startswith(("http://", "https://")):
+        return SIN_RESPUESTA
     pedido = urllib.request.Request(
         base.rstrip("/") + "/api/pase/canjear",
         data=json.dumps({"codigo": codigo}).encode("utf-8"),
@@ -181,11 +188,13 @@ def canjear(codigo: str, base: str, llave: str) -> dict | None:
     try:
         with urllib.request.urlopen(pedido, timeout=TOPE_CANJE_S) as r:
             if r.status != 200:
-                return None
+                return SIN_RESPUESTA
             datos = json.loads(r.read(65536).decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return None if e.code == 404 else SIN_RESPUESTA
     except (urllib.error.URLError, OSError, ValueError):
-        return None
-    return datos if isinstance(datos, dict) else None
+        return SIN_RESPUESTA
+    return datos if isinstance(datos, dict) else SIN_RESPUESTA
 
 
 def dentro_del_programa(a, numero=None) -> dict:
@@ -227,19 +236,18 @@ def url_entrada(dentro: dict) -> str:
     return publica + RUTA_ENTRADA + ("?" + urllib.parse.urlencode(dentro) if dentro else "")
 
 
-def aviso(codigo: int, frase: str, boton: str, href: str, tid=None) -> Respuesta:
-    """La página que ve una persona cuando no se le puede dar lo que pidió: la barra si se sabe quién es (`tid`), si no el logo, una
-    frase y un botón. Sin `href` no hay botón."""
-    if tid is None:
-        inicio = barra_cliente.direccion_publica()
-        casa = ' href="%s"' % html.escape(inicio + "/") if inicio else ""
-        cabeza = ('<header class="gsb"><a class="gsb-casa"%s><img class="gsb-logo" src="%s" alt="Caribbean Dream Studios"></a></header>'
-                  % (casa, RUTA_LOGO))
-    else:
-        cabeza = barra(tid)
-    enlace = '<a class="btn prim" href="%s">%s</a>' % (html.escape(href), html.escape(boton)) if href else ""
-    cuerpo = (_plantilla("aviso.html").replace("{{barra}}", cabeza).replace("{{frase}}", html.escape(frase))
-              .replace("{{boton}}", enlace))
+def aviso(codigo: int, titulo: str, frase: str, boton: str, href: str, tid=None, otro: str = "") -> Respuesta:
+    """La página que ve una persona cuando no se le puede dar lo que pidió: la barra si se sabe quién es (`tid`), si no el logo dentro
+    de la caja; un título, una frase (puede ser "") y un botón. Sin `href` no hay botón. `otro` es la dirección de un segundo botón,
+    «Ir a Inicio»."""
+    cabeza = "" if tid is None else barra(tid)
+    logo = '<img class="logo-aviso" src="%s" alt="Caribbean Dream Studios">' % RUTA_LOGO if tid is None else ""
+    enlaces = '<a class="btn prim" href="%s">%s</a>' % (html.escape(href), html.escape(boton)) if href else ""
+    if otro:
+        enlaces += '<a class="btn" href="%s">Ir a Inicio</a>' % html.escape(otro)
+    cuerpo = (_plantilla("aviso.html").replace("{{barra}}", cabeza).replace("{{logo}}", logo)
+              .replace("{{titulo}}", html.escape(titulo)).replace("{{frase}}", "<p>%s</p>" % html.escape(frase) if frase else "")
+              .replace("{{boton}}", '<div class="bot">%s</div>' % enlaces if enlaces else ""))
     return Respuesta(codigo, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
 
 
@@ -249,13 +257,18 @@ def _inicio() -> str:
 
 
 def _sin_configurar() -> Respuesta:
-    return aviso(503, "No se puede entrar a Personas ahora. Inténtalo en un rato.", "Ir a Inicio", _inicio())
+    return aviso(503, "No se puede entrar a Personas ahora", "Inténtalo en un rato.", "Ir a Inicio", _inicio())
 
 
 def no_existe(cabeceras) -> Respuesta:
     """Una dirección que no es de ninguna página, abierta por una persona."""
     yo = persona_de_cookie(cabeceras)
-    return aviso(404, "Esa página no existe.", "Ir a Personas", RUTA_LISTA, yo.get("tecnico_id") if yo else None)
+    return aviso(404, "Esa página no existe", "", "Ir a Personas", RUTA_LISTA, yo.get("tecnico_id") if yo else None)
+
+
+def _no_se_pudo_comprobar(codigo: int, dentro: dict) -> Respuesta:
+    return aviso(codigo, "No se pudo comprobar tu acceso", "No quiere decir que no lo tengas. Inténtalo otra vez en un momento.",
+                 "Volver a intentar", url_entrada(dentro), otro=_inicio())
 
 
 def _firma_limpia(nombre) -> str:
@@ -275,11 +288,20 @@ def entrar(codigo: str, ahora: float | None = None, a: tuple | list = (), numero
         registro.error("entrada de Personas sin configurar: falta %s; no se deja entrar", ", ".join(faltan))
         return _sin_configurar()
     datos = canjear(codigo, base, llave_canje)
+    if datos == SIN_RESPUESTA:
+        return _no_se_pudo_comprobar(401, dentro)
     if datos is None:
-        return aviso(401, "No se pudo entrar con ese enlace.", "Entrar otra vez", url_entrada(dentro))
+        if not codigo:
+            return aviso(401, "No se pudo entrar con ese enlace", "", "Entrar otra vez", url_entrada(dentro))
+        # «La misma página» solo si el pedido no traía destino (la lista) o traía uno que la entrada sabe volver a pedir.
+        frase = "Entra otra vez y llegas a la misma página." if dentro or not a else "Entra otra vez para seguir."
+        return aviso(401, "Ese enlace ya venció", frase, "Entrar otra vez", url_entrada(dentro))
     permisos = datos.get("permisos")
-    if not isinstance(permisos, list) or not puede_entrar(permisos):
-        return aviso(403, "No tienes acceso a Personas.", "Ir a Inicio", _inicio(), datos.get("tecnico_id"))
+    if not isinstance(permisos, list):
+        return _no_se_pudo_comprobar(403, dentro)
+    if not puede_entrar(permisos):
+        return aviso(403, "Tu acceso no incluye Personas", "Si lo necesitas, pídeselo a Rosi o a Tiziano.", "Ir a Inicio", _inicio(),
+                     datos.get("tecnico_id"))
     identidad = {"permisos": [p for p in PERMISOS_CONOCIDOS if p in permisos]}
     if PERMISO_VER in permisos:
         identidad["permisos"] = [PERMISO_VER]          # a la cookie de «Solo ver» no pasa nada que permita cambiar
@@ -373,7 +395,12 @@ def pagina(ruta: str, cabeceras, vuelve: bool = False) -> Respuesta:
     if yo is None:
         if entrada and not vuelve:
             return Respuesta(302, "text/plain; charset=utf-8", b"", {"Location": entrada, "Cache-Control": "no-store"})
-        return aviso(401, "Tu sesión no está abierta en este navegador. Entra otra vez para seguir.", "Entrar otra vez", entrada)
+        # De vuelta de la entrada y sin ninguna cookie nuestra: el navegador no la guardó. Con una que ya no vale, sí la guardó.
+        if vuelve and cookie_de(cabeceras.get("Cookie")) is None:
+            return aviso(401, "Este navegador no guardó tu entrada", "Revisa que acepte cookies y entra otra vez.", "Entrar otra vez", entrada)
+        sabe_volver = entrada and (dentro_de_la_ruta(ruta) or ruta in ("/", RUTA_LISTA))
+        return aviso(401, "Tu sesión se cerró", "Entra otra vez y sigues donde estabas." if sabe_volver else "Entra otra vez para seguir.",
+                     "Entrar otra vez", entrada)
     solo_ver = "" if puede_cambiar(yo) else AVISO_SOLO_VER
     cuerpo = (_plantilla("app.html").replace("{{entrar}}", html.escape(entrada)).replace("{{solo_ver}}", solo_ver)
               .replace("{{barra}}", barra(yo.get("tecnico_id"))))

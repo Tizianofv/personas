@@ -233,7 +233,7 @@ class ReintentosJS(unittest.TestCase):
 
     def test_r7_volver_a_intentar_del_borrado(self):
         self.assertIn("B.puedeReintentar = err.status === 0 || d.puede_repetir === true;", self.js)
-        self.assertIn('texto: B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar', self.js)
+        self.assertIn('texto: B.enviando ? "Borrando…" : B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar', self.js)
         self.assertIn('texto: "Volver a intentar", onclick: irBorrar', self.js)
         self.assertNotRegex(self.js, r"innerHTML|eval\(|document\.write")
 
