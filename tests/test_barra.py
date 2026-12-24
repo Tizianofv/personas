@@ -192,10 +192,13 @@ class Barra(ConCredenciales):
     def test_sin_entrada_lleva_a_la_direccion_publica(self):
         falso = Credenciales([])
         m, _ = self.mundo(falso)
-        codigo, _, cuerpo = m.pedir("GET", "/personas")
+        codigo, cab, _ = m.pedir("GET", "/personas")
+        self.assertEqual((codigo, cab["Location"]), (302, BASE + "/entrar-personas"))   # la pública: la interna no abre en el navegador
+        codigo, _, cuerpo = m.pedir("GET", "/personas?de_entrada=1")
         self.assertEqual(codigo, 401)
-        self.assertIn('href="%s/"' % BASE, cuerpo.decode())
-        self.assertNotIn(m.sesiones.url, cuerpo.decode())      # la interna no abre en el navegador
+        self.assertIn('href="%s/"' % BASE, cuerpo.decode())    # el logo lleva a Inicio
+        self.assertIn('href="%s/entrar-personas"' % BASE, cuerpo.decode())
+        self.assertNotIn(m.sesiones.url, cuerpo.decode())
         self.assertEqual(falso.pedidos, [])                    # sin persona no se pregunta nada
 
 

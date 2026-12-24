@@ -9,7 +9,7 @@ cookie que el programa pone al canjear: nada de la cookie se arma a mano salvo e
   E1  boleto bueno: 302 a `/personas` con la cookie `personas_sesion` (HttpOnly, SameSite=Lax); con ella abren `/`, `/personas` y
       `/personas/<id>` (200, sin guardar en caché); el HTML no lleva datos de nadie.
   E2  boleto que no sirve (desconocido, ya usado, vacío, sin `c`, Sesiones caído): 401 y SIN cookie. Boleto sin el permiso: 403 y SIN cookie.
-  E3  sin cookie, con cookie de firma ajena o con cookie rota: la página da 401 («entra desde Inicio») y `/ui/api` da 401, con cero
+  E3  sin cookie, con cookie de firma ajena o con cookie rota: la página manda a la entrada (302) o, sin su dirección, da 401 con el aviso y `/ui/api` da 401, con cero
       pedidos a NocoDB. La llave del portal NO abre `/ui/api` y la cookie NO abre las rutas del portal (`/api/portal-personas`).
   E4  sin las dos variables: 503 en la entrada y en la página; con la de la llave de sesión vacía, también en `/ui/api`.
   E5  (en proceso) la cookie vencida y la que no trae el permiso no valen; el nombre de la firma pierde el «·».
@@ -274,7 +274,7 @@ class Entrada(unittest.TestCase):
         try:
             codigo, cab, _ = pedir(m.puerto, "GET", personas_pagina.RUTA_ENTRADA + "?c=" + BOLETO_BUENO)
             self.assertEqual(codigo, 302)
-            self.assertEqual(cab["Location"], "/personas")
+            self.assertEqual(cab["Location"], "/personas?de_entrada=1")
             sc = cab["Set-Cookie"]
             self.assertTrue(sc.startswith("personas_sesion="))
             self.assertIn("HttpOnly", sc)
@@ -377,11 +377,8 @@ class Puertas(PruebaConMundo):
     def test_la_pagina_sin_cookie_manda_a_sesiones(self):
         m = Mundo({"RAILWAY_SERVICE_CREDENCIALES_URL": "credenciales.prueba.invalid"})
         self.addCleanup(m.cerrar)
-        c, _, cuerpo = m.pedir("GET", "/personas")
-        self.assertEqual(c, 401)
-        self.assertIn(b'href="https://credenciales.prueba.invalid/"', cuerpo)      # la pública: la interna no abre en el navegador
-        self.assertNotIn(m.sesiones.url.encode(), cuerpo)
-        self.assertIn("Entra a Personas desde Inicio".encode(), cuerpo)
+        c, cab, _ = m.pedir("GET", "/personas")
+        self.assertEqual((c, cab["Location"]), (302, "https://credenciales.prueba.invalid/entrar-personas"))  # la pública
 
 
 class Lectura(PruebaConMundo):
@@ -554,7 +551,7 @@ class Pagina(unittest.TestCase):
     def test_cada_archivo_de_la_pagina_que_se_sirve_existe(self):
         for ruta, (archivo, _) in personas_pagina.ESTATICOS.items():
             self.assertTrue((RAIZ / "pagina" / archivo).is_file(), ruta)
-        for plantilla in ("app.html", "sin_entrada.html"):
+        for plantilla in ("app.html", "aviso.html"):
             self.assertTrue((RAIZ / "pagina" / plantilla).is_file(), plantilla)
         # El logo lo pone la barra, que arma `personas_pagina.barra` dentro de `app.html`.
         html = (RAIZ / "pagina" / "app.html").read_text(encoding="utf-8").replace("{{barra}}", personas_pagina.barra(None))

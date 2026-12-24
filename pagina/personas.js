@@ -20,6 +20,24 @@
   // de cambiar; quien niega el cambio es el servidor.
   var SOLO_VER = !!document.getElementById("solo-ver");
 
+  // La marca con la que la entrada devuelve a la persona (`MARCA_DE_VUELTA`): con la sesión abierta ya no hace falta.
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (!q.has("de_entrada")) return;
+    q.delete("de_entrada");
+    var resto = q.toString();
+    history.replaceState(null, "", location.pathname + (resto ? "?" + resto : ""));
+  })();
+
+  // La sesión venció con la pantalla abierta: un aviso arriba con el botón que entra y vuelve aquí. Lo escrito no se toca.
+  function sesionCerrada() {
+    if (document.getElementById("sesion-cerrada")) return;
+    var entrar = document.body.getAttribute("data-entrar");
+    raiz.parentNode.insertBefore(h("div", { id: "sesion-cerrada", class: "aviso con-boton", role: "alert" },
+      [h("span", { texto: "Tu sesión se cerró." }), entrar ? h("a", { class: "btn prim", href: entrar, texto: "Entrar otra vez" }) : null]), raiz);
+    window.scrollTo(0, 0);
+  }
+
   function h(tag, attrs, hijos) {
     var e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -66,13 +84,14 @@
       return r.text().then(function (t) {
         var data = null;
         try { data = t ? JSON.parse(t) : null; } catch (e) { data = null; }
+        if (r.status === 401) sesionCerrada();
         if (!r.ok) { var err = new Error("HTTP " + r.status); err.status = r.status; err.data = data; throw err; }
         return data;
       });
     }, function (e) { var err = new Error(e && e.message || "sin conexión"); err.status = 0; throw err; });
   }
   function textoDeError(err) {
-    if (err && err.status === 401) return "Tu entrada venció. Vuelve a entrar desde Sesiones.";
+    if (err && err.status === 401) return "Tu sesión se cerró.";
     if (err && err.status === 403) return (err.data && err.data.error) || "Tu acceso no incluye Personas.";
     var escrito = err && err.status && err.data && typeof err.data.error === "string" && err.data.error.trim() ? err.data.error : "";
     if (escrito) return escrito;
@@ -126,7 +145,7 @@
       espera = setTimeout(function () { st.q = entrada.value; cargar(true); }, 300);
     });
     raiz.replaceChildren(
-      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), prLink, h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), SOLO_VER ? null : h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
+      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), prLink, h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), SOLO_VER ? null : h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
       h("div", { class: "fila-cab" }, [h("label", { class: "buscador" }, [entrada]), ordenBtn, cuenta]),
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
@@ -135,7 +154,7 @@
     api(API + "/por-resolver").then(function (r) {
       if (!r || r.bandeja !== "ok" || !Array.isArray(r.abiertos) || !Array.isArray(r.avisos_puerta)) return;
       var n = r.abiertos.length + r.avisos_puerta.length;
-      if (n > 0) prLink.textContent = "Por resolver (" + n + ")";
+      if (n > 0) prLink.replaceChildren("Por resolver", h("span", { class: "numero", texto: String(n) }));
     }, function () { /* sin número: la lista sigue */ });
 
     function colActual() { return COLUMNAS.filter(function (c) { return c[0] === st.col; })[0]; }
@@ -245,7 +264,7 @@
     var nueva = id === "nueva";      // «+ Nueva persona»: la misma ficha vacía, con su propia página (`/personas/nueva`)
     var st = { dato: null, ed: null, enviando: false, mensaje: null, creada: null };
     var mer = { elige: null, confirma: null, dudoso: false, repetir: null, mensaje: null, enviando: false };   // el cuadro Mercadeo (pieza 4a)
-    var cerrar = h("a", { class: "btn", href: "/personas", texto: "Cerrar" });
+    var cerrar = h("a", { class: "btn", href: "/personas", texto: nueva ? "Cancelar" : "Cerrar" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("p", { class: "mudo", texto: "Cargando…" }));
     if (nueva && SOLO_VER) {
       return raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }),
@@ -304,7 +323,7 @@
 
     function control(c) {
       var ed = st.ed, llave = c.llave, forma = c.forma, valor = ed.actual[llave];
-      var dis = st.enviando;
+      var dis = st.enviando || modo !== "ficha";
       var cambiado = valor !== ed.orig[llave];
       if (forma.tipo === "seleccion") {
         var ops = (forma.opciones || []).slice();
@@ -475,7 +494,7 @@
     }
     function pintar() {
       if (nueva) return pintarNueva();
-      if (modo !== "ficha") return pintarPieza2();
+      if (modo === "borrada") return pintarBorrada();
       var d = st.dato;
       var nombre = texto(d.nombre).trim();
       var hay = st.ed !== null;
@@ -487,9 +506,10 @@
       avisos = avisos.concat(bannerDeUnion(d));
       if (st.telefono) avisos.push(telefonoPendiente());
       var sucia = cambiados().length > 0 || st.enviando;
+      var ocupada = !!((B && B.enviando) || (U && U.enviando));      // borrando o uniendo: no se toca nada más
       var botones = [];
-      if (puedeBorrar) botones.push(h("button", { type: "button", class: "btn peligro", disabled: sucia, texto: "Borrar", onclick: irBorrar }));
-      if (!SOLO_VER) botones.push(h("button", { type: "button", class: "btn", disabled: sucia, texto: "Unir con otra…", onclick: irUnir }));
+      if (puedeBorrar) botones.push(h("button", { type: "button", class: "btn peligro", disabled: sucia || ocupada, texto: "Borrar", onclick: irBorrar }));
+      if (!SOLO_VER) botones.push(h("button", { type: "button", class: "btn", disabled: sucia || ocupada, texto: "Unir con otra…", onclick: irUnir }));
       var izq = [], der = [];
       d.grupos.forEach(function (g) { (g.titulo === "Perfil" ? der : izq).push(grupo(g)); });
       // Lo de cada lado, como la maqueta: Contacto, Proveedor, Actividad a la izquierda; Perfil y Mercadeo a la derecha.
@@ -500,7 +520,10 @@
       raiz.replaceChildren.apply(raiz, [
         h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }),
         h("div", { class: "fila-cab" }, [nombre ? h("h1", { texto: nombre }) : h("h1", { class: "vacio", texto: "(sin nombre)" }), estado, btnDeshacer, btnGuardar].concat(botones, [cerrar]))
-      ].concat(avisos, [h("div", { class: "cols2" }, [h("div", { class: "col" }, izq), h("div", { class: "col" }, der)])]));
+      ].concat(avisos, modo === "borrar" || modo === "noSeBorra" ? [cajaBorrar()] : modo === "unir" ? [cajaUnir()] : [],
+        [h("div", { class: "cols2" }, [h("div", { class: "col" }, izq), h("div", { class: "col" }, der)])]));
+      if (modo === "unir" && !U.otra) pintarResultados();
+      if (ocupada) raiz.querySelectorAll(".cols2 button").forEach(function (b) { b.disabled = true; });
     }
 
     /* ── Nueva persona: la ficha vacía (`GET /ui/api/portal-personas/nueva`) y «Crear» (`POST /ui/api/portal-personas`, con `cambios` y
@@ -644,9 +667,6 @@
       return etiquetas[casilla] || casilla;
     }
     function volverFicha() { modo = "ficha"; mensajeHecho = ""; pintar(); }
-    function volverLink(texto_, fn) {
-      return h("a", { class: "volver", href: "/personas/" + encodeURIComponent(st.dato.id), texto: texto_, onclick: function (e) { e.preventDefault(); fn(); } });
-    }
     function nombreDe(d) { return texto(d && d.nombre).trim() || "(sin nombre)"; }
     function cuentaDe(n, uno, varios) { return typeof n === "number" ? n + " " + (n === 1 ? uno : varios) : "sin medir"; }
 
@@ -715,12 +735,11 @@
     function irUnir() {
       etiquetar(st.dato);
       U = { buscar: "", filas: null, errorBusqueda: "", otra: null, rev: null, revisando: false, errorRev: "", elige: {}, contactos: {}, clave: null, enviando: false, errorEnvio: "", espera: null, resEl: null, aviso: null };
-      modo = "unir"; mensajeHecho = ""; pintar();
+      B = null; modo = "unir"; mensajeHecho = ""; pintar();
     }
-    function pintarUnir() {
-      var nombre = nombreDe(st.dato);
-      var cab = [volverLink("‹ Ficha", volverFicha), h("div", { class: "fila-cab" }, [h("h1", { texto: "Unir «" + nombre + "» con otra" })]),
-        h("p", { class: "mudo", texto: "Úsalo cuando dos fichas son la misma persona." })];
+    function cajaUnir() {
+      var cab = [h("div", {}, [h("b", { texto: "Unir «" + nombreDe(st.dato) + "» con otra ficha." }), " Úsalo cuando dos fichas son la misma persona."])];
+      function caja(nodos) { return h("section", { class: "caja caja-unir", role: "group", "aria-label": "Unir con otra ficha" }, cab.concat(nodos)); }
       if (!U.otra) {
         var entrada = h("input", { type: "search", "aria-label": "Buscar la otra ficha", placeholder: "Buscar por nombre, teléfono o correo", value: U.buscar });
         entrada.addEventListener("input", function () {
@@ -728,17 +747,17 @@
           U.espera = setTimeout(function () { U.buscar = entrada.value; buscarOtras(); }, 300);
         });
         U.resEl = h("div", { class: "col", "aria-live": "polite" });
-        raiz.replaceChildren.apply(raiz, cab.concat([h("label", { class: "buscador" }, [entrada]), U.resEl]));
-        pintarResultados();
-        return;
+        return caja([h("label", { class: "buscador" }, [entrada]), U.resEl,
+          h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", texto: "Cancelar", onclick: volverFicha })])]);
       }
-      var cuerpo = [h("section", { class: "caja" }, [h("h2", { texto: "La otra ficha" }),
-        h("div", { class: "mer-fila" }, [h("b", { texto: U.otra.nombre || "(sin nombre)" }), h("span", { class: "mudo", texto: "ficha " + U.otra.Id })]),
-        h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", texto: "Cambiar", onclick: function () { U.otra = null; U.rev = null; U.errorRev = ""; pintarUnir(); } })])])];
+      var cuerpo = [h("div", { class: "mer-fila" }, [h("span", { texto: "La otra ficha:" }), h("b", { texto: U.otra.nombre || "(sin nombre)" }),
+        h("span", { class: "mudo", texto: "ficha " + U.otra.Id }),
+        h("button", { type: "button", class: "enlace", disabled: U.enviando, texto: "Cambiar", onclick: function () { U.otra = null; U.rev = null; U.errorRev = ""; pintar(); } })])];
       if (U.revisando) cuerpo.push(h("p", { class: "mudo", texto: "Revisando…" }));
       else if (U.errorRev) cuerpo.push(h("div", { class: "error", role: "alert", texto: U.errorRev }));
       else if (U.rev) cuerpo = cuerpo.concat(vistaRevision(U.rev));
-      raiz.replaceChildren.apply(raiz, cab.concat(cuerpo));
+      if (!U.rev || !U.rev.unible) cuerpo.push(h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", texto: "Cancelar", onclick: volverFicha })]));
+      return caja(cuerpo);
     }
     function pintarResultados() {
       var el = U.resEl;
@@ -750,8 +769,9 @@
       else if (!U.filas.length) nodos.push(h("div", { class: "mudo", texto: "Nadie coincide con «" + q + "»." }));
       else U.filas.forEach(function (f) {
         var partes = [texto(f.telefono).trim() || "sin teléfono", f.Visitas == null ? "" : f.Visitas + " visitas", texto(f.email).trim()].filter(function (x) { return x !== ""; });
-        nodos.push(h("button", { type: "button", class: "fila-op", onclick: function () { elegirOtra(f); } }, [
-          h("b", { texto: texto(f.nombre).trim() || "(sin nombre)" }), h("span", { class: "mudo", texto: partes.join(" · ") })]));
+        nodos.push(h("div", { class: "fila-op" }, [
+          h("span", {}, [h("b", { texto: texto(f.nombre).trim() || "(sin nombre)" }), h("span", { class: "mudo", texto: " · " + partes.join(" · ") })]),
+          h("button", { type: "button", class: "btn", texto: "Escoger", onclick: function () { elegirOtra(f); } })]));
       });
       el.replaceChildren.apply(el, nodos);
     }
@@ -773,20 +793,20 @@
     function elegirOtra(f) {
       U.otra = { Id: f.Id, nombre: texto(f.nombre).trim() }; U.rev = null; U.errorRev = ""; U.elige = {}; U.contactos = {}; U.clave = null;
       U.revisando = true; U.errorEnvio = "";
-      pintarUnir();
+      pintar();
       api(API + "/" + encodeURIComponent(st.dato.id) + "/unir/revisar?otra=" + encodeURIComponent(f.Id)).then(function (r) {
         if (modo !== "unir" || !U.otra || U.otra.Id !== f.Id) return;
         U.revisando = false;
         // Con motivos (no se puede unir) el servidor no manda `casillas`: basta con `unible`.
-        if (!r || typeof r.unible !== "boolean") { U.errorRev = "La respuesta del servidor no se entendió."; return pintarUnir(); }
+        if (!r || typeof r.unible !== "boolean") { U.errorRev = "La respuesta del servidor no se entendió."; return pintar(); }
         U.rev = r;
         // El nombre de la otra ficha sale de la revisión (desde «Por resolver» se llega con solo su número).
         var otraR = [r.queda, r.sobra].filter(function (x) { return x && x.id !== st.dato.id; })[0];
         if (otraR) U.otra.nombre = texto(otraR.nombre).trim();
-        pintarUnir();
+        pintar();
       }, function (err) {
         if (modo !== "unir" || !U.otra || U.otra.Id !== f.Id) return;
-        U.revisando = false; U.errorRev = textoDeFallo(err); pintarUnir();
+        U.revisando = false; U.errorRev = textoDeFallo(err); pintar();
       });
     }
     function esContacto(c) { return c.clase === "telefonos" || c.clase === "correos"; }
@@ -821,7 +841,7 @@
                   onclick: function () {
                     var k = marcados.indexOf(i);
                     if (k !== -1) marcados.splice(k, 1); else if (marcados.length < c.cabe) marcados.push(i);
-                    U.clave = null; pintarUnir();
+                    U.clave = null; pintar();
                   } });
               }))]));
           } else {
@@ -831,11 +851,11 @@
                   : o.de === "sumar" ? "Sumar los dos" : "Juntar los dos";
                 var valor = o.valor != null && texto(o.valor) !== "" ? ": " + texto(o.valor) : "";
                 return h("button", { type: "button", "aria-pressed": U.elige[c.casilla] === o.id ? "true" : "false", texto: etiqueta + valor,
-                  onclick: function () { U.elige[c.casilla] = o.id; U.clave = null; pintarUnir(); } });
+                  onclick: function () { U.elige[c.casilla] = o.id; U.clave = null; pintar(); } });
               }))]));
           }
         });
-        nodos.push(h("section", { class: "caja" }, cajas));
+        nodos.push(h("div", { class: "col" }, cajas));
       }
       var sumas = r.casillas.filter(function (c) { return c.estado === "suma"; })
         .map(function (c) { return etiquetaDe(c.casilla); });
@@ -858,26 +878,29 @@
         resol[c.casilla] = esContacto(c) ? (U.contactos[c.casilla] || []).map(function (i) { return c.opciones[i].valor; }) : U.elige[c.casilla];
       });
       U.clave = U.clave || claveNueva();
-      U.enviando = true; U.errorEnvio = ""; pintarUnir();
+      U.enviando = true; U.errorEnvio = ""; pintar();
       api(API + "/" + encodeURIComponent(st.dato.id) + "/unir", { method: "POST",
         body: JSON.stringify(Object.assign({ otra: U.otra.Id, queda: r.queda.id, resoluciones: resol, clave: U.clave }, U.aviso ? { aviso: U.aviso } : {})) }).then(function (res) {
-        if (!res || res.estado !== "unida") { U.enviando = false; U.errorEnvio = "La respuesta del servidor no confirma que se unió. Abre la ficha y mira cómo quedó antes de repetirlo."; return pintarUnir(); }
+        if (!res || res.estado !== "unida") { U.enviando = false; U.errorEnvio = "La respuesta del servidor no confirma que se unió. Abre la ficha y mira cómo quedó antes de repetirlo."; return pintar(); }
         location.replace("/personas/" + encodeURIComponent(r.queda.id) + "?hecho=unir" + colaSinSesion(res));
       }, function (err) {
-        U.enviando = false; U.errorEnvio = textoDeEscritura(err); pintarUnir();
+        U.enviando = false; U.errorEnvio = textoDeEscritura(err); pintar();
       });
     }
 
     function irBorrar() {
       B = { rev: null, cargando: true, error: "", clave: claveNueva(), enviando: false, borrada: false, devuelta: false, nombre: nombreDe(st.dato), puedeReintentar: false };
+      U = null;
       modo = "borrar"; mensajeHecho = ""; pintar();
+      var esta = B;
       api(API + "/" + encodeURIComponent(st.dato.id) + "/borrar/revisar").then(function (r) {
+        if (B !== esta || modo !== "borrar") return;            // ya se cerró la caja
         B.cargando = false;
         if (!r || typeof r.puede !== "boolean" || !Array.isArray(r.paradas)) { B.error = "La respuesta del servidor no se entendió."; return pintar(); }
         B.rev = r;
         modo = r.puede ? "borrar" : "noSeBorra";
         pintar();
-      }, function (err) { B.cargando = false; B.error = textoDeFallo(err); pintar(); });
+      }, function (err) { if (B !== esta || modo !== "borrar") return; B.cargando = false; B.error = textoDeFallo(err); pintar(); });
     }
     function confirmarBorrar() {
       if (B.enviando) return;
@@ -908,54 +931,57 @@
     }
 
     // Las vistas de borrar (la ficha misma sigue en `pintar`).
-    function pintarPieza2() {
-      if (modo === "unir") return pintarUnir();
-      var id = st.dato.id, nombre = B ? B.nombre : nombreDe(st.dato), nodos = [];
-      if (modo === "borrar") {
-        nodos.push(volverLink("‹ Ficha", volverFicha));
-        if (B.cargando) nodos.push(h("p", { class: "mudo", texto: "Revisando…" }));
+    // La caja de «Borrar», dentro de la ficha: revisando, la pregunta (sin paradas), las razones (con paradas), borrando o un error.
+    function cajaBorrar() {
+      var nombre = B ? B.nombre : nombreDe(st.dato), nodos = [];
+      function cerrarCaja(texto_) { return h("button", { type: "button", class: "btn", disabled: B.enviando, texto: texto_, onclick: volverFicha }); }
+      if (modo === "noSeBorra") {
+        var paradas = (B && B.rev && B.rev.paradas) || [];
+        // Las razones que se arreglan uniendo: tener plata a su favor y una reserva por venir (pasan a la ficha que queda).
+        var uniendo = paradas.some(function (p) { return p.motivo === "credito_a_favor" || p.motivo === "reserva_por_venir"; });
+        nodos.push(h("div", {}, [h("b", { texto: "Todavía no se puede borrar a «" + nombre + "»." }), " Estas son las razones:"]));
+        nodos.push(h("ul", { class: "razones" }, paradas.map(function (p) { return h("li", { texto: BORR_FRASES[p.motivo] || PARADA_GENERAL }); })));
+        if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
+        nodos.push(h("div", { class: "fila-cab" }, [uniendo && !SOLO_VER ? h("button", { type: "button", class: "btn prim", texto: "Unir con otra…", onclick: irUnir }) : null,
+          cerrarCaja("No, dejarla")]));
+      } else {
+        if (B.cargando) nodos.push(h("p", { class: "mudo", role: "status", texto: "Revisando…" }));
         else if (B.rev && B.rev.puede) {
           var cu = B.rev.cuelga || {};
-          nodos.push(h("section", { class: "caja" }, [h("h2", { texto: "Borrar" }),
-            h("p", { texto: "¿Borrar a «" + nombre + "»?" }),
-            h("p", { class: "mudo", texto: "Va a desaparecer de la lista y de todos lados. No se pierde nada: queda guardada y la puedes devolver. Sus sesiones y pagos viejos siguen como están." }),
-            h("p", { class: "mudo", texto: "Tiene: " + [cuentaDe(cu.visitas, "visita", "visitas"), cuentaDe(cu.reservas, "reserva", "reservas"), cuentaDe(cu.pagos, "pago", "pagos"), cuentaDe(cu.mensajes, "mensaje", "mensajes")].join(", ") + "." })]));
+          nodos.push(h("div", {}, [h("b", { texto: "¿Borrar a «" + nombre + "»?" }),
+            " Va a desaparecer de la lista y de todos lados. No se pierde nada: queda guardada y la puedes devolver. Sus sesiones y pagos viejos siguen como están."]));
+          nodos.push(h("div", { class: "mudo", texto: "Tiene: " + [cuentaDe(cu.visitas, "visita", "visitas"), cuentaDe(cu.reservas, "reserva", "reservas"), cuentaDe(cu.pagos, "pago", "pagos"), cuentaDe(cu.mensajes, "mensaje", "mensajes")].join(", ") + "." }));
         }
         if (B.enviando) nodos.push(h("p", { class: "mudo", role: "status", texto: "Borrando… No cierres ni toques nada hasta que termine." }));
         if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
-        // Revisar falló: «Volver a intentar» repite la revisión. Borrar falló y el servidor (o la red) dice que se puede repetir: se repite con la misma clave.
-        if (B.error && !B.rev && !B.cargando) nodos.push(h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn prim", texto: "Volver a intentar", onclick: irBorrar })]));
-        if (B.rev && B.rev.puede) nodos.push(h("div", { class: "fila-cab" }, [
-          h("button", { type: "button", class: "btn prim rojo", disabled: B.enviando, texto: B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar }),
-          h("button", { type: "button", class: "btn", disabled: B.enviando, texto: "No, dejarla", onclick: volverFicha })]));
-      } else if (modo === "noSeBorra") {
-        var paradas = (B && B.rev && B.rev.paradas) || [];
-        nodos.push(volverLink("‹ Ficha", volverFicha));
-        nodos.push(h("h1", { texto: "Todavía no se puede borrar a «" + nombre + "»." }));
-        nodos.push(h("p", { class: "mudo", texto: "Estas son las razones:" }));
-        paradas.forEach(function (p) { nodos.push(h("div", { class: "aviso", texto: BORR_FRASES[p.motivo] || PARADA_GENERAL })); });
+        var botones = [];
+        if (B.error && !B.rev && !B.cargando) botones.push(h("button", { type: "button", class: "btn prim", texto: "Volver a intentar", onclick: irBorrar }));
+        if (B.rev && B.rev.puede) botones.push(h("button", { type: "button", class: "btn prim rojo", disabled: B.enviando, texto: B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar }));
+        botones.push(cerrarCaja(B.rev && B.rev.puede ? "No, dejarla" : "Cerrar"));
+        nodos.push(h("div", { class: "fila-cab" }, botones));
+      }
+      return h("section", { class: "caja caja-borrar", role: "group", "aria-label": "Borrar la ficha" }, nodos);
+    }
+    // Ya borrada: la ficha no se muestra más; queda lo que pasó, con «Deshacer».
+    function pintarBorrada() {
+      var id = st.dato.id, nombre = B.nombre, nodos = [h("a", { class: "volver", href: "/personas", texto: "‹ Personas" })];
+      if (B.devuelta) {
+        nodos.push(h("div", { class: "aviso-ok", role: "status", texto: "Devuelta «" + nombre + "». Vuelve a salir en la lista, con su mismo número de ficha." }));
+        nodos.push(h("div", { class: "fila-cab" }, [h("a", { class: "btn", href: "/personas/" + encodeURIComponent(id), texto: "Abrir la ficha" }),
+          h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
+      } else {
+        nodos.push(h("div", { class: "aviso-ok", role: "status", texto: "Borrada «" + nombre + "». Ya no sale en la lista." }));
+        if (B.enviando) nodos.push(h("p", { class: "mudo", role: "status", texto: "Deshaciendo el borrado… No toques nada hasta que termine." }));
         if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
-        // Sin «Unir con otra…» aquí: unir no quita estas razones (las de crédito y reserva se quedan con la ficha que queda,
-        // y la que sobra queda unida, que es la parada 5). Lo que sí sirve de unir es quitar una ficha repetida de la lista.
-      } else if (modo === "borrada") {
-        if (B.devuelta) {
-          nodos.push(h("div", { class: "aviso-ok", role: "status", texto: "Devuelta «" + nombre + "». Vuelve a salir en la lista, con su mismo número de ficha." }));
-          nodos.push(h("div", { class: "fila-cab" }, [h("a", { class: "btn", href: "/personas/" + encodeURIComponent(id), texto: "Abrir la ficha" }),
-            h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
-        } else {
-          nodos.push(h("div", { class: "aviso-ok", role: "status", texto: "Borrada «" + nombre + "». Ya no sale en la lista." }));
-          if (B.enviando) nodos.push(h("p", { class: "mudo", role: "status", texto: "Deshaciendo el borrado… No toques nada hasta que termine." }));
-          if (B.error) nodos.push(h("div", { class: "error", role: "alert", texto: B.error }));
-          nodos.push(h("div", { class: "fila-cab" }, [
-            h("button", { type: "button", class: "btn", disabled: B.enviando, texto: "Deshacer", onclick: devolverBorrado }),
-            h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
-        }
+        nodos.push(h("div", { class: "fila-cab" }, [
+          h("button", { type: "button", class: "btn", disabled: B.enviando, texto: "Deshacer", onclick: devolverBorrado }),
+          h("a", { class: "btn", href: "/personas", texto: "Volver a la lista" })]));
       }
       raiz.replaceChildren.apply(raiz, nodos);
     }
     function claveNueva() { return "p" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12); }
 
-    window.addEventListener("beforeunload", function (e) { if (cambiados().length || st.enviando) { e.preventDefault(); e.returnValue = ""; } });
+    window.addEventListener("beforeunload", function (e) { if (cambiados().length || st.enviando || (mer.elige && (mer.elige.nota || mer.elige.canal || mer.elige.dicho_el))) { e.preventDefault(); e.returnValue = ""; } });
     cerrar.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); });
     document.querySelectorAll("a[href]").forEach(function (a) { if (a !== cerrar) a.addEventListener("click", function (e) { if (cambiados().length && !window.confirm("Hay cambios sin guardar en esta ficha. ¿Descartarlos?")) e.preventDefault(); }); });
 
@@ -973,6 +999,10 @@
       }, function (err) { fallaCarga(err); }).catch(function (err) { fallaCarga(err); });
     }
     function fallaCarga(err) {
+      if (err && err.status === 404) {
+        return raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }),
+          h("div", { class: "aviso con-boton", role: "alert" }, [h("span", { texto: "Esa ficha no existe." }), h("a", { class: "btn prim", href: "/personas", texto: "Volver a Personas" })]));
+      }
       raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "error", role: "alert", texto: "No se pudo abrir la ficha (" + textoDeError(err) + ")." }),
         h("div", { class: "fila-cab" }, [h("button", { type: "button", class: "btn", texto: "Reintentar", onclick: cargarFicha })]));
     }
@@ -1132,7 +1162,7 @@
     var cuadro = h("div", { class: "col" });
     var contar = h("button", { type: "button", class: "btn", texto: "Volver a contar", onclick: function () { cargar(); } });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Qué habría hecho" })]),
-      h("p", { class: "mudo", texto: "La entrada de Natalia todavía no escribe en ninguna ficha: recibe cada dato, decide y lo anota. Cada dato se cuenta por separado, contra las fichas que hay hoy: con la entrada encendida, un dato puede cambiar lo que pasa con el siguiente." }),
+      h("p", { class: "mudo", texto: "Esta cuenta mira cada dato que ha recibido la entrada de Natalia y dice qué haría con él hoy. No cambia ninguna ficha. Cada dato se cuenta por separado, contra las fichas que hay hoy: un dato que entra de verdad puede cambiar lo que pasa con el siguiente." }),
       cuadro, h("div", { class: "fila-cab" }, [contar]));
     function renglon(r, sub) {
       var frase = r && typeof r.frase === "string" ? r.frase : "";

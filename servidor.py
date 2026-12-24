@@ -113,8 +113,8 @@ mira ANTES del cuerpo y de NocoDB: sin ella, con otra o con la variable vacía, 
 Escribe solo los 12 campos de `personas_memoria.MEMORIA_CAMPOS` (no identidad), con la puerta de la edición del portal
 (`personas.editar_memoria_de_natalia`). Respuestas y escrituras: `contrato_dorado/memoria.json`. Nadie la llama todavía (P8a-2).
 
-LAS PANTALLAS (pieza 1 de `disenos/personas-interfaz/NOTAS.md`, `personas_pagina.py` y `pagina/`): `GET /entrar-personas?c=<boleto>` (canjea el
-boleto de Sesiones y pone la cookie `personas_sesion`), `GET /`, `/personas` y `/personas/<id>` (el armazón, con cookie), `/ui/personas.js`
+LAS PANTALLAS (pieza 1 de `disenos/personas-interfaz/NOTAS.md`, `personas_pagina.py` y `pagina/`): `GET /entrar-personas?c=<boleto>[&a=…&id=…]`
+(canjea el boleto de Credenciales, pone la cookie `personas_sesion` y abre la página pedida), `GET /`, `/personas` y `/personas/<id>` (el armazón, con cookie), `/ui/personas.js`
 y `/ui/personas.css` (sin cookie, sin datos) y `/ui/api/portal-personas…` (la lista y la ficha por GET y `…/<id>/editar` por POST: la
 misma lógica del portal, detrás de la COOKIE y no de la llave del portal; las demás rutas del portal dan 404 ahí). Variables: CREDENCIALES_CANJE_URL,
 CREDENCIALES_LLAVE_SERVICIO, PERSONAS_LLAVE_SESION y RAILWAY_SERVICE_CREDENCIALES_URL (los enlaces de la barra de arriba; «Salir» es
@@ -267,9 +267,9 @@ ERROR_EQUIPO_SIN_LLAVES = {"ok": False, "error": "llaves de lectura del equipo s
 ERROR_IDENTIDAD = {"error": "identidad de portal ausente o no corresponde a la ruta"}
 # Las pantallas (`personas_pagina.py`): textos de la puerta de la cookie, para quien ve la pantalla.
 ERROR_UI_SIN_CONFIGURAR = {"error": "la entrada de Personas no está configurada"}
-ERROR_UI_SIN_SESION = {"error": "Entra a Personas desde Sesiones."}
+ERROR_UI_SIN_SESION = {"error": "Tu sesión se cerró."}
 ERROR_UI_SIN_CABECERA = {"error": "El pedido no vino de la pantalla de Personas. No se guardó nada."}
-ERROR_UI_SIN_NOMBRE = {"error": "Tu entrada no trae tu nombre, y sin él no se puede guardar. Vuelve a entrar desde Sesiones."}
+ERROR_UI_SIN_NOMBRE = {"error": "Tu entrada no trae tu nombre, y sin él no se puede guardar. Sal y vuelve a entrar."}
 ERROR_UI_SIN_BORRAR = {"error": "Tu acceso no incluye borrar fichas."}
 ERROR_UI_SOLO_VER = {"error": "Tienes Personas en «Solo ver»: puedes mirar, pero no cambiar nada. No se guardó nada."}
 UI_CUERPO_MAX = 1_000_000
@@ -803,7 +803,9 @@ class Manejador(BaseHTTPRequestHandler):
             return self._enviar(*personas_proveedores.lista(base, "?" in self.path))
         # Las pantallas de Personas (pieza 1): la entrada por pase, el armazón, sus archivos y las rutas `/ui/api/…` (todo detrás de la cookie).
         if ruta == personas_pagina.RUTA_ENTRADA:
-            return self._enviar_pagina(personas_pagina.entrar(consulta.get("c", "")))
+            pedido = urllib.parse.parse_qs(url.query)          # repetidos se ven: `a` o `id` dos veces no valen
+            return self._enviar_pagina(personas_pagina.entrar(consulta.get("c", ""), a=pedido.get("a", []),
+                                                              numero=pedido.get("id", [])))
         if ruta == personas_pagina.RUTA_SALIR:
             return self._enviar_pagina(personas_pagina.salir(consulta.get("t", ""), self.headers))
         if ruta.startswith(personas_pagina.UI_API):
@@ -812,13 +814,15 @@ class Manejador(BaseHTTPRequestHandler):
         if estatico is not None:
             return self._enviar_pagina(estatico)
         if personas_pagina.es_ruta_de_pagina(ruta):
-            return self._enviar_pagina(personas_pagina.pagina(ruta, self.headers))
+            return self._enviar_pagina(personas_pagina.pagina(ruta, self.headers, personas_pagina.MARCA_DE_VUELTA in consulta))
         entrada = _portal_entrada(ruta)
         if entrada is not None:
             patron, (nombre, tipo, exige_identidad), grupos = entrada
             return self._portal_lectura(nombre, tipo, exige_identidad, grupos, consulta)
         if ruta != CONFIG_RUTA:
-            return self._enviar(404, {"error": "ruta no existe"})
+            if ruta.startswith(("/api/", "/ui/")):             # lo leen programas y las propias pantallas: JSON
+                return self._enviar(404, {"error": "ruta no existe"})
+            return self._enviar_pagina(personas_pagina.no_existe(self.headers))    # lo abre una persona
         if not lucy_llave_valida(self.headers.get("X-Personas-Lectura-Llave"), LLAVE_PERSONAS_LECTURA):
             return self._enviar(401, ERROR_LLAVE)
         codigo, cuerpo = personas_lectura.config(base)
