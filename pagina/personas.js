@@ -1046,7 +1046,7 @@
       }
       acciones.push(boton(amarillo ? "Visto" : "Resuelto", function () { marcar(a.clave, false); }));
       if (SOLO_VER) acciones = [];
-      return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : "Espera por ti") + " · " + texto(a.frase) })]
+      return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : (SOLO_VER ? "Sin resolver" : "Espera por ti")) + " · " + texto(a.frase) })]
         .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, acciones)]));
     }
     function pintar() {
