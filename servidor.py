@@ -295,6 +295,7 @@ ERROR_UI_SIN_SESION = {"error": "Entra a Personas desde Sesiones."}
 ERROR_UI_SIN_CABECERA = {"error": "El pedido no vino de la pantalla de Personas. No se guardó nada."}
 ERROR_UI_SIN_NOMBRE = {"error": "Tu entrada no trae tu nombre, y sin él no se puede guardar. Vuelve a entrar desde Sesiones."}
 ERROR_UI_SIN_BORRAR = {"error": "Tu acceso no incluye borrar fichas."}
+ERROR_UI_SOLO_VER = {"error": "Tienes Personas en «Solo ver»: puedes mirar, pero no cambiar nada. No se guardó nada."}
 UI_CUERPO_MAX = 1_000_000
 
 # TABLA ÚNICA de las lecturas: patrón de ruta (el mismo texto que la App usa) -> (nombre de la lectura en `personas_portal_lectura`,
@@ -437,6 +438,20 @@ def _registrar_calculo(codigo, inicio, resultado):
 class Manejador(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+    def parse_request(self):
+        """EL PUNTO ÚNICO de «Solo ver»: un pedido que no sea GET, con una cookie de Personas que no puede cambiar, se contesta 403
+        aquí, antes de escoger la ruta. Así una ruta o un verbo nuevos nacen cerrados sin anotarlos en ningún lado. Los pedidos sin
+        cookie de Personas (los de las llaves de servicio) pasan como siempre. Una ruta GET que escriba no la cubre esta puerta."""
+        if not super().parse_request():
+            return False
+        if self.command != "GET":
+            yo = personas_pagina.persona_de_cookie(self.headers)
+            if yo is not None and not personas_pagina.puede_cambiar(yo):
+                base.estrenar_la_cuenta_de_escrituras()
+                self._enviar(403, ERROR_UI_SOLO_VER)
+                return False
+        return True
 
     def _enviar(self, codigo, cuerpo):
         # La puerta única de las respuestas de error (como `send_json` de la App): si el pedido ya escribió, el error se marca.

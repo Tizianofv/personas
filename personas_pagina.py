@@ -25,6 +25,11 @@ Variables (solo nombres): CREDENCIALES_CANJE_URL, CREDENCIALES_LLAVE_SERVICIO (l
 la cookie). Si falta una de las tres: 503 y un aviso en los registros con el nombre de la variable que falta; no se llama a nadie.
 Nada de lo que llega (boleto, cookie, cuerpo) va a registros.
 
+SOLO VER (`disenos/solo-ver/CONTRATO.md`, §3.1): el canje puede traer `personas_ver` en vez de `personas`. Con él se entra y se lee lo
+mismo; `puede_cambiar` es falso, `puede_borrar` también (aunque llegara `borrar_fichas`), `servidor.Manejador.parse_request` contesta 403
+a todo pedido con esa cookie que no sea GET, y `app.html` lleva el aviso «Solo ver», por el que el JS no pinta los botones de cambiar.
+Entre los dos permisos manda el estricto: si llegaran juntos, es solo ver.
+
 LA BARRA DE ARRIBA (`disenos/barra-interfaz/CONTRATO.md`): `barra_cliente.py` (copia de la pieza común) le pide a Credenciales
 `POST /barra` los programas de la persona de la cookie; `barra` la arma en `app.html`. Si no se saben, salen «Inicio» y «Personas».
 «Salir» es `GET /personas/salir?t=`. Las direcciones que abre el navegador salen de `RAILWAY_SERVICE_CREDENCIALES_URL`.
@@ -49,7 +54,9 @@ import barra_cliente
 registro = logging.getLogger(__name__)
 
 PERMISO = "personas"
-PERMISOS_CONOCIDOS = ("personas", "borrar_fichas")      # lo único que pasa del canje a la cookie; lo demás se descarta
+PERMISO_VER = "personas_ver"                             # «Solo ver»: entra y lee; no cambia nada
+PERMISOS_CONOCIDOS = ("personas", "personas_ver", "borrar_fichas")      # lo único que pasa del canje a la cookie; lo demás se descarta
+AVISO_SOLO_VER = '<p id="solo-ver" class="aviso" role="status">Solo ver: puedes mirar las fichas, pero no cambiar nada.</p>'
 NOMBRE_COOKIE = "personas_sesion"
 VIDA_COOKIE_S = 8 * 3600
 TOPE_CANJE_S = 5
@@ -84,9 +91,20 @@ UI_YO = UI_PREFIJO + "/api/yo"     # quién y con qué permisos: solo lo que tra
 PERMISO_BORRAR = "borrar_fichas"
 
 
+def puede_entrar(permisos) -> bool:
+    """¿Esos permisos dejan entrar a Personas? El completo o «Solo ver»."""
+    return PERMISO in permisos or PERMISO_VER in permisos
+
+
+def puede_cambiar(yo) -> bool:
+    """¿Puede cambiar algo? Solo con `personas` y sin `personas_ver`: cualquier otra cosa es no. `yo` es lo de `persona_de_cookie`."""
+    permisos = (yo or {}).get("permisos") or []
+    return PERMISO in permisos and PERMISO_VER not in permisos
+
+
 def puede_borrar(yo) -> bool:
-    """¿La cookie trae el permiso de borrar? `yo` es lo que devuelve `persona_de_cookie`."""
-    return PERMISO_BORRAR in ((yo or {}).get("permisos") or [])
+    """¿La cookie trae el permiso de borrar, y puede cambiar? `yo` es lo que devuelve `persona_de_cookie`."""
+    return puede_cambiar(yo) and PERMISO_BORRAR in yo["permisos"]
 
 
 class Respuesta(NamedTuple):
@@ -116,7 +134,7 @@ def emitir_cookie(datos: dict, llave: str, ahora: float | None = None) -> str:
 
 
 def leer_cookie(valor: str | None, llave: str, ahora: float | None = None) -> dict | None:
-    """Los datos de la cookie, o None si falta, no está firmada con esta llave, venció o no tiene el permiso `personas`."""
+    """Los datos de la cookie, o None si falta, no está firmada con esta llave, venció o no tiene `personas` ni `personas_ver`."""
     ahora = time.time() if ahora is None else ahora
     if not valor or "." not in valor or not llave:
         return None
@@ -130,7 +148,7 @@ def leer_cookie(valor: str | None, llave: str, ahora: float | None = None) -> di
         return None
     if not isinstance(datos, dict) or ahora >= vence:
         return None
-    if PERMISO not in (datos.get("permisos") or []):
+    if not puede_entrar(datos.get("permisos") or []):
         return None
     return datos
 
@@ -164,7 +182,7 @@ def _firma_limpia(nombre) -> str:
 
 
 def entrar(codigo: str, ahora: float | None = None) -> Respuesta:
-    """Respuesta de `GET /entrar-personas?c=…`: 302 con cookie si el boleto da el permiso `personas`; si no, 401 o 403."""
+    """Respuesta de `GET /entrar-personas?c=…`: 302 con cookie si el boleto da `personas` o `personas_ver`; si no, 401 o 403."""
     base = os.environ.get(VARIABLE_CANJE, "")
     llave_canje = os.environ.get(VARIABLE_LLAVE_CANJE, "")
     llave = os.environ.get(VARIABLE_LLAVE, "")
@@ -176,9 +194,11 @@ def entrar(codigo: str, ahora: float | None = None) -> Respuesta:
     if datos is None:
         return _solo_texto(401, "el boleto no sirve")
     permisos = datos.get("permisos")
-    if not isinstance(permisos, list) or PERMISO not in permisos:
+    if not isinstance(permisos, list) or not puede_entrar(permisos):
         return _solo_texto(403, "tu acceso no incluye Personas")
     identidad = {"permisos": [p for p in PERMISOS_CONOCIDOS if p in permisos]}
+    if PERMISO_VER in permisos:
+        identidad["permisos"] = [PERMISO_VER]          # a la cookie de «Solo ver» no pasa nada que permita cambiar
     nombre = _firma_limpia(datos.get("nombre"))
     if nombre:
         identidad["nombre"] = nombre
@@ -268,7 +288,8 @@ def pagina(ruta: str, cabeceras) -> Respuesta:
         publica = barra_cliente.direccion_publica()
         cuerpo = _plantilla("sin_entrada.html").replace("{{sesiones}}", html.escape(publica + "/") if publica else "")
         return Respuesta(401, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {})
-    cuerpo = _plantilla("app.html").replace("{{barra}}", barra(yo.get("tecnico_id")))
+    aviso = "" if puede_cambiar(yo) else AVISO_SOLO_VER
+    cuerpo = _plantilla("app.html").replace("{{solo_ver}}", aviso).replace("{{barra}}", barra(yo.get("tecnico_id")))
     return Respuesta(200, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
 
 

@@ -16,6 +16,9 @@
   // El orden de las celdas de la fila de la lista sigue el de las columnas.
 
   var raiz = document.getElementById("raiz");
+  // «Solo ver»: lo dice la página que sirvió el servidor (el aviso de arriba). Aquí solo se dejan de pintar los botones y las casillas
+  // de cambiar; quien niega el cambio es el servidor.
+  var SOLO_VER = !!document.getElementById("solo-ver");
 
   function h(tag, attrs, hijos) {
     var e = document.createElement(tag);
@@ -103,7 +106,7 @@
       espera = setTimeout(function () { st.q = entrada.value; cargar(true); }, 300);
     });
     raiz.replaceChildren(
-      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), prLink, h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
+      h("div", { class: "fila-cab" }, [h("h1", { texto: "Personas" }), h("a", { class: "btn", href: "/personas/borradas", texto: "Borradas" }), prLink, h("a", { class: "btn", href: "/personas/que-habria-hecho", texto: "Qué habría hecho" }), SOLO_VER ? null : h("a", { class: "btn prim", href: "/personas/nueva", texto: "+ Nueva persona" })]),
       h("div", { class: "fila-cab" }, [h("label", { class: "buscador" }, [entrada]), ordenBtn, cuenta]),
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
@@ -225,10 +228,14 @@
     var mer = { elige: null, confirma: null, dudoso: false, repetir: null, mensaje: null, enviando: false };   // el cuadro Mercadeo (pieza 4a)
     var cerrar = h("a", { class: "btn", href: "/personas", texto: "Cerrar" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("p", { class: "mudo", texto: "Cargando…" }));
+    if (nueva && SOLO_VER) {
+      return raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }),
+        h("p", { class: "mudo", texto: "Con «Solo ver» no se crean personas." }));
+    }
 
     function edDesde(dato) {
       var e = dato && dato.edicion;
-      if (!e || e.disponible === false || !e.campos || typeof e.campos !== "object") return null;
+      if (SOLO_VER || !e || e.disponible === false || !e.campos || typeof e.campos !== "object") return null;      // sin casillas: se lee
       var base = {}, actual = {};
       Object.keys(e.campos).forEach(function (k) {
         var t = norm(e.base && typeof e.base[k] === "string" ? e.base[k] : "");
@@ -438,7 +445,7 @@
           h("div", { class: "fila-cab" }, [
             h("button", { type: "button", class: "btn prim", disabled: dis, texto: "Anotar", onclick: merAnotar }),
             h("button", { type: "button", class: "btn", disabled: dis, texto: "Cancelar", onclick: function () { mer.elige = null; mer.mensaje = null; pintar(); } })])]));
-      } else if (merSabido(m)) {
+      } else if (merSabido(m) && !SOLO_VER) {
         var botones = ["sin_preguntar", "si", "no", "baja"].filter(function (v) { return m.permiso !== v; }).map(function (v) {
           return h("button", { type: "button", class: v === "baja" ? "btn per-mer-baja" : "btn", disabled: st.enviando, texto: MER_PEDIR_ANOTAR[v],
             onclick: function () { mer.elige = { valor: v, canal: "", dicho_el: "", nota: "" }; mer.mensaje = null; pintar(); } });
@@ -455,7 +462,7 @@
       var hay = st.ed !== null;
       refrescarBarra();
       var avisos = [];
-      if (!hay && d.edicion && d.edicion.disponible === false && d.edicion.error) avisos.push(h("div", { class: "aviso", texto: d.edicion.error }));
+      if (!SOLO_VER && !hay && d.edicion && d.edicion.disponible === false && d.edicion.error) avisos.push(h("div", { class: "aviso", texto: d.edicion.error }));
       if (d.actividad_vieja === true) avisos.push(h("div", { class: "aviso", role: "status", texto: AVISO_ACTIVIDAD }));
       if (mensajeHecho) avisos.push(h("div", { class: "aviso-ok", role: "status", texto: mensajeHecho }));
       avisos = avisos.concat(bannerDeUnion(d));
@@ -463,7 +470,7 @@
       var sucia = cambiados().length > 0 || st.enviando;
       var botones = [];
       if (puedeBorrar) botones.push(h("button", { type: "button", class: "btn peligro", disabled: sucia, texto: "Borrar", onclick: irBorrar }));
-      botones.push(h("button", { type: "button", class: "btn", disabled: sucia, texto: "Unir con otra…", onclick: irUnir }));
+      if (!SOLO_VER) botones.push(h("button", { type: "button", class: "btn", disabled: sucia, texto: "Unir con otra…", onclick: irUnir }));
       var izq = [], der = [];
       d.grupos.forEach(function (g) { (g.titulo === "Perfil" ? der : izq).push(grupo(g)); });
       // Lo de cada lado, como la maqueta: Contacto, Proveedor, Actividad a la izquierda; Perfil y Mercadeo a la derecha.
@@ -603,7 +610,7 @@
     var HECHOS = { unir: "Unidas: quedó una sola ficha.", continuar: "Unión terminada: quedó una sola ficha.",
                    deshacer: "Unión deshecha: cada ficha volvió a estar sola.", devolver: "Devuelta. Vuelve a salir en la lista, con su mismo número de ficha." };
     var hecho = new URLSearchParams(location.search).get("hecho");
-    if (hecho && Object.prototype.hasOwnProperty.call(HECHOS, hecho)) mensajeHecho = HECHOS[hecho] + notaSinSesion(Number(new URLSearchParams(location.search).get("sinsesion")));
+    if (!SOLO_VER && hecho && Object.prototype.hasOwnProperty.call(HECHOS, hecho)) mensajeHecho = HECHOS[hecho] + notaSinSesion(Number(new URLSearchParams(location.search).get("sinsesion")));
     api("/ui/api/yo").then(function (r) {
       puedeBorrar = !!(r && Array.isArray(r.permisos) && r.permisos.indexOf("borrar_fichas") !== -1);
       if (st.dato && modo === "ficha") pintar();
@@ -652,6 +659,12 @@
           h("div", { class: "fila-cab" }, [
             h("button", { type: "button", class: "btn prim", disabled: st.enviando, texto: "Sí, deshacer la unión", onclick: function () { preguntaDeshacer = false; accion(ruta + "/unir/deshacer", { union: u.id, sobra: u.sobra }, "deshacer", yo); } }),
             h("button", { type: "button", class: "btn", disabled: st.enviando, texto: "Cancelar", onclick: function () { preguntaDeshacer = false; pintar(); } })])])];
+      }
+      if (SOLO_VER) {      // lo mismo que se ve, sin botones ni la orden de hacer algo
+        var como = u.estado === "en_curso" ? "La unión con la ficha " + otra + " quedó a medias."
+          : u.estado === "unida" ? "Esta ficha está unida con la ficha " + otra + "."
+          : u.estado === "deshaciendo" ? "Se está deshaciendo la unión con la ficha " + otra + "." : "";
+        return como ? [h("div", { class: "aviso", role: "status", texto: como })] : [];
       }
       if (u.estado === "en_curso") {
         return [h("div", { class: "aviso", role: "status", texto: "La unión con la ficha " + otra + " quedó a medias. Termínala o deshazla." }),
@@ -929,7 +942,7 @@
         if (!d || !Array.isArray(d.grupos)) throw Object.assign(new Error("ilegible"), { status: 200, data: { error: "la respuesta del servidor no se entendió" } });
         st.dato = d; st.ed = edDesde(d); pintar();
         var qp = new URLSearchParams(location.search);
-        if (!nueva && qp.has("unir")) {                 // desde «Por resolver»: la unión empezada con la otra ficha y el aviso
+        if (!nueva && !SOLO_VER && qp.has("unir")) {                 // desde «Por resolver»: la unión empezada con la otra ficha y el aviso
           irUnir();
           if (/^\d{1,9}$/.test(qp.get("unir"))) elegirOtra({ Id: Number(qp.get("unir")), nombre: "" });
           if (qp.get("aviso")) U.aviso = qp.get("aviso");
@@ -952,7 +965,7 @@
     var cuerpo = h("div", { class: "col" });
     var puedeDevolver = false;
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Borradas" })]),
-      h("p", { class: "mudo", texto: "Personas que se quitaron de la lista. No se perdió nada: cada una se puede devolver." }), avisos, cuerpo);
+      h("p", { class: "mudo", texto: "Personas que se quitaron de la lista. No se perdió nada: " + (SOLO_VER ? "quedan guardadas." : "cada una se puede devolver.") }), avisos, cuerpo);
     function devolver(f, caja) {
       api(API + "/" + encodeURIComponent(f.ficha) + "/devolver", { method: "POST", body: "{}" }).then(function (r) {
         if (!r || r.estado !== "devuelta") { avisos.replaceChildren(h("div", { class: "error", role: "alert", texto: "La respuesta del servidor no confirma que se devolvió. Recarga la lista antes de repetirlo." })); return; }
@@ -993,7 +1006,7 @@
     var st = { datos: null, error: "", mensaje: "", enviando: false, pregunta: null };
     var cuerpo = h("div", { class: "col" });
     raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Por resolver" })]),
-      h("p", { class: "mudo", texto: "Fichas que parecen ser de la misma persona. Marcar un renglón como resuelto no cambia ninguna ficha: solo hace que deje de salir aquí." }),
+      h("p", { class: "mudo", texto: "Fichas que parecen ser de la misma persona." + (SOLO_VER ? "" : " Marcar un renglón como resuelto no cambia ninguna ficha: solo hace que deje de salir aquí.") }),
       cuerpo);
     function enlace(texto_, href, prim) { return h("a", { class: "btn" + (prim ? " prim" : ""), href: href, texto: texto_ }); }
     function boton(texto_, fn) { return h("button", { type: "button", class: "btn", disabled: st.enviando, texto: texto_, onclick: fn }); }
@@ -1012,6 +1025,7 @@
         acciones.push(boton("Marcar como resuelto", function () { marcar(g.clave, false); }));
       }
       var pie = resuelto ? h("span", { class: "mudo", texto: "Resuelto" + (g.resuelto_por ? " por " + texto(g.resuelto_por) : "") }) : null;
+      if (SOLO_VER) acciones = [];
       return h("section", { class: "caja" }, [h("h2", { texto: texto(g.titulo) + (g.valor ? " · " + texto(g.valor) : "") })]
         .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, [pie].concat(acciones))]));
     }
@@ -1031,6 +1045,7 @@
         } else acciones.push(boton("Deshacer la unión", function () { st.pregunta = a.clave; pintar(); }));
       }
       acciones.push(boton(amarillo ? "Visto" : "Resuelto", function () { marcar(a.clave, false); }));
+      if (SOLO_VER) acciones = [];
       return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : "Espera por ti") + " · " + texto(a.frase) })]
         .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, acciones)]));
     }
