@@ -246,6 +246,22 @@ class U3_Fallas(_Caja):
         self.parche(mock.patch.object(base, "CAJA_TOPE_SEG", 1.5))
         self.falla_al_repartir(falla, True)
 
+    def test_la_que_vuelve_no_alcanza(self):
+        self.preparar()
+        veces = []
+
+        def al_separar(c):
+            veces.append(1)
+            if len(veces) == 2:
+                return 409, {"ok": False, "guardado": False, "motivo": "insuficiente"}
+            return self.separar_como_caja(c)
+
+        self.caja.al_separar = al_separar
+        codigo, d = self.quitar(1)
+        self.assertEqual((codigo, d["motivo"], self.estado()), (503, "credito_sin_repartir", ["deshaciendo"]), d)
+        self.assertIn("Avisa a Tiziano", d["error"])
+        self.assertEqual(self.total(), 210)
+
     def test_20_a_la_vez(self):
         self.preparar()
         salidas = []
