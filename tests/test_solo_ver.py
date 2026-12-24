@@ -107,6 +107,13 @@ class SoloVer(unittest.TestCase):
         finally:
             m.cerrar()
 
+    def test_v1b_entre_los_dos_permisos_manda_solo_ver_aunque_la_cookie_los_trajera(self):
+        for permisos in (["personas", "personas_ver"], ["personas_ver", "borrar_fichas"], ["borrar_fichas"], [], ["otro"]):
+            yo = {"permisos": permisos}
+            self.assertFalse(personas_pagina.puede_cambiar(yo), permisos)
+            self.assertFalse(personas_pagina.puede_borrar(yo), permisos)
+        self.assertTrue(personas_pagina.puede_borrar({"permisos": ["personas", "borrar_fichas"]}))
+
     def test_v2_cada_escritura_de_la_pantalla(self):
         hechas = self.hechas
         hechas.clear()
