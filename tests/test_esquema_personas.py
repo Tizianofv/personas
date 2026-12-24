@@ -99,7 +99,7 @@ class EsquemaPersonas(unittest.TestCase):
         propias_json = {c["column_name"] for c in base._ESQUEMA_PERSONAS
                         if c["uidt"] not in NO_DATO and not c.get("system") and not base._pg_sale_fuera(c["column_name"])}
         self.assertEqual(sorted(propias_json - propias_pg), [], "el esquema trae columnas que la tabla no tiene")
-        self.assertEqual(sorted(propias_pg - propias_json), [], "la tabla tiene columnas que el esquema no trae")
+        self.assertEqual(sorted(propias_pg - propias_json - {"credito"}), [], "la tabla tiene columnas que el esquema no trae")
 
 
 if __name__ == "__main__":

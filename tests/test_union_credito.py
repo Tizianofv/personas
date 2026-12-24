@@ -335,8 +335,8 @@ class U6_Pantalla(unittest.TestCase):
         return json.loads(r.stdout)
 
     def test_al_unir(self):
-        self.assertEqual(self.js('avisoDeUnirCredito({queda: 900, sobra: 0, junto: 900}, "Ana", "Ana B")'),
-                         "Crédito a favor: «Ana» tiene RD$900 y «Ana B» RD$0. Al unir se suman: la ficha que queda tendrá RD$900.")
+        self.assertEqual(self.js('avisoDeUnirCredito({queda: 900, sobra: 50, junto: 950}, "Ana", "Ana B")'),
+                         "Crédito a favor: «Ana» tiene RD$900 y «Ana B» RD$50. Al unir se suman: la ficha que queda tendrá RD$950.")
 
     def test_al_quitar(self):
         self.assertEqual(self.js('notaCredito({queda: 1, sobra: 2, credito: {queda: 0, sobra: 10, movido: 40}})'),

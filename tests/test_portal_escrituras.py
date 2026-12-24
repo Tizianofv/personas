@@ -286,6 +286,14 @@ def _sin_enlaces_que_ya_no_van(pedidos):
 ENLACES_DE_PROYECTOS = ("/links/cknlb4k94rqjqhq/", "/links/c4dwqncvgjhq4m8/")
 
 
+def _sin_lecturas_del_credito(reales, foto):
+    """Al quitar una unión Personas lee además, de cada ficha, si sigue unida (para preguntar antes a Caja) y, si ya estaba quitada, su
+    saldo. La App no lo hacía. Solo se quitan esas LECTURAS y solo cuando la foto no las trae."""
+    def nueva(q):
+        return (q.get("metodo") == "GET" and q.get("query", {}).get("fields") in ("Id,credito", "Id,unida_a") and q not in foto)
+    return [q for q in reales if not nueva(q)]
+
+
 def _sin_proyectos(x):
     if isinstance(x, dict):
         return {k: ([n for n in v if n != 6] if k == "paradas_revisadas" else _sin_proyectos(v))
@@ -367,8 +375,9 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
                     real_r, foto_r = _detalle_de_falla_de_postgres(r["respuesta"], _saldo_de_caja(f["respuesta"]))
                     self.assertEqual(esc.normalizar(real_r), foto_r)
                     self.assertEqual(_enlaces_de_sesiones(r["pedidos"]), [], "Personas no debe pedir a NocoDB el enlace persona-sesión (P5)")
-                    self.assertEqual(_sin_enlaces_de_sesiones(_sin_conversaciones(esc.normalizar(r["pedidos"]))),
-                                     _sin_enlaces_que_ya_no_van(_sin_enlaces_de_sesiones(_sin_conversaciones(f["pedidos"]))))
+                    de_la_foto = _sin_enlaces_que_ya_no_van(_sin_enlaces_de_sesiones(_sin_conversaciones(f["pedidos"])))
+                    reales = _sin_enlaces_de_sesiones(_sin_conversaciones(esc.normalizar(r["pedidos"])))
+                    self.assertEqual(_sin_lecturas_del_credito(reales, de_la_foto), de_la_foto)
 
     def test_E3_el_dia_no_entra_en_la_comparacion(self):
         """Prueba de que la foto no depende del día: un escenario que escribe la anotación de origen (`dicho_el`) corre con el día del

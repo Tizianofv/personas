@@ -265,7 +265,7 @@ class V6_Una_sola_puerta(unittest.TestCase):
                     if getattr(n, "id", getattr(n, "attr", None)) == "PG_TABLA_PERSONAS":
                         usan.add("%s:%s" % (ruta.stem, f.name))
         self.assertEqual(usan, {
-            "base:_fuente_de_personas", "base:_pg_columnas", "base:_pg_columnas_de", "base:leer_personas_pg", "base:_leer_tabla_pg",
+            "base:_fuente_de_personas", "base:_pg_columnas", "base:_pg_columnas_de", "base:_pg_sin_casilla", "base:leer_personas_pg", "base:_leer_tabla_pg",
             "base:escribir_columnas_de_ficha", "base:escribir_ficha_de_puerta",
             "personas_natalia:_columnas_visibles", "personas_natalia:_insertar", "personas_natalia:_actualizar"})
 
