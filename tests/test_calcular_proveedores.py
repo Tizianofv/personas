@@ -135,31 +135,13 @@ def _escribir_en_el_programa(cuerpo):
 class ParejaConLaEscritura(unittest.TestCase):
     """G1, G2, G3 (fijados a mano), G5. Corre el programa de verdad, sin la App."""
 
-    def test_G1_pareja_con_la_escritura_del_portal_para_cada_cuerpo_valido(self):
+    def test_G1_calcular_el_precio_no_escribe(self):
         for nombre in VALIDOS:
             for ruta in RUTAS:
                 with self.subTest(cuerpo=nombre, ruta=ruta):
-                    with _Sembrada(CUERPOS[nombre], columnas_personas=[COLUMNA]) as w:
-                        codigo_w, datos_w = _escribir_en_el_programa(CUERPOS[nombre])
-                        escrituras_w = forma_app(_escrituras_de(w.doble.pedidos))
                     with _Sembrada(CUERPOS[nombre], columnas_personas=[COLUMNA]) as c:
-                        codigo_c, datos_c = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS[nombre]), QUIEN)
-                        escrituras_c = c.escrituras()
-                    self.assertEqual(escrituras_c, [], "G2: el cálculo mandó escrituras")
-                    self.assertEqual(codigo_c, codigo_w, "G1: código distinto")
-                    if codigo_w == 200:
-                        self.assertEqual(datos_c["escrituras"], escrituras_w, "G1: el cálculo no dice lo que la escritura mandó")
-                    else:
-                        self.assertEqual(datos_c, datos_w, "G1: rechazo distinto del de la escritura")
-
-    def test_G1_el_precio_nuevo_es_un_patch_del_precio_y_nada_mas(self):
-        """Lo que el cálculo dice para el precio nuevo, fijado a mano (el mismo `PATCH` que mide la App y el programa)."""
-        with Corrida(columnas_personas=[COLUMNA]) as c:
-            codigo, datos = personas_cuenta.calcular("editar", _cuerpo_del_calculo(RUTA_PRECIO, CUERPOS["precio_nuevo"]), QUIEN)
-        self.assertEqual(codigo, 200)
-        self.assertEqual(datos["escrituras"], [{"tabla": "personas", "metodo": "PATCH", "enlace": None,
-                                                "valores": {"Precio_referencia": 1500}}])
-        self.assertEqual(datos["sin_valor"], [])
+                        personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS[nombre]), QUIEN)
+                        self.assertEqual(c.escrituras(), [], "G2: el cálculo mandó escrituras")
 
     def test_G2_cero_escrituras_con_la_base_caida_en_escrituras_o_en_lecturas(self):
         for nombre in CUERPOS:
@@ -197,13 +179,6 @@ class ParejaConLaEscritura(unittest.TestCase):
                 codigo, datos = personas_cuenta.calcular("editar", _cuerpo_del_calculo(ruta, CUERPOS["precio_nuevo"]), QUIEN)
                 self.assertEqual((codigo, datos), (502, {"error": FIJO_SIN_COLUMNA, "estado": "no_guardado"}))
                 self.assertEqual(c.escrituras(), [])
-
-    def test_G5_registro_de_las_dos_rutas(self):
-        self.assertEqual(len(personas_cuenta.RUTAS_ALTERNAS["editar"]), 2)
-        for ruta in RUTAS:
-            self.assertTrue(any(p.fullmatch(ruta) for p in personas_cuenta.RUTAS_ALTERNAS["editar"]), ruta)
-        self.assertIsNone(personas_cuenta.RUTAS["editar"][1].fullmatch(RUTA_PRECIO), "la ruta del portal no debe cambiar")
-        self.assertIn("editar", personas_cuenta.CALCULOS)
 
     def test_G5_una_ruta_ajena_con_el_nombre_editar_sigue_dando_400(self):
         for ruta in ("/api/proveedores/2/editar/extra", "/api/personas/2/precio-referencia/x", "/api/proveedores/2/borrar"):

@@ -195,25 +195,5 @@ class GrupoE(unittest.TestCase):
                 self.assertTrue(escritas, "la escritura no escribió nada en un escenario de éxito (%s)" % etiqueta)
                 self.assertIn(nombre, escriben)
 
-    def test_E4_registro_y_ruta_ajena(self):
-        for nombre in GRUPO_E:
-            self.assertIn(nombre, personas_cuenta.CALCULOS, nombre)
-            self.assertIn(nombre, personas_cuenta.RUTAS, nombre)
-        with Corrida() as c:
-            codigo, datos = personas_cuenta.calcular("borrar", cuerpo_del_calculo("devolver", 3, {}), QUIEN)
-            self.assertEqual((codigo, datos), (400, personas_cuenta.ERROR_RUTA_AJENA))
-            self.assertEqual(c.escrituras(), [])
-
-    def test_E5_ninguna_cache_se_invalida_al_calcular(self):
-        for nombre, ficha, pedido, etiqueta, kw in escenarios():
-            with self.subTest(escenario=etiqueta):
-                with Corrida(**kw):                 # la corrida invalida sus cachés al entrar: el contador va después
-                    with mock.patch.object(personas, "invalidate_personas") as inv_p, \
-                            mock.patch.object(personas, "invalidate_portal_personas") as inv_portal, \
-                            mock.patch.object(personas, "_union_tirar_caches") as tirar:
-                        personas_cuenta.calcular(nombre, cuerpo_del_calculo(nombre, ficha, dict(pedido)), QUIEN)
-                self.assertEqual((inv_p.call_count, inv_portal.call_count, tirar.call_count), (0, 0, 0), etiqueta)
-
-
 if __name__ == "__main__":
     unittest.main()

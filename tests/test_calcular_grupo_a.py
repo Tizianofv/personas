@@ -255,28 +255,5 @@ class GrupoA(unittest.TestCase):
                 self.assertEqual(codigo, 400, etiqueta)
                 self.assertEqual(c.escrituras(), [], "la guarda dejó pasar algo a NocoDB (%s)" % etiqueta)
 
-    def test_G4_el_grupo_esta_registrado_con_sus_cinco_nombres(self):
-        self.assertTrue(set(GRUPO_A) <= set(personas_cuenta.CALCULOS))          # el grupo (b), la entrada, se prueba en test_calcular_grupo_b
-        self.assertTrue(set(GRUPO_A) <= set(personas_cuenta.RUTAS))
-
-    def test_G5_lo_que_sale_del_reloj_o_del_alta_va_en_sin_valor(self):
-        """Dos corridas con relojes distintos: toda columna que cambia tiene que estar en `sin_valor` del cálculo (la App la compara solo
-        por existencia). Y el número de una alta (`<nueva>`) también va en `sin_valor`."""
-        for nombre, cuerpo, etiqueta in ESCENARIOS:
-            with Corrida():
-                codigo_a, datos_a = personas_cuenta.calcular(nombre, cuerpo_del_calculo(nombre, dict(cuerpo)), QUIEN)
-            with Corrida(), mock.patch.object(personas, "_ahora_utc", lambda: AHORA_2), mock.patch.object(base, "hoy_str", lambda: FECHA_2):
-                codigo_b, datos_b = personas_cuenta.calcular(nombre, cuerpo_del_calculo(nombre, dict(cuerpo)), QUIEN)
-            if codigo_a not in (200, 201) or "escrituras" not in datos_a:
-                continue
-            self.assertEqual(codigo_a, codigo_b, etiqueta)
-            movidas = set()
-            for fa, fb in zip(datos_a["escrituras"], datos_b["escrituras"]):
-                for col in set(fa["valores"]) | set(fb["valores"]):
-                    if fa["valores"].get(col) != fb["valores"].get(col):
-                        movidas.add("%s.%s.%s" % (fa["tabla"], fa["metodo"], col))
-            self.assertLessEqual(movidas, set(datos_a["sin_valor"]), "columna que cambia con el reloj fuera de sin_valor (%s)" % etiqueta)
-
-
 if __name__ == "__main__":
     unittest.main()

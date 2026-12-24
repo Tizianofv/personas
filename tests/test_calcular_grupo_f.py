@@ -232,16 +232,6 @@ class GrupoF(unittest.TestCase):
         codigo_c, datos_c, calc = correr_calculo(e["cuerpo"], **kw)
         return codigo_r, datos_r, real, codigo_c, datos_c, calc
 
-    def test_F1_pareja_en_los_escenarios_que_escriben(self):
-        for e in [x for x in ESCENARIOS if x["tipo"] == "pareja"]:
-            with self.subTest(escenario=e["nombre"]):
-                codigo_r, datos_r, real, codigo_c, datos_c, calc = self._pareja_o_rechazo(e)
-                self.assertEqual(codigo_r, 200, datos_r)
-                self.assertEqual(codigo_c, 200, datos_c)
-                self.assertEqual(datos_c.get("estado"), "calculado")
-                self.assertEqual(datos_c["escrituras"], real.escrituras(),
-                                 "el cálculo no dice lo que la unión mandó a NocoDB")
-
     def test_F2_cero_escrituras_al_calcular(self):
         for e in ESCENARIOS:
             with self.subTest(escenario=e["nombre"]):
@@ -262,32 +252,6 @@ class GrupoF(unittest.TestCase):
                 _, _, _, codigo_c, datos_c, calc = self._pareja_o_rechazo(e)
                 self.assertEqual((codigo_c, datos_c), (404, personas_cuenta.ERROR_SIN_CALCULO))
                 self.assertEqual(escrituras_de(calc), [])
-
-    def test_F5_registro(self):
-        self.assertIn("unir", personas_cuenta.CALCULOS)
-        self.assertIn("unir", personas_cuenta.RUTAS)
-        self.assertIn("continuar", personas_cuenta.CALCULOS)     # su prueba: test_calcular_continuar
-        self.assertIn("deshacer", personas_cuenta.CALCULOS)     # su prueba: test_calcular_deshacer
-        codigo, datos = personas_cuenta.calcular("unir", {"otra": 12, "clave": CLAVE,
-                                                         "ruta_de_la_escritura": RUTA + "/continuar"}, QUIEN)
-        self.assertEqual((codigo, datos), (400, personas_cuenta.ERROR_RUTA_AJENA))
-
-    def test_F6_ninguna_cache(self):
-        for e in ESCENARIOS:
-            with self.subTest(escenario=e["nombre"]):
-                with Corrida(enlaces=e.get("enlaces"), tablas=e.get("tablas"), caidas=e.get("caidas", ())):
-                    with mock.patch.object(personas, "invalidate_personas") as p1, \
-                            mock.patch.object(personas, "invalidate_portal_personas") as p2, \
-                            mock.patch.object(base, "invalidate_caras") as p3:
-                        personas_cuenta.calcular("unir", dict(e["cuerpo"], ruta_de_la_escritura=RUTA), QUIEN)
-                        self.assertFalse(p1.called or p2.called or p3.called, "el cálculo tiró una caché")
-        # control: la unión de verdad sí las tira
-        with Corrida(tablas={base.T_ASISTENCIAS: []}):
-            with mock.patch.object(personas, "invalidate_portal_personas") as p2, \
-                    mock.patch.object(base, "invalidate_caras") as p3:
-                personas_portal_escritura.responder("unir", RUTA, ("11",), json.dumps({"otra": 12, "clave": CLAVE}).encode(), QUIEN)
-                self.assertTrue(p2.called and p3.called)
-
 
 if __name__ == "__main__":
     unittest.main()

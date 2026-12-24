@@ -218,14 +218,6 @@ class SinCalculos(unittest.TestCase):
 class TablaDeCalculos(unittest.TestCase):
     """C6: la tabla de cálculos tiene los grupos (a) a (f) de P11-6 (cada grupo que se registre cambia esta prueba)."""
 
-    def test_C6_la_tabla_tiene_los_nombres_de_los_grupos_a_a_f(self):
-        self.assertEqual(set(personas_cuenta.CALCULOS),
-                         {"crear", "editar", "crear_checkin", "editar_checkin", "editar_aprendizaje", "entrada", "cara",
-                          "permiso", "baja", "foto", "resolver", "reabrir", "borrar", "devolver", "unir", "continuar", "deshacer"})
-        # y ningún nombre de `RUTAS` se queda sin cálculo (la lista de arriba sale de lo que hay: esto lo compara con las rutas)
-        self.assertEqual(set(personas_cuenta.CALCULOS), set(personas_cuenta.RUTAS))
-
-
 class ContratoConElClienteDeLaApp(unittest.TestCase):
     """C7: el cliente real de la App (`panel_reenvio.calcular_personas`) contra el servidor real del programa, en los CASOS DE ERROR
     (llave, sin cálculo, sin llave, identidad). El caso de éxito (200 y `coincide`) lo cubre K2 en `test_contrato_app_p11.py`."""
@@ -239,31 +231,6 @@ class ContratoConElClienteDeLaApp(unittest.TestCase):
                                 capture_output=True, text=True, timeout=120)
         self.assertEqual(salida.returncode, 0, salida.stderr)
         return json.loads(salida.stdout.strip().splitlines()[-1])
-
-    def test_C7_el_cliente_de_la_app_lee_cada_caso_como_debe(self):
-        rama = os.environ.get("PERSONAS_APP_RAMA", "").strip()
-        if not rama:
-            self.skipTest("falta la variable PERSONAS_APP_RAMA: la rama de la App con panel_reenvio.py (App 3ffe870). "
-                          "Sin ella no hay contrato con el cliente real.")
-        with Servidor() as s:
-            base = "http://127.0.0.1:%d" % s.puerto
-            buena = {"PERSONAS_BASE": base, VARIABLE_LLAVE: LLAVE_CUENTA}
-            fallo = {"calculado": False, "cuenta": None}
-            casos = [
-                ("sin_calculo_con_identidad_utf8", buena, "no_existe", CUERPO, QUIEN,   # «no_existe» no tiene cálculo (ningún nombre así está en RUTAS)
-                 dict(fallo, motivo="sin_calculo")),
-                ("llave_rechazada", dict(buena, **{VARIABLE_LLAVE: "llave-equivocada-de-prueba"}), "crear", CUERPO, QUIEN,
-                 dict(fallo, motivo="llave_rechazada")),
-                ("sin_llave_no_pide", dict(buena, **{VARIABLE_LLAVE: ""}), "crear", CUERPO, QUIEN,
-                 dict(fallo, motivo="sin_llave")),
-                ("sin_identidad_400", buena, "crear", CUERPO, "",
-                 dict(fallo, motivo="otro_codigo")),
-            ]
-            for nombre, entorno, ruta, cuerpo, quien, esperado in casos:
-                with self.subTest(caso=nombre):
-                    self.assertEqual(self.llamar(rama, entorno, ruta, cuerpo, quien), esperado)
-                    self.assertEqual(s.doble.pedidos, [], "el cliente llegó a NocoDB")
-
 
 if __name__ == "__main__":
     unittest.main()

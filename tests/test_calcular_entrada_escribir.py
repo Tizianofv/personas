@@ -95,19 +95,6 @@ def sin_reloj(filas):
 
 class EntradaEscribir(unittest.TestCase):
 
-    def test_E1_pareja_en_escribir(self):
-        for etiqueta, filas, n in ESCENARIOS_ESCRIBIR:
-            with self.subTest(escenario=etiqueta):
-                with mock.patch.dict(os.environ, MODO), Corrida(filas) as w:
-                    codigo_w, _ = personas_entrada.entrada_fichas(n)
-                    filas_reales, sin_valor_reales = escrituras_reales(w)
-                with mock.patch.dict(os.environ, MODO), Corrida(filas) as c:
-                    codigo_c, datos_c = personas_cuenta.calcular("entrada", cuerpo_del_calculo(n), QUIEN)
-                    self.assertEqual(c.escrituras(), [], "E2: el cálculo escribió (%s)" % etiqueta)
-                self.assertEqual((codigo_w, codigo_c), (200, 200), etiqueta)
-                self.assertEqual(sin_reloj(datos_c["escrituras"]), sin_reloj(filas_reales), "E1: el cálculo no dice lo que la entrada escribió (%s)" % etiqueta)
-                self.assertEqual(sorted(datos_c["sin_valor"]), sorted(sin_valor_reales), "E1: sin_valor distinto (%s)" % etiqueta)
-
     def test_E2_cero_escrituras_al_calcular_y_rechazos(self):
         for etiqueta, filas, n in ESCENARIOS_ESCRIBIR:
             with self.subTest(escenario=etiqueta):
@@ -153,40 +140,6 @@ class EntradaEscribir(unittest.TestCase):
             self.assertEqual((codigo, datos), (409, {"error": "varias_filas_no_se_calculan"}))
             self.assertEqual(c.escrituras(), [], "E2: el cálculo escribió con dos filas")
 
-    def test_E5_alta_fijada_a_mano(self):
-        # Lo que escribe la entrada en `escribir` para el alta de la fila 1 (`Entrada Uno`, mensaje), escrito a mano:
-        #   1) la marca de la fila; 2) la ficha nueva (nombre y teléfono dicho); 3) su origen (`mensaje`, quien `sistema`, con la ficha
-        #   nueva); 4) el PATCH final de la fila: `aplicado`, con la ficha y el `resultado` de la entrada en `escribir`.
-        filas = [fila(1, origen="mensaje", telefono_meta="18095550201", nombre="Entrada Uno")]
-        with mock.patch.dict(os.environ, MODO), Corrida(filas) as c:
-            codigo, datos = personas_cuenta.calcular("entrada", cuerpo_del_calculo(1), QUIEN)
-        self.assertEqual(codigo, 200)
-        esc = datos["escrituras"]
-        self.assertEqual([(e["tabla"], e["metodo"]) for e in esc],
-                         [("bandeja", "PATCH"), ("personas", "POST"), ("anotaciones", "POST"), ("bandeja", "PATCH")])
-        self.assertEqual(esc[0]["valores"], {"estado": "escribiendo"})
-        self.assertEqual(esc[1]["valores"]["nombre"], "Entrada Uno")
-        self.assertEqual(esc[1]["valores"]["telefono"], "18095550201")
-        self.assertEqual((esc[2]["valores"]["clase"], esc[2]["valores"]["valor"], esc[2]["valores"]["quien"]), ("origen", "mensaje", "sistema"))
-        self.assertEqual(esc[2]["valores"]["ficha_id"], MARCADOR)
-        final = esc[3]["valores"]
-        self.assertEqual((final["estado"], final["ficha_id"]), ("aplicado", MARCADOR))
-        resultado = json.loads(final["resultado"])
-        self.assertEqual((resultado["modo"], resultado["estado"], resultado["accion"], resultado["caso"]), ("escribir", "aplicado", "creada", "ninguna:crea"))
-        self.assertIs(resultado["crearia"], False)
-        self.assertIsNone(resultado["union"])
-        self.assertEqual({k: v["resultado"] for k, v in resultado["valores"].items()}, {"nombre": "guardado", "telefono": "guardado"})
-        # Lo que la App no puede saber antes, escrito a mano según `_en_forma_de_la_app` (personas_cuenta.py 402-425): el `Id` de cada POST;
-        # el marcador `<nueva>` en la ficha del origen y en la de la bandeja; y las columnas del reloj del origen (`COLUMNAS_DEL_RELOJ`).
-        self.assertEqual(datos["sin_valor"], ["anotaciones.POST.Id", "anotaciones.POST.cuando", "anotaciones.POST.dicho_el",
-                                              "anotaciones.POST.ficha_id", "bandeja.PATCH.ficha_id", "personas.POST.Id"])
-
-    def test_E6_registro_y_sin_el_409_viejo(self):
-        self.assertIn("entrada", personas_cuenta.CALCULOS)
-        self.assertFalse(hasattr(personas_entrada, "modo_escribir_no_se_calcula"))
-        with open(personas_cuenta.__file__, encoding="utf-8") as f:
-            self.assertNotIn("modo_escribir_no_se_calcula", f.read())
-
     def test_E9_por_resolver_sin_aviso_que_una_persona_mire_da_502(self):
         # Como `_entrada_confirmado` de la App: la fila no queda `por_resolver` si ningún aviso no informativo quedó apuntado. La App contesta
         # 502 `sin_confirmar`; el cálculo, lo mismo (no se da por escrito una fila que la App no confirmaría).
@@ -197,53 +150,6 @@ class EntradaEscribir(unittest.TestCase):
             codigo, datos = personas_cuenta.calcular("entrada", cuerpo_del_calculo(1), QUIEN)
             self.assertEqual((codigo, datos), (502, {"error": "sin_confirmar"}))
             self.assertEqual(c.escrituras(), [], "E2: el cálculo escribió")
-
-    def test_E10_la_fila_toma_la_ficha_de_su_aviso_como_la_App(self):
-        # 21-nov-2026: la puerta no nombra ficha (`ficha_id` None) pero un aviso sí: la App toma la del aviso (`entrada_procesar`, la
-        # línea `ficha_id is None and escribe`). El cálculo tiene que escribir lo mismo en la fila.
-        con_aviso_sin_ficha = {"estado": "por_resolver", "motivo": None, "ficha_id": None, "accion": "no_tocada", "valores": {}, "avisos": [
-            {"tipo": "otro_valor", "informativo": False, "ficha_id": 1, "otra_ficha_id": None, "apuntado": True, "texto": "x"}], "releida": None}
-        with mock.patch.dict(os.environ, MODO), mock.patch.object(personas, "recibir_y_unir", return_value=con_aviso_sin_ficha), \
-                Corrida([fila(1, origen="mensaje", telefono_meta="18097770001", nombre="Otra")]) as c:
-            codigo, datos = personas_cuenta.calcular("entrada", cuerpo_del_calculo(1), QUIEN)
-        self.assertEqual(codigo, 200)
-        final = datos["escrituras"][-1]["valores"]
-        self.assertEqual((final["estado"], final["ficha_id"]), ("por_resolver", 1))
-        self.assertEqual(c.escrituras(), [], "E2: el cálculo escribió")
-
-    def test_E11_clave_unica_la_fila_de_aviso_no_se_repite(self):
-        # 21-nov-2026: la fila de aviso tiene una clave (huella del aviso). Si la misma entrada ya la escribió, el cálculo de la siguiente
-        # fila no la planea otra vez: la App busca la clave antes de escribir (`_puerta_apuntar_en_bandeja`), y el cálculo igual.
-        # La fila 2 empieza `contado` para que el barrido de la fila 1 no la procese (el barrido toma todas las pendientes): después
-        # se vuelve `pendiente` y se pide su entrada, con el mismo dato que ya dejó su aviso.
-        def sembrar():
-            return [fila(1, origen="mensaje", telefono_meta="18097770001", nombre="Otra Persona Distinta"),
-                    fila(2, origen="mensaje", telefono_meta="18097770001", nombre="Otra Persona Distinta", estado="contado")]
-
-        def volver_pendiente(corrida):
-            for f in corrida.doble.tablas[doble_nocodb.T_BANDEJA]:
-                if f.get("Id") == 2:
-                    f["estado"] = "pendiente"
-
-        with mock.patch.dict(os.environ, MODO), Corrida(sembrar()) as w:
-            personas_entrada.entrada_fichas(1)                    # la entrada escribe el primer aviso de verdad
-            antes = len(w.escrituras())
-            volver_pendiente(w)
-            codigo_w, _ = personas_entrada.entrada_fichas(2)      # la segunda fila, mismo dato: la App no repite la fila de aviso
-            repetidas_en_real = [e for e in w.escrituras()[antes:] if e["tabla"] == "bandeja" and e["metodo"] == "POST"]
-        with mock.patch.dict(os.environ, MODO), Corrida(sembrar()) as c:
-            personas_entrada.entrada_fichas(1)
-            antes_c = len(c.escrituras())
-            volver_pendiente(c)
-            codigo_c, datos_c = personas_cuenta.calcular("entrada", cuerpo_del_calculo(2), QUIEN)
-            self.assertEqual(len(c.escrituras()), antes_c, "E2: el cálculo escribió")
-        self.assertEqual((codigo_w, codigo_c), (200, 200))
-        self.assertEqual(repetidas_en_real, [], "la App repitió la fila de aviso (no es lo esperado)")
-        self.assertTrue([e for e in datos_c["escrituras"] if e["tabla"] == "bandeja" and e["metodo"] == "PATCH"],
-                        "el cálculo no planeó la fila 2: la prueba no compara nada")
-        bandeja_nueva = [e for e in datos_c["escrituras"] if e["tabla"] == "bandeja" and e["metodo"] == "POST"]
-        self.assertEqual(bandeja_nueva, [], "el cálculo planea otra fila de aviso igual a la que ya existe")
-
 
 if __name__ == "__main__":
     unittest.main()

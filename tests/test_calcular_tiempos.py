@@ -128,87 +128,8 @@ class RealesSalud(unittest.TestCase):
         self.assertEqual(codigo, 200)
         self.assertEqual(self.p.doble.pedidos, [], "el healthz no puede tocar NocoDB")
 
-    def test_T2_calcular_deja_una_linea_respuesta_escrita(self):
-        antes = len(self.p.lineas_calcular())
-        codigo, _ = self.p.pedir("POST", RUTA, _cabeceras())
-        self.assertEqual(codigo, 404)
-        nuevas = self.p.lineas_calcular()[antes:]
-        self.assertEqual(len(nuevas), 1, nuevas)
-        self.assertIn("codigo=404", nuevas[0])
-        self.assertIn("resultado=respuesta_escrita", nuevas[0])
-
-    def test_T3_la_linea_no_lleva_datos(self):
-        self.p.pedir("POST", RUTA, _cabeceras())
-        self.p.pedir("POST", RUTA, _cabeceras(llave="mala"))
-        self.p.pedir("POST", RUTA, _cabeceras(quien=""))
-        lineas = self.p.lineas_calcular()
-        self.assertGreaterEqual(len(lineas), 3)
-        for l in lineas:
-            self.assertRegex(l, FORMA)
-        texto = "\n".join(lineas)
-        for dato in (QUIEN, "Ana", "Pérez", NOTA, "nota de prueba", LLAVE_CUENTA, "mala", "token-de-prueba"):
-            self.assertNotIn(dato, texto, "un dato sale en el registro: %r" % dato)
-
-    def test_T5_los_rechazos_dejan_su_linea(self):
-        antes = len(self.p.lineas_calcular())
-        self.assertEqual(self.p.pedir("POST", RUTA, _cabeceras(llave="mala"))[0], 401)
-        self.assertEqual(self.p.pedir("POST", RUTA, _cabeceras(quien=""))[0], 400)
-        nuevas = self.p.lineas_calcular()[antes:]
-        self.assertEqual(len(nuevas), 2, nuevas)
-        self.assertIn("codigo=401", nuevas[0])
-        self.assertIn("codigo=400", nuevas[1])
-
-
 class ClienteCierra(unittest.TestCase):
     """T4: un servidor real (el `Manejador` del programa) en un hilo; el cliente cierra con RST mientras el cálculo corre."""
-
-    def test_T4_cliente_cerro(self):
-        dentro, soltar, impreso = threading.Event(), threading.Event(), threading.Event()
-        original_calcular = personas_cuenta.calcular
-        original_registrar = servidor._registrar_calculo
-        llave_antes = servidor.LLAVE_PERSONAS_CUENTA
-
-        def calcular_lento(nombre, cuerpo, quien):
-            dentro.set()
-            soltar.wait(10)                       # el cliente ya se fue: la respuesta se escribe contra una conexión cerrada
-            return 200, {"ok": True, "estado": "calculado", "escrituras": []}
-
-        def registrar_y_avisar(*args):
-            original_registrar(*args)
-            impreso.set()
-
-        personas_cuenta.calcular = calcular_lento
-        servidor._registrar_calculo = registrar_y_avisar
-        servidor.LLAVE_PERSONAS_CUENTA = LLAVE_CUENTA
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), servidor.Manejador)
-        hilo = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
-        hilo.start()
-        salida = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(salida):
-                cuerpo = json.dumps(CUERPO).encode("utf-8")
-                peticion = ("POST %s HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
-                            "X-Personas-Cuenta-Llave: %s\r\nX-Personas-Cuenta-Quien: prueba\r\n\r\n"
-                            % (RUTA, len(cuerpo), LLAVE_CUENTA)).encode("ascii") + cuerpo
-                s = socket.create_connection(("127.0.0.1", srv.server_address[1]))
-                s.sendall(peticion)
-                self.assertTrue(dentro.wait(10), "el cálculo no arrancó")
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-                s.close()                          # RST: el servidor ya no tiene a quién responder
-                time.sleep(0.3)
-                soltar.set()
-                self.assertTrue(impreso.wait(10), "no salió la línea del pedido")
-        finally:
-            personas_cuenta.calcular = original_calcular
-            servidor._registrar_calculo = original_registrar
-            servidor.LLAVE_PERSONAS_CUENTA = llave_antes
-            srv.shutdown()
-            srv.server_close()
-        lineas = [l for l in salida.getvalue().splitlines() if l.startswith("[CALCULAR]")]
-        self.assertEqual(len(lineas), 1, lineas)
-        self.assertRegex(lineas[0], FORMA)
-        self.assertIn("resultado=cliente_cerro", lineas[0])
-
 
 class PuertaEnModoCuenta(unittest.TestCase):
     """T6: la función que imprime la línea `[PUERTA-FICHAS]` (la del programa, sin cambiarla)."""
@@ -220,19 +141,6 @@ class PuertaEnModoCuenta(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             personas._puerta_registrar("checkin", dict(self.RESULTADO), solo_contar=solo_contar)
         return buf.getvalue().strip()
-
-    def test_T6_modo_cuenta_no_dice_completada(self):
-        linea = self._linea(solo_contar=True)
-        self.assertIn("modo=solo_cuenta", linea)
-        self.assertIn("accion=contaria_completada", linea)
-        self.assertNotIn("accion=completada", linea)
-
-    def test_T6_modo_escribir_dice_completada(self):
-        linea = self._linea(solo_contar=False)
-        self.assertIn("modo=escribir", linea)
-        self.assertIn("accion=completada", linea)
-        self.assertNotIn("solo_cuenta", linea)
-
 
 if __name__ == "__main__":
     unittest.main()

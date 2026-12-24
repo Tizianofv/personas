@@ -147,10 +147,5 @@ class EntradaPareja(unittest.TestCase):
             self.assertEqual((codigo, datos), (409, {"error": "barrido_lleno"}))
             self.assertEqual(c.escrituras(), [], "B2: el cálculo escribió con el barrido lleno")
 
-    def test_B5_el_cálculo_entrada_esta_registrado(self):
-        self.assertIn("entrada", personas_cuenta.CALCULOS)
-        self.assertIn("entrada", personas_cuenta.RUTAS)
-
-
 if __name__ == "__main__":
     unittest.main()

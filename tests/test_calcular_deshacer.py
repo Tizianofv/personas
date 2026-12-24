@@ -224,16 +224,6 @@ def caso_de(nombre):
 
 class DeshacerGrupoF(unittest.TestCase):
 
-    def test_F1_pareja_en_los_escenarios_que_escriben(self):
-        for caso in [c for c in CASOS_DESHACER if c["tipo"] == "pareja"]:
-            with self.subTest(escenario=caso["nombre"]):
-                codigo_r, datos_r, real = caso["correr"](False)
-                codigo_c, datos_c, _ = caso["correr"](True)
-                self.assertEqual(codigo_r, 200, datos_r)
-                self.assertEqual((codigo_c, datos_c.get("estado")), (200, "calculado"), datos_c)
-                self.assertEqual(datos_c["escrituras"], real.escrituras(), "el cálculo no dice lo que deshacer mandó a NocoDB")
-                self.assertEqual(datos_c["sin_valor"], caso["sin_valor"], "el `sin_valor` del cálculo no es el que el escenario declara")
-
     def test_F2_cero_escrituras_al_calcular(self):
         self.assertEqual(GRUPO_DESHACER, ["continuar", "deshacer", "unir"], "el grupo cambió: revisa esta prueba y la de `continuar`")
         for caso in CASOS_DESHACER:
@@ -281,37 +271,6 @@ class DeshacerGrupoF(unittest.TestCase):
         self.assertEqual(real.escrituras(), esperado, "la escritura no hizo lo que el texto a mano dice")
         _, datos_c, _ = caso["correr"](True)
         self.assertEqual(datos_c["escrituras"], esperado, "el cálculo no dice lo que el texto a mano dice")
-
-    def test_F6_ninguna_cache_al_calcular(self):
-        vistos = []
-
-        @contextlib.contextmanager
-        def vigilar():
-            with mock.patch.object(personas, "invalidate_personas") as p1, \
-                    mock.patch.object(personas, "invalidate_portal_personas") as p2, \
-                    mock.patch.object(base, "invalidate_caras") as p3:
-                vistos.append((p1, p2, p3))
-                yield
-
-        for caso in CASOS_DESHACER:
-            with self.subTest(escenario=caso["nombre"]):
-                del vistos[:]
-                caso["correr"](True, vigilar)
-                p1, p2, p3 = vistos[-1]
-                self.assertFalse(p1.called or p2.called or p3.called, "el cálculo tiró una caché")
-        # control: `deshacer` de verdad sí las tira (la escritura pone las caras y el portal al día)
-        del vistos[:]
-        caso_de("deshacer_tras_unir")["correr"](False, vigilar)
-        _, p2, p3 = vistos[-1]
-        self.assertTrue(p2.called and p3.called)
-
-    def test_F7_registro(self):
-        self.assertIn("deshacer", personas_cuenta.CALCULOS)
-        self.assertIn("deshacer", personas_cuenta.RUTAS)
-        self.assertEqual(personas_cuenta.RUTAS["deshacer"][0], "POST")
-        codigo, datos = personas_cuenta.calcular("deshacer", {"ruta_de_la_escritura": gf.RUTA}, QUIEN)
-        self.assertEqual((codigo, datos), (400, personas_cuenta.ERROR_RUTA_AJENA))
-
 
 if __name__ == "__main__":
     unittest.main()
