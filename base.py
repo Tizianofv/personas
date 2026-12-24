@@ -354,6 +354,60 @@ def _pg_valor(v):
     return v
 
 
+# ---------- El saldo de crédito: lo dice Caja (paso 2 de `disenos/credito-a-caja`, 24-dic-2026) ----------
+# Lo que se LEE como `credito` de una ficha sale de la vista de Caja `caja_credito_saldo`, no de la casilla `personas.credito`.
+# Una ficha unida no tiene fila en la vista (su saldo está en la ficha de la que cuelga): se lee 0. Si la vista no está, no se
+# puede leer o no trae a una ficha no unida, se lee `CREDITO_NO_SE_SABE`: un texto, para que quien lo tome por número falle
+# (`float()` levanta) en vez de leer 0. La casilla se sigue ESCRIBIENDO cuando Natalia lo pide (`personas_natalia.credito`).
+PG_VISTA_CREDITO = "caja_credito_saldo"
+CREDITO_NO_SE_SABE = "no se sabe"
+CREDITO_TOPE_MS = 5000                  # tope de una lectura que pasa por la vista (número de diseño, no medido)
+_PG_DONDE_CREDITO = "(credito,"
+
+
+def credito_leido(v):
+    """El `credito` de una fila leída con `leer_con_credito`, como sale de Personas."""
+    return CREDITO_NO_SE_SABE if v is None else _pg_valor(v)
+
+
+def _fuente_de_personas(con_vista):
+    """`personas` con la columna `credito` reemplazada por el saldo de la vista (o por nulo, si no se puede leer la vista)."""
+    from psycopg import sql
+    columnas = [sql.SQL("p.{}").format(sql.Identifier(c)) for c in _pg_columnas() if c != "credito"]
+    tabla = _tabla_sql(PG_TABLA_PERSONAS)
+    union = sql.SQL("")
+    saldo = sql.SQL("NULL::numeric")
+    if con_vista:
+        union = sql.SQL(" LEFT JOIN {} s ON s.persona_id = p.id").format(_tabla_sql(PG_VISTA_CREDITO))
+        saldo = sql.SQL("CASE WHEN p.unida_a IS NOT NULL AND p.unida_a <> 0 THEN 0 ELSE s.saldo END")
+    return sql.SQL("(SELECT {}, {} AS credito FROM {} p{}) AS personas").format(
+        sql.SQL(", ").join(columnas), saldo, tabla, union)
+
+
+def leer_con_credito(con, consultar, exige=False):
+    """`consultar(cur, fuente)` hace sus SELECT sobre `fuente`, que es `personas` con `credito` = saldo de Caja. Si la vista no
+    contesta, se repite con `credito` nulo (quien arma la fila lo pasa por `credito_leido`). Con `exige` (la consulta filtra por
+    crédito) no se repite: levanta. Si la conexión se rompió, levanta siempre. En una conexión sin autocommit no cierra la
+    transacción de quien llama."""
+    import psycopg
+    if not con.autocommit and con.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+        con.execute("SELECT 1")             # abre la transacción de quien llama: lo de abajo queda como punto de retorno
+    try:
+        with con.transaction(), con.cursor() as cur:
+            cur.execute("SELECT current_setting('statement_timeout')")
+            antes = cur.fetchone()[0]
+            cur.execute("SELECT set_config('statement_timeout', %s, true)", ("%dms" % CREDITO_TOPE_MS,))
+            salida = consultar(cur, _fuente_de_personas(True))
+            cur.execute("SELECT set_config('statement_timeout', %s, true)", (antes,))
+            return salida
+    except psycopg.Error as e:
+        if exige or con.broken:
+            raise
+        print("[warn] no se pudo leer el saldo de crédito de Caja (%s)" % type(e).__name__)
+    with con.transaction(), con.cursor() as cur:
+        return consultar(cur, _fuente_de_personas(False))
+
+
 def _pg_condicion(where, cols, vivas):
     """`(campo,op,valor)` unidos todos por `~and` o todos por `~or`, con los operadores que usa Personas. Lo que no encaja levanta:
     no se manda a NocoDB ni se adivina. Devuelve `(condicion SQL, valores)`; los valores van como parámetros, nunca pegados."""
@@ -426,14 +480,32 @@ def _leer_tabla_pg(nombre, id_una, query):
         tabla = sql.SQL("{}.{}").format(sql.Identifier(PG_ESQUEMA), sql.Identifier(nombre))
         vivas = sql.SQL("{} IS NOT TRUE").format(sql.Identifier("__nc_deleted"))
         conexion = _pg_conexion()
-        if una:
+        donde_credito = _PG_DONDE_CREDITO in str(query.get("where") or "")
+        con_credito = nombre == PG_TABLA_PERSONAS and ("credito" in columnas or donde_credito)
+
+        def leer(consultar):
+            """Corre `consultar(cur, fuente)`; `fuente` trae el saldo de Caja si la consulta pide o filtra `credito`."""
+            if con_credito:
+                return leer_con_credito(conexion, consultar, exige=donde_credito)
             with conexion.cursor() as cur:
+                return consultar(cur, tabla)
+
+        def fila_de(f):
+            d = {t: _pg_valor(v) for t, v in zip(titulos, f)}
+            if con_credito and "credito" in d:
+                d["credito"] = credito_leido(d["credito"])
+            return salida_de(d)
+
+        if una:
+            def consultar_una(cur, fuente):
                 cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} AND {} = %s").format(
-                    seleccion, tabla, vivas, sql.Identifier("id")), (int(id_una),))
-                fila = cur.fetchone()
+                    seleccion, fuente, vivas, sql.Identifier("id")), (int(id_una),))
+                return cur.fetchone()
+
+            fila = leer(consultar_una)
             if fila is None:
                 raise ErrorDeNocodb(404, "Personas: la fila no existe (lectura por Postgres)")
-            return salida_de({t: _pg_valor(v) for t, v in zip(titulos, fila)})
+            return fila_de(fila)
         if query.get("sort") not in (None, "", "Id", "-Id"):
             raise ErrorDeLecturaPg("sort que la puerta no lleva: solo Id o -Id")
         if query.get("sort") not in (None, "") and nombre == PG_TABLA_PERSONAS:
@@ -445,13 +517,16 @@ def _leer_tabla_pg(nombre, id_una, query):
         else:
             condicion, valores = _pg_condicion(query["where"], cols, vivas)
         sentido = " DESC" if query.get("sort") == "-Id" else ""      # `sort` solo llega como `Id` o `-Id` (la bandeja pide `Id`)
-        with conexion.cursor() as cur:
-            cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(tabla, condicion), valores)
+
+        def consultar_lista(cur, fuente):
+            cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(fuente, condicion), valores)
             total = cur.fetchone()[0]
             cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {}" + sentido + " LIMIT %s OFFSET %s").format(
-                seleccion, tabla, condicion, sql.Identifier("id")), tuple(valores) + (limite, desde))
-            filas = cur.fetchall()
-        lista = [salida_de({t: _pg_valor(v) for t, v in zip(titulos, f)}) for f in filas]
+                seleccion, fuente, condicion, sql.Identifier("id")), tuple(valores) + (limite, desde))
+            return total, cur.fetchall()
+
+        total, filas = leer(consultar_lista)
+        lista = [fila_de(f) for f in filas]
         return {"list": lista, "pageInfo": {
             "totalRows": total, "page": desde // limite + 1, "pageSize": limite,
             "isFirstPage": desde == 0, "isLastPage": desde + len(lista) >= total}}

@@ -159,15 +159,26 @@ def _columnas_visibles(cur):
 
 def _como_fila(visibles, valores):
     """Una fila de la base como la daba NocoDB: títulos de NocoDB y valores de `_pg_valor`."""
-    return {_base._PG_COLUMNA_A_TITULO.get(c, c): _base._pg_valor(v) for c, v in zip(visibles, valores)}
+    return {_base._PG_COLUMNA_A_TITULO.get(c, c): _base.credito_leido(v) if c == "credito" else _base._pg_valor(v)
+            for c, v in zip(visibles, valores)}
+
+
+def _filas(cur, visibles, resto, valores):
+    """Las filas de `personas` que cumplen `resto` (lo que va detrás del `FROM`), con las columnas visibles. `credito` es el saldo
+    de Caja (`base.leer_con_credito`), no la casilla."""
+    from psycopg import sql
+
+    def consultar(c, fuente):
+        c.execute(sql.SQL("SELECT {} FROM {} ").format(sql.SQL(", ").join(sql.Identifier(x) for x in visibles), fuente) + resto, valores)
+        return c.fetchall()
+
+    return [_como_fila(visibles, v) for v in _base.leer_con_credito(cur.connection, consultar)]
 
 
 def _fila(cur, rid, visibles):
     from psycopg import sql
-    cur.execute(sql.SQL("SELECT {} FROM {} WHERE id = %s").format(
-        sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS)), (rid,))
-    fila = cur.fetchone()
-    return None if fila is None else _como_fila(visibles, fila)
+    filas = _filas(cur, visibles, sql.SQL("WHERE id = %s"), (rid,))
+    return filas[0] if filas else None
 
 
 def _vivas_por_telefono(cur, tel, visibles):
@@ -182,9 +193,8 @@ def _vivas_por_bsuid(cur, bsuid, visibles):
 def _vivas(cur, condicion, valores, visibles):
     """Las filas vivas que cumplen `condicion`, con las columnas visibles, en UNA sola ida a la base."""
     from psycopg import sql
-    cur.execute(sql.SQL("SELECT {} FROM {} WHERE ({}) AND (unida_a IS NULL OR unida_a = 0) AND __nc_deleted IS NOT TRUE ORDER BY id").format(
-        sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS), sql.SQL(condicion)), valores)
-    return [_como_fila(visibles, v) for v in cur.fetchall()]
+    return _filas(cur, visibles, sql.SQL("WHERE ({}) AND (unida_a IS NULL OR unida_a = 0) AND __nc_deleted IS NOT TRUE ORDER BY id").format(
+        sql.SQL(condicion)), valores)
 
 
 def _insertar(cur, datos, visibles):
@@ -664,10 +674,8 @@ def leer_identidades(cuerpo):
                         valores.extend(vals)
                 resultados = {i: [] for i in pedidos}
                 if condiciones:
-                    cur.execute(sql.SQL("SELECT {} FROM {} WHERE ({}) AND (unida_a IS NULL OR unida_a = 0) AND __nc_deleted IS NOT TRUE ORDER BY id").format(
-                        sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS),
-                        sql.SQL(" OR ".join(condiciones))), tuple(valores))
-                    filas = [_como_fila(visibles, v) for v in cur.fetchall()]
+                    filas = _filas(cur, visibles, sql.SQL("WHERE ({}) AND (unida_a IS NULL OR unida_a = 0) AND __nc_deleted IS NOT TRUE "
+                                                          "ORDER BY id").format(sql.SQL(" OR ".join(condiciones))), tuple(valores))
                     cols_visibles = {c for c in visibles}
                     for ident, cuentan in pedidos.items():
                         for col, val in cuentan:
@@ -687,10 +695,8 @@ def _marcadas_por_correo(cur, correo, visibles):
     """Las fichas MARCADAS (`unida_a` con número, distinto de 0) cuyo correo es EXACTAMENTE ese. Mismo criterio que
     `_vivas` y que `natalia/fichas.marcada`: el 0 es viva. Una sola ida a la base."""
     from psycopg import sql
-    cur.execute(sql.SQL("SELECT {} FROM {} WHERE email = %s AND unida_a IS NOT NULL AND unida_a <> 0 AND __nc_deleted IS NOT TRUE "
-                        "ORDER BY id").format(
-        sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS)), (correo,))
-    return [_como_fila(visibles, v) for v in cur.fetchall()]
+    return _filas(cur, visibles, sql.SQL("WHERE email = %s AND unida_a IS NOT NULL AND unida_a <> 0 AND __nc_deleted IS NOT TRUE "
+                                         "ORDER BY id"), (correo,))
 
 
 # La búsqueda de texto de la App de Natalia (`POST /api/servicio/personas/buscar-texto`, llave de LECTURA). Es la regla que hoy hace
@@ -717,10 +723,8 @@ def buscar_texto(cuerpo):
             with con.cursor() as cur:
                 visibles = _columnas_visibles(cur)
                 cond = sql.SQL(" OR ").join(sql.SQL("{} ILIKE %s").format(sql.Identifier(c)) for c in BUSCAR_TEXTO_CAMPOS)
-                cur.execute(sql.SQL("SELECT {} FROM {} WHERE ({}) AND __nc_deleted IS NOT TRUE ORDER BY id LIMIT %s").format(
-                    sql.SQL(", ").join(sql.Identifier(c) for c in visibles), _base._tabla_sql(_base.PG_TABLA_PERSONAS), cond),
-                    (patron,) * len(BUSCAR_TEXTO_CAMPOS) + (BUSCAR_TEXTO_LIMITE,))
-                filas = [_como_fila(visibles, v) for v in cur.fetchall()]
+                filas = _filas(cur, visibles, sql.SQL("WHERE ({}) AND __nc_deleted IS NOT TRUE ORDER BY id LIMIT %s").format(cond),
+                               (patron,) * len(BUSCAR_TEXTO_CAMPOS) + (BUSCAR_TEXTO_LIMITE,))
         # «Marcada» como `natalia/fichas.marcada`: `unida_a` vacío, 0 o "0" es una ficha viva.
         vivas = [_personas.sin_columnas_del_equipo(f) for f in filas if f.get("unida_a") in (None, "", 0, "0", False)]
         return 200, {"personas": vivas}

@@ -169,7 +169,8 @@ class SaldoTest(_Base):
     def test_K3_ficha_que_no_se_escribe(self):
         self.assertEqual(self.pide(999, 10), (404, {"ok": False, "guardado": False, "estado": "no_existe"}))
         c, r = self.pide(4, 10)
-        self.assertEqual((c, r["estado"], r["motivo"], r["viva"]["Id"], r["viva"]["credito"]), (409, "no_viva", "unida", 1, 500))
+        # el saldo de la viva lo dice la vista de Caja: la suya (500) y la de la que se le unió (100)
+        self.assertEqual((c, r["estado"], r["motivo"], r["viva"]["Id"], r["viva"]["credito"]), (409, "no_viva", "unida", 1, 600))
         c, r = self.pide(5, 10)
         self.assertEqual((c, r["estado"], r["motivo"], r["viva"]), (409, "no_viva", "quitada", None))
         sql("UPDATE {E}.personas SET __nc_deleted = TRUE WHERE id = 3")

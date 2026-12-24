@@ -44,6 +44,17 @@ DDL_COLUMNAS = """
  unida_a bigint, "Posible_proveedor" text, "Precio_referencia" numeric, quitada_el text, equipo_miembro boolean DEFAULT false,
  equipo_perfiles text, equipo_chat text, equipo_activo boolean DEFAULT false, igsid text
 """
+# La vista de Caja de la que Personas lee el saldo, como nace en el paso 1 (sobre la casilla): copia de
+# `caja_credito.vista_casilla()` de Caja.
+VISTA_CREDITO = (
+    "CREATE VIEW {E}.caja_credito_saldo AS "
+    "WITH RECURSIVE arbol(persona_id, ficha_id) AS ("
+    " SELECT id, id FROM {E}.personas WHERE unida_a IS NULL"
+    " UNION"
+    " SELECT a.persona_id, p.id FROM {E}.personas p JOIN arbol a ON p.unida_a = a.ficha_id) "
+    "SELECT a.persona_id::bigint AS persona_id, COALESCE(sum(p.credito), 0)::numeric AS saldo "
+    "FROM arbol a JOIN {E}.personas p ON p.id = a.ficha_id GROUP BY a.persona_id").format(E=ESQUEMA)
+
 _BASE = ("id serial PRIMARY KEY, created_at timestamp, updated_at timestamp, created_by varchar, updated_by varchar, "
          "nc_order numeric, __nc_deleted boolean, nc_row_meta jsonb")
 _TIPOS = {"credito": "numeric", "unida_a": "bigint", "Visitas": "bigint", "Ultima_visita": "date", "Maestro_id": "bigint",
@@ -358,6 +369,8 @@ class FichasPG:
                     cur.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(ESQUEMA)))
                     cur.execute(sql.SQL("DROP TABLE IF EXISTS {}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(self._nombre)))
                 cur.execute(sql.SQL("CREATE TABLE {} (" + _BASE + "," + self._ddl + ")").format(self._tabla()))
+                if self._nombre == TABLA:
+                    cur.execute(VISTA_CREDITO)
                 cur.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = %s AND table_name = %s",
                             (ESQUEMA, self._nombre))
                 filas_meta = cur.fetchall()

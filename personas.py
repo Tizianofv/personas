@@ -1387,7 +1387,7 @@ def medir_atado_al_telefono(viejo, fila):
       · `reservas`: filas de `sesiones` con `telefono_cliente` = el número (de ahí cuelgan el crédito y los
         comprobantes de cada reserva: `estado_credito`, `comprobantes_de_telefono`);
       · `mensajes`: filas de `natalia_conversaciones` con `telefono` = el número, contadas por Natalia (`_contar_conversaciones`);
-      · `credito`: el saldo de la columna `credito` de ESTA fila (se queda con la ficha; lo que se pierde es
+      · `credito`: el saldo de ESTA fila según Caja (`base.leer_con_credito`; se queda con la ficha; lo que se pierde es
         encontrarlo por el número viejo: `credito_de_cliente`);
       · `libro_en_natalia`: SIEMPRE `True` — el libro de movimientos vive en la base de Natalia y esta App no
         puede medir cuántos movimientos tiene atados al número viejo.

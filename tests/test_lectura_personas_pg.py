@@ -89,6 +89,7 @@ class _Base(unittest.TestCase):
                            f["quitada_el"], f["unida_a"]))
             c.execute("INSERT INTO %s.%s (nombre, telefono, __nc_deleted, created_at, updated_at) "
                       "VALUES ('Borrada Prueba', '8095550009', true, now(), now())" % (ESQUEMA, TABLA))
+            c.execute(pg_prueba.VISTA_CREDITO)
         cls.ids_vivas = None
 
     @classmethod

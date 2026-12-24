@@ -47,7 +47,10 @@
     if (!m) return texto(v);
     return Number(m[3]) + " " + (MESES[Number(m[2]) - 1] || m[2]) + " " + m[1];
   }
+  // Lo que manda el servidor cuando no se pudo leer el saldo de Caja (`base.CREDITO_NO_SE_SABE`): se enseña tal cual, nunca vacío ni 0.
+  var NO_SE_SABE = "no se sabe";
   function dinero(v) {
+    if (v === NO_SE_SABE) return NO_SE_SABE;
     var n = Number(v);
     if (v == null || v === "" || !isFinite(n) || n === 0) return "";
     var partes = Math.abs(n).toFixed(2).replace(/\.00$/, "").split(".");
@@ -138,7 +141,7 @@
       var cred = dinero(f.credito);
       return h("a", { class: "fila", href: "/personas/" + encodeURIComponent(f.Id) }, [
         nom, celda(texto(f.telefono)), celda(texto(f.email)), celda(ig ? "@" + ig : ""), celda(texto(f.Cumpleanos)),
-        celda(f.Visitas == null ? "" : String(f.Visitas)), celda(fecha(f.Ultima_visita)), celda(cred, "verde")]);
+        celda(f.Visitas == null ? "" : String(f.Visitas)), celda(fecha(f.Ultima_visita)), celda(cred, cred === NO_SE_SABE ? "vacio" : "verde")]);
     }
     function pintar() {
       pintarCab();
