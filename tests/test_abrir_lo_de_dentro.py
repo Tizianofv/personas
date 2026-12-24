@@ -161,7 +161,7 @@ class SinConfigurar(unittest.TestCase):
         for ruta in ("/personas/2", "/entrar-personas?c=x"):
             c, cab, cuerpo = m.pedir("GET", ruta)
             self.assertEqual((c, cab.get("Location")), (503, None), ruta)
-            self.assertIn("No se puede entrar a Personas ahora. Inténtalo en un rato.", cuerpo.decode())
+            self.assertIn("<h1>No se puede entrar a Personas ahora</h1><p>Inténtalo en un rato.</p>", cuerpo.decode())
 
 
 if __name__ == "__main__":

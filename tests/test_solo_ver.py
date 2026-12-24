@@ -239,7 +239,7 @@ class SoloVer(unittest.TestCase):
         self.assertIn('var SOLO_VER = !!document.getElementById("solo-ver");', js)
         for trozo in ('SOLO_VER ? null : h("a", { class: "btn prim", href: "/personas/nueva"',
                       "if (nueva && SOLO_VER)", "if (SOLO_VER || !e ||", 'if (!SOLO_VER) botones.push(h("button"',
-                      "merSabido(m) && !SOLO_VER", "if (SOLO_VER) {      // lo mismo que se ve", '!nueva && !SOLO_VER && qp.has("unir")',
+                      "merSabido(m) && !SOLO_VER", "if (SOLO_VER) return cajaUnida(", '!nueva && !SOLO_VER && qp.has("unir")',
                       "if (SOLO_VER) acciones = [];\n      return", "if (SOLO_VER) acciones = [];\n      return h"):
             self.assertIn(trozo, js)
         self.assertEqual(js.count("if (SOLO_VER) acciones = [];"), 2)          # el renglón de grupo y el de aviso

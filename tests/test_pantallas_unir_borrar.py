@@ -50,8 +50,11 @@ def revision(**mas):
     return r
 
 
-def correr(guion, servidor, ruta="/personas/2", entrar="https://c.invalid/entrar-personas?a=ficha&id=2"):
-    programa = "\n".join([DOM, "RUTAS = %s;" % json.dumps(servidor), "location.pathname = %s;" % json.dumps(ruta),
+SOLO_VER = "var sv = new El('p'); sv.atr.id = 'solo-ver'; body.appendChild(sv);"
+
+
+def correr(guion, servidor, ruta="/personas/2", entrar="https://c.invalid/entrar-personas?a=ficha&id=2", antes=""):
+    programa = "\n".join([DOM, antes, "RUTAS = %s;" % json.dumps(servidor), "location.pathname = %s;" % json.dumps(ruta),
                           "body.atr['data-entrar'] = %s;" % json.dumps(entrar), JS,
                           "(async function () { await quieto(); %s; print(JSON.stringify(estado())); })().catch(function (e) { print('ERROR ' + e.message + e.stack); });" % guion])
     r = subprocess.run([JSC, "-e", programa], capture_output=True, text=True, timeout=60)
@@ -145,6 +148,11 @@ class UnionHecha(unittest.TestCase):
         t = self.con(u, "await tocar('Deshacer la unión')")["texto"]
         self.assertIn("La otra ficha vuelve con sus teléfonos, correos, sesiones y asistencias de antes. Lo que se escribió después en esta se queda aquí.", t)
         self.assertIn("Si esta gastó más de lo suyo, esa parte se descuenta de la otra.", t)
+
+    def test_solo_ver_la_dice_sin_botones(self):
+        e = correr("", rutas(**{"GET " + UI + "/2": [200, ficha(union={"id": 5, "estado": "unida", "queda": 2, "sobra": 9})]}), antes=SOLO_VER)
+        self.assertIn("Está unida con la ficha 9.", e["texto"])
+        self.assertFalse({"Deshacer la unión", "Unir con otra…"} & set(nombres(e)), nombres(e))
 
     def test_a_medias_vista_desde_la_que_sobra_no_dice_esta_gasto(self):
         u = {"id": 5, "estado": "en_curso", "queda": 9, "sobra": 2}

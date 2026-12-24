@@ -241,7 +241,10 @@ def aviso(codigo: int, titulo: str, frase: str, boton: str, href: str, tid=None,
     de la caja; un título, una frase (puede ser "") y un botón. Sin `href` no hay botón. `otro` es la dirección de un segundo botón,
     «Ir a Inicio»."""
     cabeza = "" if tid is None else barra(tid)
-    logo = '<img class="logo-aviso" src="%s" alt="Caribbean Dream Studios">' % RUTA_LOGO if tid is None else ""
+    logo = ""
+    if tid is None:                                                      # el logo lleva a Inicio, si se sabe la dirección
+        casa = ' href="%s"' % html.escape(_inicio()) if _inicio() else ""
+        logo = '<a class="casa-aviso"%s><img class="logo-aviso" src="%s" alt="Caribbean Dream Studios"></a>' % (casa, RUTA_LOGO)
     enlaces = '<a class="btn prim" href="%s">%s</a>' % (html.escape(href), html.escape(boton)) if href else ""
     if otro:
         enlaces += '<a class="btn" href="%s">Ir a Inicio</a>' % html.escape(otro)

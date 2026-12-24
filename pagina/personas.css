@@ -68,7 +68,8 @@ h1{margin:0;font:700 28px/1.15 "Bricolage Grotesque",sans-serif;flex:1 1 auto}
 .caja.aviso-caja{padding:24px;gap:16px;margin-top:24px}
 .caja.aviso-caja h1,.caja.aviso-caja h2{margin:0;font:700 24px/1.2 "Bricolage Grotesque",sans-serif;letter-spacing:0;text-transform:none;color:#16201c}
 .aviso-caja p{margin:6px 0 0;font-size:15px;line-height:1.45;color:#3f4a45}
-.aviso-caja .logo-aviso{height:20px;width:auto;align-self:flex-start}
+.aviso-caja .casa-aviso{align-self:flex-start}
+.aviso-caja .logo-aviso{display:block;height:20px;width:auto}
 .aviso-caja .btn{justify-content:center}
 .bot{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media (max-width:460px){.aviso-caja .bot>*{flex:1 1 100%}}
