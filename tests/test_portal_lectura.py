@@ -44,6 +44,7 @@ Lo que NO ve (declarado):
   - Google real: el doble sustituye solo la llamada HTTP (`PEDIR_GOOGLE`). Las credenciales reales y la respuesta real de Google no se
     prueban aquí; la foto tampoco (ver `doble_google.py`, «Lo que NO imita»).
   - Que la App reenvíe la llave y la identidad: eso es de la App; aquí solo se prueba lo que el programa hace con lo que recibe.
+  - La respuesta de `portal_unir_revisar` no es la de la App: se sacó de este programa al quitar `Maestro Clientes` e `inscripciones` (25-dic-2026).
   - Si alguien cambia un cuerpo de la foto, P2 sigue verde mientras servidor y foto coincidan. Quien rehace la foto lo hace desde la App (`tools/generar_portal_de_la_app.py`).
   - Los 400 de validación de la lista (orden, col, desde, limite, ver) y de unir (otra): el código está copiado de la App, pero
     ningún pedido de la foto es un 400 (C2), así que no hay prueba contra la App para esas ramas. Declarado.

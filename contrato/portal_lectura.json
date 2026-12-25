@@ -755,28 +755,303 @@
       "lecturas_a_nocodb": 1,
       "nombre": "portal_unir_revisar",
       "respuesta": {
+        "casillas": [
+          {
+            "casilla": "nombre",
+            "clase": "nombre",
+            "estado": "choque",
+            "opciones": [
+              {
+                "de": "queda",
+                "id": "queda",
+                "valor": "Persona de prueba 2"
+              },
+              {
+                "de": "sobra",
+                "id": "sobra",
+                "valor": "Persona de prueba 1"
+              }
+            ]
+          },
+          {
+            "casilla": "telefonos",
+            "clase": "telefonos",
+            "columnas": [
+              "telefono",
+              "telefono_2"
+            ],
+            "estado": "suma",
+            "resultado": {
+              "telefono": "18097770002",
+              "telefono_2": "18097770001"
+            }
+          },
+          {
+            "casilla": "nombre_whatsapp",
+            "clase": "nombre",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "correos",
+            "clase": "correos",
+            "columnas": [
+              "email",
+              "email_2"
+            ],
+            "estado": "suma",
+            "resultado": {
+              "email": "p2@ejemplo.test",
+              "email_2": "p1@ejemplo.test"
+            }
+          },
+          {
+            "casilla": "instagram",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Cumpleanos",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "una_vacia",
+            "resultado": "1990-03-14"
+          },
+          {
+            "casilla": "instrumento",
+            "clase": "lista",
+            "estado": "suma",
+            "resultado": ""
+          },
+          {
+            "casilla": "genero",
+            "clase": "lista",
+            "estado": "suma",
+            "resultado": ""
+          },
+          {
+            "casilla": "Tono",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Clave",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Preferencias_operativas",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Comportamiento_reserva",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Resumen",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "notas",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Sensibilidad_precio",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Riesgo_noshow",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Consumo",
+            "clase": "largo",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Visitas",
+            "clase": "visitas",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": "",
+            "rotulo": "dato guardado, de antes de los check-ins"
+          },
+          {
+            "casilla": "Ultima_visita",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": "",
+            "rotulo": "dato guardado, de antes de los check-ins"
+          },
+          {
+            "casilla": "Monto_tipico",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Forma_pago",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Sala_preferida",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Fuentes",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Agendo",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Maestro_id",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "antes_total_rd",
+            "clase": "antes_total",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": null
+          },
+          {
+            "casilla": "antes_total_hojas_rd",
+            "clase": "antes_total_hojas",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": null
+          },
+          {
+            "casilla": "antes_fechas_visita",
+            "clase": "antes_fechas",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": null
+          },
+          {
+            "casilla": "antes_servicios",
+            "clase": "antes_servicios",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": null
+          },
+          {
+            "casilla": "antes_otros",
+            "clase": "antes_otros",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": null
+          },
+          {
+            "casilla": "Posible_proveedor",
+            "clase": "texto",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "Precio_referencia",
+            "clase": "numero",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          },
+          {
+            "casilla": "bsuid",
+            "clase": "id_whatsapp",
+            "estado": "suma",
+            "por_que": "una_vacia"
+          },
+          {
+            "caras_que_quedan": 0,
+            "casilla": "caras",
+            "clase": "caras",
+            "estado": "suma"
+          },
+          {
+            "casilla": "igsid",
+            "clase": "id_instagram",
+            "estado": "suma",
+            "por_que": "vacias",
+            "resultado": ""
+          }
+        ],
+        "choques": [
+          "nombre"
+        ],
+        "credito": {
+          "junto": 250.0,
+          "queda": 250.0,
+          "sobra": 0.0
+        },
         "cuelga": {
           "contado": false,
           "motivo": "Esta revisión no cuenta lo que cuelga de cada ficha.",
           "que": [
             "asistencias",
             "sesiones",
-            "proyectos",
             "pagos"
           ]
         },
-        "motivos": [
-          {
-            "casillas": [
-              "Maestro Clientes",
-              "inscripciones"
-            ],
-            "motivo": "casilla_ausente",
-            "texto": "La tabla no trae estas casillas: Maestro Clientes, inscripciones."
-          }
-        ],
+        "motivos": [],
+        "nota_actividad": "Después de unir, la última visita y las visitas se calculan solas con los check-ins.",
         "ok": true,
-        "unible": false
+        "por_que_queda": "credito",
+        "queda": {
+          "id": 2,
+          "nombre": "Persona de prueba 2"
+        },
+        "sobra": {
+          "id": 1,
+          "nombre": "Persona de prueba 1"
+        },
+        "unible": true
       },
       "ruta": "/api/portal-personas/1/unir/revisar",
       "status": 200
