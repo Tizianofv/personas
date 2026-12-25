@@ -255,7 +255,7 @@ class TestLoQueNoEsP4a(_Base):
 
 
 class TestCandadoDeLaFicha(_Base):
-    def test_F12_cara_y_google_escriben_con_el_candado_de_la_ficha_tomado(self):
+    def test_F12_google_escribe_con_el_candado_de_la_ficha_tomado(self):
         import personas  # noqa: E402
         vistos = []
         original = base.escribir_columnas_de_ficha
@@ -265,11 +265,9 @@ class TestCandadoDeLaFicha(_Base):
             return original(cuerpo)
 
         with mock.patch.object(base, "escribir_columnas_de_ficha", side_effect=vigilar):
-            personas.escribir_cara(1, [0.5] * base.CARA_DIMS)
             self.assertTrue(personas.enlazar_ficha_con_google(1, "people/c9"))
-        self.assertEqual(vistos, [True, True], "la escritura de la cara y la del contacto van con el candado de la ficha")
+        self.assertEqual(vistos, [True], "la escritura del contacto va con el candado de la ficha")
         self.assertEqual(self.fila(1)["google_id"], "people/c9")
-        self.assertTrue(self.fila(1)["caras"])
 
 
 if __name__ == "__main__":

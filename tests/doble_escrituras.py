@@ -219,8 +219,8 @@ class DobleEscrituras:
                         return 404, {"msg": "doble: tabla desconocida"}
                     return 200, {"id": meta.group(1), "columns": self.meta.get(meta.group(1), [])}
             enlace = re.fullmatch(r"/api/v2/tables/([^/]+)/links/([^/]+)/records/(\d+)", ruta)
-            if enlace and enlace.group(2) in (base.L_PERSONA_PAGOS, base.L_PERSONA_INSCRIPCIONES):
-                self.errores.append("pagos o inscripciones pedidos a NocoDB (los pagos son de Caja): %s %s" % (metodo, ruta))
+            if enlace and enlace.group(2) == base.L_PERSONA_PAGOS:
+                self.errores.append("pagos pedidos a NocoDB (son de Caja): %s %s" % (metodo, ruta))
                 return 500, {"msg": "doble: eso ya no va por NocoDB"}
             if metodo in ("POST", "DELETE") and enlace:
                 # P11-6f: un enlace se liga (POST) o se desliga (DELETE) con una lista de {"Id": n}; lo que quede es lo que el GET devuelve.

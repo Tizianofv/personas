@@ -2,8 +2,7 @@
 """Los datos «antes del sistema» de la ficha: lo que la lista vieja `Maestro Clientes` sabía de cada cliente.
 
 Cinco casillas de `personas`, solo de lectura en la pantalla. No se mezclan con lo que cuentan Caja (pagos) ni Sesiones
-(visitas y última visita). Las llena `guiones/pasar_antes_del_sistema.py` y, al unir dos fichas, la unión. Los dos juntan
-con `juntar`, para que den lo mismo se haga primero lo uno o lo otro.
+(visitas y última visita). Se llenaron al pasar la lista vieja, que ya no existe; al unir dos fichas, la unión las junta con `juntar`.
 
 El total estimado es el `Total_RD` de la lista vieja, que es un ESTIMADO (ver la etiqueta en `personas.PORTAL_FICHA_GRUPOS`); el
 calculado de las hojas (`Total_real_hojas`) va en su propia casilla. `antes_otros` son renglones «Etiqueta: valor», uno por dato.
@@ -68,11 +67,6 @@ def servicios_de(v):
     return set(_trozos(v))
 
 
-def renglon(etiqueta, valor):
-    """Un dato de `antes_otros`, en una sola línea: los saltos de línea del valor quedan como « / »."""
-    return etiqueta + ": " + " / ".join(t.strip() for t in _texto(valor).splitlines() if t.strip())
-
-
 def renglones_de(v):
     return {t.strip() for t in _texto(v).splitlines() if t.strip()}
 
@@ -101,19 +95,6 @@ def juntar(columna, valores):
     else:
         raise ValueError("columna que no es de antes del sistema: " + str(columna))
     return SEPARADOR.join(trozos) or None
-
-
-def cabe_en(columna, actual, nuevo):
-    """¿Todo lo que dice `actual` sigue estando en `nuevo`? Si no, escribir `nuevo` perdería algo."""
-    if columna == OTROS:
-        return renglones_de(actual) <= renglones_de(nuevo)
-    if columna in NUMEROS:
-        a = numero(actual)
-        return a is None or (numero(nuevo) is not None and a <= numero(nuevo))
-    if columna == FECHAS:
-        (da, ta), (dn, tn) = fechas_de(actual), fechas_de(nuevo)
-        return da <= dn and ta <= tn
-    return servicios_de(actual) <= servicios_de(nuevo)
 
 
 def dice_lo_mismo(columna, a, b):

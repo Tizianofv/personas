@@ -45,7 +45,7 @@ def main():
         escenarios_foto.append({"nombre": escenario["nombre"], "pasos": pasos})
     foto = {
         "version": 1,
-        "fuente": "App de registro, commit feb87a5: personas_escritura_rutas.py y server.py (personas_escritura_post, guardar_cara, "
+        "fuente": "App de registro, commit feb87a5: personas_escritura_rutas.py y server.py (personas_escritura_post, "
                   "crear_persona, editar_persona, campos_persona)",
         "escenarios": escenarios_foto,
     }

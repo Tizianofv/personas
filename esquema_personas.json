@@ -182,30 +182,6 @@
   "pv": null
  },
  {
-  "title": "inscripciones",
-  "column_name": "_nc_ph_cwsa6s8mnbjc0sf",
-  "uidt": "SingleLineText",
-  "dt": "text",
-  "system": false,
-  "pv": null
- },
- {
-  "title": "_nc_m2m_inscripciones_personas",
-  "column_name": null,
-  "uidt": "LinkToAnotherRecord",
-  "dt": null,
-  "system": true,
-  "pv": null
- },
- {
-  "title": "inscripciones1",
-  "column_name": null,
-  "uidt": "LinkToAnotherRecord",
-  "dt": null,
-  "system": false,
-  "pv": null
- },
- {
   "title": "_nc_m2m_pagos_personas",
   "column_name": null,
   "uidt": "LinkToAnotherRecord",
@@ -238,22 +214,6 @@
   "pv": null
  },
  {
-  "title": "_nc_m2m_proyectos_personas",
-  "column_name": null,
-  "uidt": "LinkToAnotherRecord",
-  "dt": null,
-  "system": true,
-  "pv": null
- },
- {
-  "title": "proyectos",
-  "column_name": null,
-  "uidt": "LinkToAnotherRecord",
-  "dt": null,
-  "system": false,
-  "pv": null
- },
- {
   "title": "nombre_whatsapp",
   "column_name": "nombre_whatsapp",
   "uidt": "SingleLineText",
@@ -267,14 +227,6 @@
   "uidt": "Links",
   "dt": null,
   "system": null,
-  "pv": null
- },
- {
-  "title": "Maestro Clientes",
-  "column_name": "_nc_ph_cm9wkb2jl3hm4c5",
-  "uidt": "SingleLineText",
-  "dt": "text",
-  "system": false,
   "pv": null
  },
  {

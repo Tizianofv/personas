@@ -51,7 +51,7 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
 y no se lee nada. Ninguna ruta de lectura escribe.
 
 ESCRITURAS PARA REGISTRO (paso 5b, `personas_escritura_rutas.py`), con las mismas respuestas que la App (`personas_escritura_post`):
-  POST /api/servicio/personas/cara, /nueva, /editar   cabecera X-Personas-Registro-Escritura-Llave  (PERSONAS_REGISTRO_ESCRITURA_LLAVE)
+  POST /api/servicio/personas/nueva, /editar   cabecera X-Personas-Registro-Escritura-Llave  (PERSONAS_REGISTRO_ESCRITURA_LLAVE)
 🔴 Su llave se mira ANTES de leer el cuerpo y no abre ninguna lectura, ni la de Mercadeo ni la de Registro. Sin ella, con otra o con
 la variable vacía: 401, y no se escribe nada.
 
@@ -81,10 +81,9 @@ cualquier `quien`. Esa frontera está declarada aquí y en `el-programa-personas
 ESCRITURAS DE SESIÓN DEL CHECK-IN (paso 5c, parte 7, tipo «C»): `POST /api/personas` (crear, fila de `PORTAL_ESCRITURA`) y
 `PATCH /api/personas/<id>` (editar, fila de `PORTAL_ESCRITURA_PATCH`). Misma llave e identidad que el portal, con `X-Personas-Portal-Tipo`
 = `C`. Ninguna de las dos escribe `quien` (la App tampoco). Las respuestas: `personas_portal_escritura.py`, con los errores de la App para
-estas rutas (`do_POST` y `do_PATCH`: 400 con el texto de la excepción, 500 con `str(e)`). FUERA, con su motivo en
-`PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA`: `POST /api/personas/parecidas` y `POST /api/personas/<id>/cara` (dependen de la memoria de caras de la App).
+estas rutas (`do_POST` y `do_PATCH`: 400 con el texto de la excepción, 500 con `str(e)`). `PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA` está vacía.
 La paridad con la App (la foto) vale con `PROGRAMA_REGISTRO_ESCRITURAS_PERSONAS` APAGADA, que es su valor por defecto: con ella encendida,
-la App manda crear, editar y cara al servicio de Personas por red, y este programa no replica ese camino.
+la App manda crear y editar al servicio de Personas por red, y este programa no replica ese camino.
 
 LA ENTRADA DE NATALIA (P5a + P5b, `personas_entrada.py`): `POST /api/servicio/personas/entrada` con `{"fila": n}`, cabecera
 X-Personas-Entrada-Llave (PERSONAS_ENTRADA_LLAVE). La llave se mira ANTES del cuerpo: sin ella, con otra o con la variable vacía, 401 y
@@ -191,12 +190,11 @@ ERROR_IDENTIDAD_NATALIA = {"error": "identidad de Natalia ausente (X-Personas-Na
 SALUD_RUTA = "/healthz"
 
 ESCRITURA_RUTAS = {
-    "/api/servicio/personas/cara": "cara",
     "/api/servicio/personas/nueva": "nueva",
     "/api/servicio/personas/editar": "editar",
 }
 ESCRITURA_FUNCIONES = {
-    "cara": personas_escritura_rutas.cara, "nueva": personas_escritura_rutas.nueva,
+    "nueva": personas_escritura_rutas.nueva,
     "editar": personas_escritura_rutas.editar,
 }
 
@@ -326,18 +324,7 @@ PORTAL_ESCRITURA_PATCH = {
     r"/api/personas/(\d+)": ("editar_checkin", PORTAL_TIPO_C, True),
 }
 # Rutas de escritura que la App contesta y que el programa NO sirve, con el motivo.
-PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA = {
-    "/api/personas/parecidas": (
-        "check-in, tipo C, «solo lee y propone» (`do_POST` de la App, línea 17087 en 594ec12). La respuesta sale de `parecidas_a`, que mira la "
-        "MEMORIA DE CARAS de la App (`get_caras()`, su caché en `server.py`). El programa no tiene esa memoria ni `parecidas_a`: sin ella no hay "
-        "propuestas que contestar. No escribe nada."),
-    r"/api/personas/(\d+)/cara": (
-        "check-in, tipo C, guardar la cara (📷; `do_POST` de la App, línea 17114 en 594ec12). Depende de la MEMORIA DE CARAS de la App en dos "
-        "sitios: la línea `[CAMARA]` (`_constancia_de_camara`) recibe las propuestas que salen de `parecidas_a` sobre `get_caras()`, y "
-        "`guardar_cara` de la App pone la cara también en esa memoria (`_caras_cache`). El programa no tiene ninguna de las dos. La escritura de la "
-        "columna sí existe en el programa (`personas.escribir_cara`, la usa la ruta de Registro), pero la respuesta de la App no se puede dar sin "
-        "la memoria."),
-}
+PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA = {}
 
 # P6, la ficha del Aprendizaje: `POST /api/aprendizaje/fichas/<id>/editar`. Tabla propia, FUERA de `PORTAL_ESCRITURA`. Tipo «C» (sesión): la App mira `entra_aprendizaje()` antes de reenviar.
 # Misma llave e identidad que el portal, y `quien` de la cabecera (la App lo calcula con `firma_escrita()`). La expresión es la de la App

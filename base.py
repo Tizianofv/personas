@@ -121,8 +121,6 @@ L_PERSONA_SESIONES = "c4bb25mgcv6ghak"
 
 L_PERSONA_PAGOS = "cz8lk59aw92xg9p"
 
-L_PERSONA_INSCRIPCIONES = "c7ofb5a4o5qb1q2"
-
 ALQUILER_DESDE = "alquiler_desde"
 
 ALQUILER_HASTA = "alquiler_hasta"
@@ -246,7 +244,7 @@ def nc(method, path, body=None, query=None):
 # Las lecturas de `personas` salen de la base por esta puerta, con la misma forma que devolvía NocoDB: nombres de columnas (`Id`,
 # `CreatedAt`, `UpdatedAt`), vacíos y nulos, fechas en texto de NocoDB, `where` simple con `~and`/`~or`, `limit`/`offset`,
 # `pageInfo`. NO trae todavía (es P5, enlaces): las claves de enlace que NocoDB añade a una lectura sin `fields`
-# (`sesiones`, `pagos`, `proyectos`, `inscripciones`, `inscripciones1`, `asistencias_link`, `Maestro Clientes`, `_nc_m2m_*`).
+# (`sesiones`, `pagos`, `asistencias_link`, `_nc_m2m_*`).
 # Las cuatro tablas propias (`bandeja_personas`, `personas_quitadas`, `uniones_personas`, `personas_anotaciones`) van por
 # `tabla_propia_pg`, más abajo. Ninguna otra tabla se atiende.
 PG_ESQUEMA = "pzp7kuwj8pmpxn5"          # esquema donde NocoDB guarda la base CDS CRM (medido en producción el 19-dic-2026)
@@ -339,7 +337,7 @@ def _pg_titulo(campo, cols):
 
 
 # Claves de enlace de NocoDB (`sesiones`, `pagos`, ... y los `_nc_m2m_*`): no son columnas de Postgres (P5 de `cerrar-nocodb`).
-_PG_CLAVES_DE_ENLACE = frozenset({"sesiones", "pagos", "proyectos", "inscripciones", "inscripciones1", "asistencias_link", "Maestro Clientes"})
+_PG_CLAVES_DE_ENLACE = frozenset({"sesiones", "pagos", "asistencias_link"})
 
 
 def _pg_es_enlace(campo):
@@ -784,12 +782,6 @@ def _cara_desde_base64(texto):
         return None
     return vec
 
-def _cara_a_base64(vec):
-    """El camino de vuelta, para guardar. Falla ruidoso si le dan algo que no es un vector."""
-    if len(vec) != CARA_DIMS:
-        raise ValueError(f"un vector de cara son {CARA_DIMS} números, vinieron {len(vec)}")
-    return base64.b64encode(struct.pack("<%df" % CARA_DIMS, *vec)).decode("ascii")
-
 def _caras_de_celda(texto):
     """Los vectores guardados en una celda, descartando en silencio lo que no lo sea.
 
@@ -819,8 +811,8 @@ PG_FICHA_DE_UNION = frozenset({
     # escriben en la ficha, y solo esas: las de `personas.UNION_CLASES`, más `quitada_el`
     # (la marca de borrado) y `unida_a` (la marca de unión). `tests/test_ficha_union_pg.py` compara esta lista con `UNION_CLASES`.
     "nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "igsid", "caras",
-    "instagram", "Cumpleanos", "Monto_tipico", "Forma_pago", "Sala_preferida", "Fuentes", "Maestro Clientes",
-    "inscripciones", "Riesgo_noshow", "Agendo", "Ultima_visita", "Maestro_id", "Posible_proveedor",
+    "instagram", "Cumpleanos", "Monto_tipico", "Forma_pago", "Sala_preferida", "Fuentes",
+    "Riesgo_noshow", "Agendo", "Ultima_visita", "Maestro_id", "Posible_proveedor",
     "Precio_referencia", "Visitas", "notas", "Tono", "Clave", "Resumen", "Comportamiento_reserva",
     "Preferencias_operativas", "Sensibilidad_precio", "Consumo", "instrumento", "genero",
     "quitada_el", "unida_a",
@@ -860,12 +852,6 @@ def escribir_ficha_de_puerta(metodo, cuerpo):
         return dict(cuerpo, Id=fila["Id"])
     return fila
 
-
-class FichaUnida(Exception):
-    """La ficha está marcada como unida a otra: no se le guarda una cara."""
-
-class FichaQuitada(Exception):
-    """La ficha está guardada aparte (la quitaron de Personas): no se le guarda una cara ni se le registra una visita."""
 
 def _opciones_de_columna(col):
     """Los títulos de las opciones de UNA columna Select/MultiSelect, tal como NocoDB la describe."""

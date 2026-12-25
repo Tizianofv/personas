@@ -1,24 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Las escrituras de fichas que la App de registro sirve a Registro, portadas al programa de Personas: `guardar_cara`,
-`crear_persona` y `editar_persona`, con los helpers del check-in que la App tiene en `server.py` (`campos_persona`,
+"""Las escrituras de fichas que la App de registro sirve a Registro, portadas al programa de Personas: `crear_persona`
+y `editar_persona`, con los helpers del check-in que la App tiene en `server.py` (`campos_persona`,
 `PersonaRechazada`, los textos `CHECKIN_*`, `_rechazo_del_checkin` y `_dato_del_checkin`), copiados de `server.py` de la
 App en `0b48b5d`.
 
-Las escrituras de verdad son de `personas.py` (`recibir` y `escribir_cara`). Este módulo arma lo que entra y lo que sale,
+Las escrituras de verdad son de `personas.py` (`recibir`). Este módulo arma lo que entra y lo que sale,
 como en la App. Los nombres que la App toma de `server.py` y que viven en `personas.py` se enlazan aquí abajo, igual que
 hace la App al final de su `server.py`.
-
-Lo que NO es igual que la App: `guardar_cara` no actualiza ninguna caché de caras (la App tiene `_caras_cache`, en su
-`server.py`; el programa no la tiene, y no la lee nadie aquí). Lo demás de los tres es el texto de la App.
 """
 import re
 
-import base
 import personas
-
-CARA_DIMS = base.CARA_DIMS
-FichaQuitada = base.FichaQuitada
-FichaUnida = base.FichaUnida
 
 normalizar_telefono = personas.normalizar_telefono
 PERSONA_FIELDS = personas.PERSONA_FIELDS
@@ -28,16 +20,7 @@ recibir = personas.recibir
 respuesta_de_rechazo = personas.respuesta_de_rechazo
 avisos_para_la_pantalla = personas.avisos_para_la_pantalla
 puerta_sin_confirmar = personas.puerta_sin_confirmar
-escribir_cara = personas.escribir_cara
 sonda_de_tabla = personas.sonda_de_tabla
-
-
-def guardar_cara(persona_id, vec):
-    """Mete la cara en las ranuras de esa ficha, rotando, y devuelve cuántas quedaron. Lo escribe `personas.escribir_cara`
-    (lee las ranuras en vivo, bajo el candado de la ficha, y hace un PATCH de la columna de caras). Si la ficha está unida
-    a otra, levanta `FichaUnida`; si está guardada aparte, `FichaQuitada`. En los dos casos no escribe nada."""
-    ranuras = escribir_cara(persona_id, vec)
-    return len(ranuras)
 
 
 def campos_persona(datos, body):

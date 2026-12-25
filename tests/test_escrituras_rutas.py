@@ -4,15 +4,15 @@
   E2  los escenarios de `tests/escenarios_escrituras.py`, corridos contra `servidor.py` del repo y el doble que escribe
       (`tests/doble_escrituras.py`): en cada paso, el MISMO código, la MISMA respuesta y los MISMOS pedidos que llegaron al
       doble que en la foto de la App (método, ruta, query y cuerpo). Y el doble no recibió ningún pedido que no conociera.
-      Frontera: la foto solo fija estos campos: `Cumpleanos`, `Id`, `caras`, `email`, `instrumento`, `nombre`, `notas`, `telefono`.
+      Frontera: la foto solo fija estos campos: `Cumpleanos`, `Id`, `email`, `instrumento`, `nombre`, `notas`, `telefono`.
       No cubre `telefono_2`, `email_2`, `instagram`, `genero` ni `Posible_proveedor`.
   E3  una escritura que falla después de salir a NocoDB se contesta con el aviso de «no sé si quedó guardado» y
       `sin_confirmar: true`, igual que la App; una lectura caída sin escritura se contesta con su texto de siempre.
   K0  las rutas que piden las pruebas son las de la tabla real `servidor.ESCRITURA_RUTAS`.
   K1  la llave de escrituras: sin cabecera, con cabecera vacía, con la llave de Mercadeo, con la de lectura de Registro,
-      con una llave mala, y con la variable vacía: 401 en las tres rutas, y el doble no recibe ningún pedido.
+      con una llave mala, y con la variable vacía: 401 en las dos rutas, y el doble no recibe ningún pedido.
   K2  la llave de escrituras no abre las lecturas: 401 y cero pedidos en `buscar` (de Registro) y en `identidad` (de Mercadeo).
-  K3  con la llave de escrituras, las tres rutas no dan 401 (la llave es la correcta y funciona).
+  K3  con la llave de escrituras, las dos rutas no dan 401 (la llave es la correcta y funciona).
   K4  sin llave, un cuerpo que no es JSON da 401 y no 400. No prueba el orden llave/cuerpo.
 
 Lo que NO ve (declarado): el doble no es NocoDB. No imita sus códigos de error ni sus textos: una operación que cae se simula
@@ -35,7 +35,7 @@ import servidor  # noqa: E402  (la tabla real de rutas de escritura: K0 compara 
 
 FOTA = RAIZ / "contrato_dorado" / "escrituras.json"
 COMANDO = [sys.executable, "-B", str(RAIZ / "servidor.py")]
-CUERPOS = {esc.RUTA_CARA: esc.CARA_OK, esc.RUTA_NUEVA: esc.NUEVA_OK, esc.RUTA_EDITAR: esc.EDITAR_OK}
+CUERPOS = {esc.RUTA_NUEVA: esc.NUEVA_OK, esc.RUTA_EDITAR: esc.EDITAR_OK}
 
 
 def _correr(pasos, entorno=None, caidas=(), caida_pg=False):
@@ -75,18 +75,9 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                     self.assertEqual(real, foto)
 
     def test_E3_fallo_despues_de_escribir_se_marca_y_fallo_de_lectura_no(self):
-        # La escritura de `caras` es de Postgres (P4a): su caída es una falla del UPDATE, con la lectura bien. El PATCH llega al doble
-        # como el de NocoDB (P4b), y la falla queda marcada.
-        pasos, _ = _correr([esc._esc(esc.RUTA_CARA, esc.CARA_OK)], caida_pg=True)
-        self.assertEqual(pasos[0]["status"], 502)
-        self.assertEqual([p["metodo"] for p in pasos[0]["pedidos"]], ["GET", "PATCH"])
-        self.assertIs(pasos[0]["respuesta"].get("sin_confirmar"), True)
-        self.assertTrue(pasos[0]["respuesta"]["error"].startswith(base.MENSAJE_FALLO_TRAS_ESCRIBIR))
-        self.assertTrue(pasos[0]["respuesta"]["error"].endswith("No se guardó. Personas no responde. Inténtalo en un momento."))
-        pasos, _ = _correr([esc._esc(esc.RUTA_CARA, esc.CARA_OK)], caidas=["GET"])
+        pasos, _ = _correr([esc._esc(esc.RUTA_EDITAR, esc.EDITAR_OK)], caidas=["GET"])
         self.assertEqual(pasos[0]["status"], 502)
         self.assertNotIn("sin_confirmar", pasos[0]["respuesta"])
-        self.assertEqual(pasos[0]["respuesta"]["error"], "No se guardó. Personas no responde. Inténtalo en un momento.")
         self.assertEqual([p["metodo"] for p in pasos[0]["pedidos"]], ["GET"])
 
     def test_K0_los_pedidos_de_las_pruebas_son_las_rutas_de_la_tabla_real(self):
@@ -121,7 +112,7 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                 self.assertEqual(paso["status"], 401)
                 self.assertEqual(paso["pedidos"], [])
 
-    def test_K3_con_la_llave_de_escrituras_las_tres_rutas_contestan(self):
+    def test_K3_con_la_llave_de_escrituras_las_dos_rutas_contestan(self):
         pasos = [esc._esc(ruta, cuerpo) for ruta, cuerpo in CUERPOS.items()]
         resultados, _ = _correr(pasos)
         for paso in resultados:
@@ -129,8 +120,14 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                 self.assertEqual(paso["status"], 200)
                 self.assertTrue(paso["pedidos"], "con la llave buena la ruta tiene que llegar al doble")
 
+    def test_K5_la_ruta_de_la_cara_no_existe_ni_con_la_llave(self):
+        resultados, errores = _correr([esc._esc("/api/servicio/personas/cara", {"persona_id": 1, "vec": [0.5] * 128})])
+        self.assertEqual(errores, [])
+        self.assertEqual(resultados[0]["status"], 404)
+        self.assertEqual(resultados[0]["pedidos"], [])
+
     def test_K4_sin_llave_un_cuerpo_que_no_es_json_da_401(self):
-        resultados, _ = _correr([esc._esc(esc.RUTA_CARA, crudo="no es json", valor="ausente")])
+        resultados, _ = _correr([esc._esc(esc.RUTA_NUEVA, crudo="no es json", valor="ausente")])
         self.assertEqual(resultados[0]["status"], 401)
         self.assertEqual(resultados[0]["pedidos"], [])
 

@@ -28,12 +28,12 @@ Pruebas:
   C4  no se guardan más de `UNA_VEZ_MAX` envíos: al llenarse se olvida el más viejo (ese vuelve a escribir; el más nuevo no).
   C5  dos envíos iguales que llegan a la vez escriben una sola vez.
   C6  lo que se devuelve es una copia: cambiarla no cambia lo recordado.
-  K2  las rutas de Registro (cara, nueva, editar, credito) con la llave del portal: 401, cero pedidos.
+  K2  las rutas de Registro (nueva, editar, credito) con la llave del portal: 401, cero pedidos.
   I1  con la llave bien: sin `quien`, con `quien` en blanco, sin tipo, con otro tipo («B», «a», vacío): 400 con el texto de
       identidad, cero pedidos. En CADA entrada de la tabla (las tres puertas, en todas las rutas).
   H1  hermanos: con llave e identidad bien, cada entrada de la tabla llega a la lógica (no es 401 ni 400 de identidad).
   H2  una ruta que la tabla no conoce (inventada) da 404 y cero pedidos. Las rutas de `PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA`
-      (hoy `cara` y `parecidas`, de sesión) dan 404 y no escriben: la lista de fuera se recorre igual.
+      (hoy ninguna) dan 404 y no escriben: la lista de fuera se recorre igual.
   Q1  el `quien` que se pasa a cada función es el de la cabecera (espía que solo mira el argumento); el del cuerpo no cuenta.
   Q2  la cabecera con el nombre en UTF-8 llega entera («Pérez»), no como «PÃ©rez».
   Las tres de UNIÓN (unir, unir/continuar, unir/deshacer, paso 5c parte 4) entran en TODAS las pruebas de arriba por la tabla
@@ -41,7 +41,7 @@ Pruebas:
 
   Parte 7 (check-in, tipo C): `crear_checkin` (POST /api/personas) y `editar_checkin` (PATCH /api/personas/<id>, tabla
   `PORTAL_ESCRITURA_PATCH`) entran en TODAS las pruebas por `servidor.escrituras_del_portal()`, con el tipo de su fila. Ninguna lleva
-  `quien` (la App no lo escribe). `cara` y `parecidas` quedan FUERA (`PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA`, con su motivo).
+  `quien` (la App no lo escribe).
 
 Lo que NO ve (declarado):
   - La puerta de sesión de la App (`portal_personas`: 401 sin sesión, 403 sin permiso). El programa no la tiene. Tampoco la de
@@ -86,7 +86,7 @@ CODIGOS = {"crear": {201, 400, 409, 422, 502}, "editar": {200, 400, 404, 409, 42
 COMANDO = reloj.comando_programa()     # el día del programa fijado (`dicho_el`, `_borrar_reservas`): ver tests/reloj.py
 QUIEN = esc.QUIEN_DORADO
 RUTA_CREAR = esc.RUTA_PORTAL
-RUTA_REGISTRO = ["/api/servicio/personas/cara", "/api/servicio/personas/nueva", "/api/servicio/personas/editar"]
+RUTA_REGISTRO = ["/api/servicio/personas/nueva", "/api/servicio/personas/editar"]
 RUTA_REGISTRO_LECTURA = "/api/servicio/personas/buscar"
 AVISO_DE_PRUEBA = "aviso-" + "d" * 40        # formato válido de aviso (no existe en el doble): va en las tres de unión para la Q1
 

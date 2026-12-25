@@ -69,7 +69,7 @@ def leer_ficha_para_lucy(persona_id):
 def ficha_fuera(fila):
     """¿Esta ficha NO se muestra ni se usa como una ficha viva? Sí si está unida a otra o guardada aparte. La usan los lectores
     de la lista de personas (`get_personas`, `_portal_leer_todas`, `_portal_leer_fila`, proveedores, la lectura de la puerta,
-    `_puerta_recibir`). Otros lectores de `server.py` (`guardar_cara`, `hacer_checkin`, Lucy, la revisión y el re-leer de la
+    `_puerta_recibir`). Otros lectores de `server.py` (`hacer_checkin`, Lucy, la revisión y el re-leer de la
     unión) comparan `ficha_quitada` o `ficha_unida` directamente: ver `Levantamientos INFO/registro/las-fichas-de-clientes.md`."""
     return ficha_unida(fila) or ficha_quitada(fila)
 
@@ -417,8 +417,7 @@ PORTAL_LISTA_CAMPOS = ("Id", "nombre", "nombre_whatsapp", "telefono", "telefono_
                        "Ultima_visita", "credito")
 PORTAL_COLUMNAS_NO_DATO = frozenset({
     "Id", "CreatedAt", "UpdatedAt",
-    "inscripciones", "Maestro Clientes",                        # marcadores de columnas de enlace
-    "inscripciones1", "pagos", "sesiones", "proyectos", "asistencias_link",  # enlaces a otras tablas
+    "pagos", "sesiones", "asistencias_link",                   # enlaces a otras tablas
     "unida_a",                                                # la marca de una ficha unida a otra
     "quitada_el",                                             # la marca de una ficha guardada aparte (borrada de Personas)
 })
@@ -1138,7 +1137,7 @@ FICHA_NO_EDITABLES = {
                    "pantalla. Ya se edita en «Personas» (`editar_persona`).",
     "genero": "MultiSelect, no sale en la ficha.",
     "credito": "dinero: lo lleva Caja; no se escribe a mano.",
-    "caras": "biométrico: solo lo escribe la cámara del check-in (`guardar_cara`).",
+    "caras": "biométrico: no se escribe a mano.",
 }
 
 # 👥 LO QUE SE ESCRIBE DESDE EL PORTAL «PERSONAS» (parte 2): una sola lista, que decide. Es la de la ficha del Aprendizaje
@@ -1476,31 +1475,6 @@ def _candado_de_ficha(ficha_id):
         return _FICHA_CANDADOS.setdefault(int(ficha_id), threading.Lock())
 
 
-def _cara_calculada(persona_id, vec):
-    """La cuenta de la cara, SIN candado y SIN escribir: lee la ficha EN VIVO y aplica sus guardas (guardada aparte, unida). Devuelve
-    `(ranuras, cuerpo)`: las ranuras que quedan y el cuerpo del PATCH de la columna de caras. Quien llama toma el candado de la ficha."""
-    fila = _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records/{int(persona_id)}", query={"fields": f"Id,unida_a,quitada_el,{_base.CARA_COLUMNA}"})
-    if ficha_quitada(fila):
-        raise _base.FichaQuitada(persona_id)
-    if ficha_unida(fila):
-        raise _base.FichaUnida(persona_id)
-    ranuras = _base._caras_de_celda(fila.get(_base.CARA_COLUMNA)) + [tuple(vec)]
-    ranuras = ranuras[-_base.CARA_RANURAS:]
-    cuerpo = {"Id": persona_id, _base.CARA_COLUMNA: _base.CARA_SEPARADOR.join(_base._cara_a_base64(v) for v in ranuras)}
-    return ranuras, cuerpo
-
-
-def escribir_cara(persona_id, vec):
-    """La ÚNICA escritura de la columna de caras que sale de este módulo: lee las ranuras de esa ficha EN VIVO, bajo su candado,
-    y escribe UNA sola columna (`_base.CARA_COLUMNA`). Si la ficha está unida (`_base.FichaUnida`) o guardada aparte (`_base.FichaQuitada`),
-    no escribe. Devuelve la lista de ranuras que quedan; la caché la actualiza el que llama (`guardar_cara`, en `server.py`), fuera
-    de este candado, como siempre."""
-    with _candado_de_ficha(persona_id):      # la unión marca una ficha bajo este candado: entre leer la marca y escribir la cara no puede marcarla
-        ranuras, cuerpo = _cara_calculada(persona_id, vec)
-        _base.escribir_columnas_de_ficha(cuerpo)      # P4a: directo a Postgres, solo la columna de caras
-    return ranuras
-
-
 # El mismo valor en las dos casillas de una ficha. 🔑 SE VEAN O NO LAS DOS CASILLAS, la frase tiene que decir algo que quien la
 # lee pueda hacer: el portal «Personas» y el ✎ del check-in enseñan las dos, así que se le manda a borrar una; la ficha del
 # Aprendizaje solo enseña una (su «Contacto» sale de lo que manda Natalia), así que ahí se le dice DÓNDE está la otra.
@@ -1791,8 +1765,8 @@ def editar_ficha_cliente(identidad, cuerpo, quien):
 # 🔑 `recibir()` ES EL ÚNICO SITIO QUE CREA FILAS DE `personas` Y QUE ESCRIBE `nombre`, `telefono`, `email`, `bsuid` Y
 # `nombre_whatsapp`. Las cinco rutas de la App que escriben una persona (el check-in: `crear_persona` y `editar_persona`; el
 # portal: `crear_persona_portal` y `_guardar_edicion_de_persona`, que usa también la ficha del Aprendizaje) le pasan el dato a
-# esta función y traducen su respuesta. Lo único de `personas` que se escribe fuera es `caras` (`guardar_cara`, el vector de
-# la cámara): no es un dato de identidad. `otros` (abajo) es lo que la pantalla ya validó y la puerta escribe en el mismo
+# esta función y traducen su respuesta. `caras` no es un dato de identidad y esta puerta no lo toca.
+# `otros` (abajo) es lo que la pantalla ya validó y la puerta escribe en el mismo
 # PATCH/POST sin decidirlo.
 #
 # LAS CUATRO REGLAS CON QUE SE COMPARA (una línea cada una; son las de la medición de la sala del 8-oct-2026, `medir_fichas.py`):
@@ -3261,7 +3235,7 @@ UNION_CLASES = {
     "igsid": "id_instagram",       # el id de Instagram: una sola casilla, como `bsuid`; distintos en las dos fichas chocan y la persona escoge (un id, una persona)
     "nombre": "nombre", "nombre_whatsapp": "nombre",
     "instagram": "texto", "Cumpleanos": "texto", "Monto_tipico": "texto", "Forma_pago": "texto", "Sala_preferida": "texto",
-    "Fuentes": "texto", "Maestro Clientes": "texto", "inscripciones": "texto", "Riesgo_noshow": "texto", "Agendo": "texto",
+    "Fuentes": "texto", "Riesgo_noshow": "texto", "Agendo": "texto",
     "Ultima_visita": "texto", "Maestro_id": "texto",
     "Posible_proveedor": "texto",
     "Precio_referencia": "numero",       # se compara por su valor: `1500`, `1500.0` y `1500.00` son el mismo precio (no chocan)
