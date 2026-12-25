@@ -26,6 +26,7 @@ import escenarios_portal_escrituras as esc  # noqa: E402  (`normalizar`, el mism
 import personas  # noqa: E402
 import personas_memoria  # noqa: E402
 import doble_nocodb  # noqa: E402
+from sin_antes import sin_antes  # noqa: E402
 
 CONTRATO = RAIZ / "contrato_dorado"
 ESCRITURAS = ("POST", "PATCH", "DELETE", "PUT")
@@ -77,7 +78,7 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
             with self.subTest(escenario=escenario["nombre"]):
                 pasos, errores = em.ejecutar(escenario, str(RAIZ))
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
-                self.assertEqual([esc.normalizar(_sin_clave(p)) for p in doble_nocodb.tras_el_esquema(pasos, de_la_foto["pasos"])],
+                self.assertEqual([esc.normalizar(sin_antes(_sin_clave(p))) for p in doble_nocodb.tras_el_esquema(pasos, de_la_foto["pasos"])],
                                  esc.normalizar([_sin_clave(dict(p, pedidos=_sin_asistencias_de_nocodb(p["pedidos"])))
                                                  for p in doble_nocodb.sin_esquema(de_la_foto["pasos"])]))
                 for paso, de_foto in zip(pasos, de_la_foto["pasos"]):

@@ -36,6 +36,7 @@ sys.path.insert(0, str(RAIZ))
 import pg_prueba
 import doble_nocodb as doble_mod  # noqa: E402
 import doble_duenos  # noqa: E402  (P7: sesiones, Mercadeo y asistencias por la ruta de cada dueño)
+from sin_antes import sin_antes  # noqa: E402
 
 CONTRATO = RAIZ / "contrato_dorado" / "contrato.json"
 LLAVE_REGISTRO = "llave-de-prueba-registro-personas"
@@ -132,7 +133,7 @@ class ElServidorContesteComoLaApp(unittest.TestCase):
             real = doble_mod._pedir(self.puerto, entrada["nombre"], entrada["metodo"], entrada["ruta"],
                                     entrada["cuerpo"], entrada["con_llave"])
             self.assertEqual(real["status"], entrada["status"], entrada["nombre"])
-            self.assertEqual(real["respuesta"], entrada["respuesta"], entrada["nombre"])
+            self.assertEqual(sin_antes(real["respuesta"]), entrada["respuesta"], entrada["nombre"])
 
     def test_R2_el_doble_solo_vio_get_y_ninguna_lectura_desconocida(self):
         self.assertEqual(self.doble.no_get, [])

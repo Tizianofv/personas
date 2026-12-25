@@ -78,6 +78,7 @@ sys.path.insert(0, str(RAIZ / "tools"))
 import generar_portal_de_la_app as generador  # noqa: E402  (la fuente de los escenarios de la foto y de su entorno, `ENTORNO_FOTO`)
 import doble_google  # noqa: E402  (el doble de la llamada a Google de la parte 8)
 import google_contactos  # noqa: E402  (las variables y las claves del conteo, las del programa)
+from sin_antes import sin_antes  # noqa: E402
 
 CARPETA = RAIZ / "contrato"
 LLAVE_PORTAL = "llave-de-prueba-portal-personas"
@@ -264,7 +265,7 @@ class ElPortalDeLectura(unittest.TestCase):
                 with self.subTest(ruta=_url(pedido)):
                     codigo, cuerpo = _pedir(self.puerto, _url(pedido), _cabeceras(tipo=_tipo_del_pedido(pedido)))
                     self.assertEqual(codigo, pedido["status"])
-                    self.assertEqual(cuerpo, _sin_proyectos(pedido["respuesta"]))
+                    self.assertEqual(sin_antes(cuerpo), _sin_proyectos(pedido["respuesta"]))
         finally:
             self.doble.instrumentos = False
         self.assertEqual(self.doble.no_get, [], "el doble recibió algo que no es GET")

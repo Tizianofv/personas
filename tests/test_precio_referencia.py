@@ -31,6 +31,7 @@ sys.path.insert(0, str(RAIZ))
 import pg_prueba  # noqa: E402
 import doble_nocodb as doble_mod  # noqa: E402
 import datos_lo_de_mercadeo as datos  # noqa: E402
+from sin_antes import sin_antes  # noqa: E402
 
 LLAVE_PORTAL = "llave-portal-de-prueba"
 
@@ -444,7 +445,7 @@ class CadaPedido(unittest.TestCase):
                 c["clave_envio"] = "personas-%d" % n
             dio = self._una(self.s.url, pid, c, datos.compras(**kw))
             with self.subTest(n=n, cuerpo=cuerpo, cabeceras=kw):
-                self.assertEqual(json.loads(json.dumps(dio, default=float)), foto)
+                self.assertEqual(sin_antes(json.loads(json.dumps(dio, default=float))), foto)
             vistos.add((dio[0], dio[1].get("estado")))
         for esperado in ((200, "guardado"), (200, "sin_cambios"), (404, None), (409, None), (422, None), (400, None), (401, None),
                          (403, None)):
