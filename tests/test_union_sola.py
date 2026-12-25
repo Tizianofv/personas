@@ -20,6 +20,7 @@ import io
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
@@ -27,7 +28,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import corrida_union as cu  # noqa: E402
 import personas  # noqa: E402
-import pg_prueba  # noqa: E402
 
 A, B = 11, 12
 TEL_A, TEL_B, CORREO_B = "18090001101", "18090001102", "sola.b@ejemplo.test"
@@ -89,17 +89,16 @@ class UnionSola(unittest.TestCase):
         self.assertEqual([u[0] for u in self.uniones()], ["deshecha"])
 
     def test_S4_cortada_se_termina_con_el_mismo_dato(self):
-        pg_prueba.caida_de_escrituras(True)
-        try:
+        # Se corta al final, con las fichas ya juntadas: el dato que vuelve ya no señala dos fichas, y aun así la unión se termina.
+        with mock.patch.object(personas, "_union_cerrar", side_effect=RuntimeError("corte")):
             r = _callado(personas.recibir_y_unir, dict(DATO))
-        finally:
-            pg_prueba.caida_de_escrituras(False)
         self.assertEqual((r["estado"], r["union"]["estado"]), ("sin_confirmar", "sin_confirmar"), r)
         self.assertEqual([u[0] for u in self.uniones()], ["en_curso"])
+        self.assertEqual(self.ficha(B).get("unida_a"), A)
         r = _callado(personas.recibir_y_unir, dict(DATO))
         self.assertEqual(r["union"]["estado"], "unida", r)
-        self.assertEqual(self.ficha(B).get("unida_a"), A)
         self.assertEqual([u[0] for u in self.uniones()], ["unida"])
+        self.assertIn("unidas_solas", [x["tipo"] for x in r["avisos"]])
 
     def test_S5_con_credito_y_sin_telefono_no_se_une(self):
         self.cambiar(A, telefono="", bsuid="DO.1111111111111111", credito=500)
