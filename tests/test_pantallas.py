@@ -554,7 +554,7 @@ class Pagina(unittest.TestCase):
         for plantilla in ("app.html", "aviso.html"):
             self.assertTrue((RAIZ / "pagina" / plantilla).is_file(), plantilla)
         # El logo lo pone la barra, que arma `personas_pagina.barra` dentro de `app.html`.
-        html = (RAIZ / "pagina" / "app.html").read_text(encoding="utf-8").replace("{{barra}}", personas_pagina.barra(None))
+        html = (RAIZ / "pagina" / "app.html").read_text(encoding="utf-8").replace("{{barra}}", personas_pagina.barra(None, None))
         for ruta in personas_pagina.ESTATICOS:
             self.assertIn(ruta, html)
 

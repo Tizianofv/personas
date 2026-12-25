@@ -254,9 +254,10 @@ def aviso(codigo: int, titulo: str, frase: str, boton: str, href: str, tid=None,
     enlaces = '<a class="btn prim" href="%s">%s</a>' % (html.escape(href), html.escape(boton)) if href else ""
     if otro:
         enlaces += '<a class="btn" href="%s">Ir a Inicio</a>' % html.escape(otro)
-    cuerpo = (_plantilla("aviso.html").replace("{{lucy}}", lucy).replace("{{barra}}", cabeza).replace("{{logo}}", logo)
+    cuerpo = (_plantilla("aviso.html").replace("{{barra}}", cabeza).replace("{{logo}}", logo)
               .replace("{{titulo}}", html.escape(titulo)).replace("{{frase}}", "<p>%s</p>" % html.escape(frase) if frase else "")
-              .replace("{{boton}}", '<div class="bot">%s</div>' % enlaces if enlaces else ""))
+              .replace("{{boton}}", '<div class="bot">%s</div>' % enlaces if enlaces else "")
+              .replace("{{lucy}}", lucy, 1))          # al final y una vez (la del head): nada de lo que ya entró se vuelve a sustituir
     return Respuesta(codigo, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
 
 
@@ -420,7 +421,7 @@ def pagina(ruta: str, cabeceras, vuelve: bool = False) -> Respuesta:
     solo_ver = "" if puede_cambiar(yo) else AVISO_SOLO_VER
     cabeza, lucy = barra_y_lucy(yo.get("tecnico_id"))
     cuerpo = (_plantilla("app.html").replace("{{entrar}}", html.escape(entrada)).replace("{{solo_ver}}", solo_ver)
-              .replace("{{lucy}}", lucy).replace("{{barra}}", cabeza))
+              .replace("{{barra}}", cabeza).replace("{{lucy}}", lucy, 1))
     return Respuesta(200, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
 
 

@@ -136,7 +136,12 @@ class Fallas(ConLucy):
         salidas, candado = [], threading.Lock()
 
         def una():
-            codigo, _, cuerpo = m.pedir("GET", "/personas", cookie)
+            for _ in range(100):                     # la cola de conexiones del servidor es corta: la rechazada se vuelve a pedir
+                try:
+                    codigo, _, cuerpo = m.pedir("GET", "/personas", cookie)
+                    break
+                except OSError:
+                    time.sleep(0.05)
             with candado:
                 salidas.append((codigo, cuerpo.decode("utf-8")))
 
