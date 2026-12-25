@@ -528,5 +528,29 @@
   "dt": "text",
   "system": false,
   "pv": null
+ },
+ {
+  "title": "antes_total_rd",
+  "column_name": "antes_total_rd",
+  "uidt": "Decimal",
+  "dt": "numeric",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "antes_fechas_visita",
+  "column_name": "antes_fechas_visita",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "antes_servicios",
+  "column_name": "antes_servicios",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
  }
 ]

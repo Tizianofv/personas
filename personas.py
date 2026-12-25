@@ -26,6 +26,7 @@ import unicodedata
 import urllib.request
 from datetime import date, timedelta, timezone
 from datetime import datetime as _fecha_hora      # con alias: `datetime` es un nombre que las pruebas reasignan en el servidor y aquí se escribiría `_base.datetime`
+import antes_del_sistema      # las casillas de la lista vieja y cómo se juntan
 import asistencias_sesiones   # las asistencias: Sesiones (P6 de cerrar-nocodb)
 import pagos_caja             # los pagos de una ficha: Caja, por su puerta
 import lecturas_duenos        # lo que se lee de los dueños por su ruta: sesiones por teléfono y envíos de Mercadeo (P7)
@@ -392,6 +393,11 @@ PORTAL_FICHA_GRUPOS = (
         ("Fuentes", "Fuentes", "texto"),
         ("Agendo", "Agendó", "texto"),
         ("Maestro_id", "Id en Maestro Clientes", "numero"),
+        # Lo que traía la lista vieja `Maestro Clientes` (`antes_del_sistema.py`). No entra en las cuentas de Caja ni de Sesiones.
+        # El total dice «estimado» porque lo es: en las filas sin hojas es visitas por un precio (medido el 25-dic-2026).
+        ("antes_total_rd", "Total estimado antes del sistema (RD$)", "dinero"),
+        ("antes_fechas_visita", "Fechas de visita antes del sistema", "largo"),
+        ("antes_servicios", "Servicios antes del sistema", "largo"),
     )),
     # 🧾 «Proveedor» (módulo Proveedores, pieza 1, 14-oct-2026; va al final para no mover los grupos de antes): una marca y un número por persona, en la ficha y no en una tabla aparte
     # (`disenos/proveedores/DISENO.md`, §2). `Posible_proveedor` es un SingleSelect de una sola opción, `Si` (vacío = no es proveedor);
@@ -3261,6 +3267,8 @@ UNION_CLASES = {
     "Preferencias_operativas": "largo", "Sensibilidad_precio": "largo", "Consumo": "largo",
     "instrumento": "lista", "genero": "lista",
     "caras": "caras",
+    # Antes del sistema: dos historias distintas se suman (total) o se juntan (fechas, servicios). No chocan.
+    **{col: clase for col, (_, clase) in antes_del_sistema.COLUMNAS.items()},
 }
 UNION_GRUPOS = {"telefonos": ("telefono", "telefono_2"), "correos": ("email", "email_2")}
 UNION_CLAVE_DE_GRUPO = {"telefonos": clave_telefono, "correos": clave_correo}
@@ -3383,6 +3391,15 @@ def _union_caras(col, q, s):
     return {"casilla": col, "clase": "caras", "estado": "suma", "caras_que_quedan": min(nq + ns, _base.CARA_RANURAS)}
 
 
+def _union_antes(col, clase, q, s):
+    """Las casillas de antes del sistema: lo de las dos fichas, sumado o juntado (`antes_del_sistema.juntar`). No chocan."""
+    resultado = antes_del_sistema.juntar(col, [q.get(col), s.get(col)])
+    salida = {"casilla": col, "clase": clase, "estado": "suma", "resultado": resultado}
+    if resultado is None:
+        salida["por_que"] = "vacias"
+    return salida
+
+
 def _union_contacto(grupo, q, s):
     """Teléfonos o correos: los distintos de las dos fichas. Si son 2 o menos caben; el principal de la que queda sigue
     principal y, si no tiene, entra el de la otra. Si son más, chocan."""
@@ -3440,6 +3457,8 @@ def _union_casillas(clases, q, s):
             salida.append(_union_lista(col, q, s))
         elif clase == "caras":
             salida.append(_union_caras(col, q, s))
+        elif clase in antes_del_sistema.CLASES:
+            salida.append(_union_antes(col, clase, q, s))
         else:
             salida.append(_union_simple(col, clase, q, s, col in ocultas))
     return salida
@@ -4132,7 +4151,7 @@ def _union_mismo(col, a, b):
     ta, tb = _union_texto(a), _union_texto(b)
     if ta == tb:
         return True
-    if UNION_CLASES.get(col) == "numero" and ta and tb:
+    if UNION_CLASES.get(col) in ("numero", "antes_total") and ta and tb:
         na, nb = _union_numero(a), _union_numero(b)
         return na is not None and na == nb
     clave = UNION_CLAVE_DE_GRUPO.get(UNION_CLASES.get(col))
@@ -4190,6 +4209,9 @@ def _union_resolver(casillas, q, s, resoluciones):
             nuevo = _union_caras_texto(q.get(nombre), s.get(nombre))
             if nuevo != _union_caras_texto(q.get(nombre)):
                 cuerpo[nombre] = nuevo or None
+        elif clase in antes_del_sistema.CLASES:
+            if not antes_del_sistema.dice_lo_mismo(nombre, c["resultado"], q.get(nombre)):
+                cuerpo[nombre] = c["resultado"]
         elif estado in ("suma", "se_conserva"):
             if not _union_texto(q.get(nombre)) and _union_texto(s.get(nombre)):
                 cuerpo[nombre] = s.get(nombre)
