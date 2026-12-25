@@ -32,9 +32,10 @@ def programas(*ids):
 
 class Credenciales:
     """`POST /barra`. `modo`: ok, caida (503), lenta (contesta después de la espera de la página) o basura."""
-    def __init__(self, lista, nombre="Ana Pérez", iniciales="AP", modo="ok", demora=0.0):
+    def __init__(self, lista, nombre="Ana Pérez", iniciales="AP", modo="ok", demora=0.0, **extra):
         self.lista, self.nombre, self.iniciales, self.modo, self.demora = lista, nombre, iniciales, modo, demora
         self.pedidos = []
+        self.extra = extra                 # claves de más en la respuesta (`lucy`)
         dueno = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -45,12 +46,16 @@ class Credenciales:
                 cuerpo = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 dueno.pedidos.append((self.path, self.headers.get("X-Credenciales-Llave"), cuerpo))
                 time.sleep(dueno.demora)
-                codigo, datos = 200, {"v": 1, "nombre": dueno.nombre, "iniciales": dueno.iniciales, "programas": dueno.lista}
+                codigo, datos = 200, {"v": 1, "nombre": dueno.nombre, "iniciales": dueno.iniciales, "programas": dueno.lista,
+                                 **dueno.extra}
                 if dueno.modo == "caida":
                     codigo, datos = 503, {"error": "no_se_pudo_verificar"}
                 bruto = b"<html>" if dueno.modo == "basura" else json.dumps(datos).encode()
                 self.send_response(codigo)
                 self.send_header("Content-Length", str(len(bruto)))
+                if dueno.modo == "cortada":                      # promete el cuerpo entero y muere a mitad
+                    bruto = bruto[:len(bruto) // 2]
+                    self.close_connection = True
                 self.end_headers()
                 try:
                     self.wfile.write(bruto)
