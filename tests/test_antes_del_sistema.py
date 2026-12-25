@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -167,7 +168,8 @@ class ConBase(unittest.TestCase):
             c.execute("DROP DATABASE IF EXISTS %s WITH (FORCE)" % self.nombre)
             c.execute("CREATE DATABASE %s" % self.nombre)
         self.addCleanup(self._tirar)
-        self.url = u.replace("/postgres?", "/%s?" % self.nombre)
+        partes = urllib.parse.urlsplit(u)
+        self.url = urllib.parse.urlunsplit(partes._replace(path="/" + self.nombre))      # el banco trae otra base que «postgres»
         self.assertNotEqual(self.url, u)
         self.sql('CREATE SCHEMA %s' % E)
         self.sql('CREATE TABLE %s.personas (id serial PRIMARY KEY, __nc_deleted boolean, "Maestro_id" bigint, telefono varchar, '
