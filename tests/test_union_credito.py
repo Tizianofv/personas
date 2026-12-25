@@ -211,6 +211,7 @@ class U3_Fallas(_Caja):
         """La primera llamada (la pregunta) contesta bien; la segunda (el reparto) falla con `falla`."""
         self.preparar()
         veces = []
+        self.soltar = threading.Event()
 
         def al_separar(c):
             veces.append(1)
@@ -222,7 +223,11 @@ class U3_Fallas(_Caja):
         self.assertIn("no se confirmó el reparto", d["error"])
         self.assertEqual(self.estado(), ["deshaciendo"])
         self.assertEqual(self.total(), 210)          # 10 de las dos y 200 de la tercera ficha
-        time.sleep(2.5 if guardo else 0)
+        self.soltar.set()                            # la que se quedó esperando guarda ahora, cuando ya se le dejó de esperar
+        for _ in range(600 if guardo else 0):
+            if (saldo(1), saldo(2)) == (0, 10):
+                break
+            time.sleep(0.1)
         self.assertEqual((saldo(1), saldo(2)), (0, 10) if guardo else (-40, 50))
         self.caja.corte_tras_guardar = False
         d = self.quitada(1)
@@ -241,9 +246,9 @@ class U3_Fallas(_Caja):
 
     def test_caja_tarda_mas_que_el_tope(self):
         def falla(c):
-            time.sleep(3)
+            self.soltar.wait(60)                     # Caja no contesta hasta que Personas ya contestó: más lenta que cualquier tope
             return self.separar_como_caja(c)
-        self.parche(mock.patch.object(base, "CAJA_TOPE_SEG", 1.5))
+        self.parche(mock.patch.object(base, "CAJA_TOPE_SEG", 3))
         self.falla_al_repartir(falla, True)
 
     def test_la_que_vuelve_no_alcanza(self):

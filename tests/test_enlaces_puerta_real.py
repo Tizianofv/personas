@@ -49,6 +49,24 @@ import corrida_union as f  # noqa: E402
 APP = Path(os.environ.get("PERSONAS_APP_RAMA", "")) if os.environ.get("PERSONAS_APP_RAMA") else None
 BANCO = Path("/Users/controlroom/Documents/IA CDS/herramientas/banco/registro")
 ROL = "personas_sin_puente"
+# Los topes entre Personas y Sesiones, sueltos para que el resultado no dependa de lo cargada que esté la máquina (Sesiones le da 5 s a
+# Personas para decir qué fichas existen; con la máquina cargada se pasaba y la unión salía 503). Los topes no son lo que se prueba
+# aquí; R6 baja el de Personas solo para el pedido de los enlaces.
+ESPERA_DE_SESIONES_S, ESPERA_DE_PERSONAS_S = 90, 120
+# El banco de Sesiones, con ese tope cambiado antes de atender. La red se cierra primero, como en el banco.
+SESIONES_SIN_PRISA = (
+    "import os, runpy, sys\n"
+    "lanzador, arbol, puerto, carpeta, espera = sys.argv[1:]\n"
+    "os.environ.setdefault('BANCO_LOG_RED', os.path.join(carpeta, 'red.txt'))\n"
+    "sys.path.insert(0, os.path.dirname(lanzador))\n"
+    "import cerrar_red\n"
+    "os.environ['PORT'] = puerto\n"                      # `server` lo lee al importarse
+    "sys.path.insert(0, arbol)\n"
+    "import server\n"
+    "assert hasattr(server, 'ENLACES_ESPERA_FICHAS_S'), 'la App ya no tiene ese tope: revisa esta prueba'\n"
+    "server.ENLACES_ESPERA_FICHAS_S = int(espera)\n"
+    "sys.argv = [lanzador, arbol, puerto, carpeta]\n"
+    "runpy.run_path(lanzador, run_name='__main__')\n")
 E = pg_prueba.ESQUEMA
 QUEDA, SOBRA = 11, 12
 S1, S2, BORRADA, NO_HAY = 3, 9, 5, 999
@@ -78,7 +96,7 @@ def _puerto():
 
 
 def _esperar(puerto, proceso, registro):
-    for _ in range(300):
+    for _ in range(1200):
         if proceso.poll() is not None:
             break
         try:
@@ -170,7 +188,8 @@ class PuertaReal(unittest.TestCase):
         cls._lanzar("personas", [sys.executable, "-B", str(RAIZ / "servidor.py")],
                     dict(comun, HOST="127.0.0.1", PORT=str(puerto_personas), DATABASE_URL=cls.url_rol), puerto_personas)
         url_personas = "http://127.0.0.1:%d" % puerto_personas
-        cls._lanzar("sesiones", [sys.executable, "-B", str(BANCO / "arranque_sesiones.py"), str(APP), str(puerto_sesiones), cls.dir],
+        cls._lanzar("sesiones", [sys.executable, "-B", "-c", SESIONES_SIN_PRISA, str(BANCO / "arranque_sesiones.py"), str(APP),
+                                 str(puerto_sesiones), cls.dir, str(ESPERA_DE_SESIONES_S)],
                     dict(comun, DESVIO_DATABASE_URL=cls.url_admin.split("?")[0], NOCODB_BASE="http://127.0.0.1:9",
                          NOCODB_TOKEN="no-real", PERSONAS_BASE=url_personas, PERSONAS_URL=url_personas), puerto_sesiones)
         cls.intermedio = Intermedio(puerto_sesiones)
@@ -199,8 +218,11 @@ class PuertaReal(unittest.TestCase):
     @classmethod
     def _psql(cls, sql, ignorar=False):
         import psycopg
+        if getattr(cls, "admin", None) is None or cls.admin.closed:
+            cls.admin = psycopg.connect(cls.url_admin, autocommit=True)      # una sola para toda la clase: abrirla cuesta más que cada orden
+            cls.addClassCleanup(cls.admin.close)
         try:
-            with psycopg.connect(cls.url_admin, autocommit=True) as c, c.cursor() as cur:
+            with cls.admin.cursor() as cur:
                 cur.execute(sql)
                 return cur.fetchall() if cur.description else None
         except psycopg.Error:
@@ -238,7 +260,7 @@ class PuertaReal(unittest.TestCase):
         self.intermedio.modo, self.intermedio.pausa = "pasa", 0
         self.intermedio.enlaces[:] = []
         for p in (mock.patch.object(base, "SESIONES_BASE", self.intermedio.url),
-                  mock.patch.object(base, "SESIONES_TOPE_SEG", 10),
+                  mock.patch.object(base, "SESIONES_TOPE_SEG", ESPERA_DE_PERSONAS_S),
                   mock.patch.dict(os.environ, {"DATABASE_URL": self.url_rol})):
             p.start()
             self.addCleanup(p.stop)
@@ -343,11 +365,20 @@ class PuertaReal(unittest.TestCase):
 
     def test_R6_lenta(self):
         self.intermedio.modo, self.intermedio.pausa = "lenta", 2.5
-        with mock.patch.object(base, "SESIONES_TOPE_SEG", 1.5):
+        real = asistencias_sesiones.cambiar_enlaces
+
+        def con_tope_corto(cambios):                         # corto solo para los enlaces: los demás pedidos no dependen de la carga
+            with mock.patch.object(base, "SESIONES_TOPE_SEG", 1.5):
+                return real(cambios)
+
+        with mock.patch.object(asistencias_sesiones, "cambiar_enlaces", con_tope_corto):
             codigo, datos = self.unir()
         self.apuntar("lenta", codigo, datos)
         self.sin_dar_por_hecha(codigo, datos)
-        time.sleep(2)                                        # el pedido que Personas dejó de esperar llega a Sesiones
+        for _ in range(600):                                 # el pedido que Personas dejó de esperar llega a Sesiones
+            if self.puente() == DESPUES:
+                break
+            time.sleep(0.1)
         self.assertEqual(self.puente(), DESPUES)
         self.intermedio.modo = "pasa"
         self.terminada(*self.seguir())
