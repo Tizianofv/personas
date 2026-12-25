@@ -45,6 +45,9 @@ def _instalar():
 
     def espia(ruta, query):
         datos = {"ruta": ruta, "query": dict(sorted((query or {}).items())), "fallo": False}
+        # Las fichas se piden de una vez; las fotos de la App traen su página de 200 (el tamaño de página no es parte del contrato).
+        if datos["query"].get("limit") == getattr(base, "_PG_FICHAS_DE_UNA_VEZ", None):
+            datos["query"]["limit"] = 200
         try:
             # `PERSONAS_ESPIA_CAIDA_FILA=1`: la lectura de UNA fila por Id no contesta (la caída de `caidas_fila` del doble).
             if os.environ.get("PERSONAS_ESPIA_CAIDA_FILA") == "1" and re.search(r"/records/\d+$", str(ruta or "")):

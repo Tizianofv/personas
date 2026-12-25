@@ -466,15 +466,16 @@ class PortalNoCargo(Exception):
 
 
 def _portal_leer_todas():
-    """TODAS las personas, con los campos de la lista, página por página hasta la última. Las unidas a otra y las guardadas aparte no salen.
+    """TODAS las personas, con los campos de la lista, hasta la última (`base.limite_de_pagina`: llegan en una sola consulta). Las unidas a otra y las guardadas aparte no salen.
 
-    🔴 Ni una consulta se queda en la primera página (NocoDB pagina de 200 en 200). Y no se fía de
+    🔴 Ni una consulta se queda en la primera página si la respuesta dice que hay más. Y no se fía de
     `nc_list_all`, que da por última una respuesta sin `pageInfo`: acá una respuesta sin saber si hay más
     páginas, o que dice un total que no coincide con lo recibido, es un error y no una lista corta."""
     filas, desde, total = [], 0, None
     while True:
         pag = _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records",
-                 query={"fields": ",".join(PORTAL_LISTA_CAMPOS + ("unida_a", "quitada_el")), "limit": 200, "offset": desde})
+                 query={"fields": ",".join(PORTAL_LISTA_CAMPOS + ("unida_a", "quitada_el")),
+                        "limit": _base.limite_de_pagina(_base.T_PERSONAS), "offset": desde})
         info = pag.get("pageInfo") if isinstance(pag, dict) else None
         if not isinstance(info, dict) or not isinstance(info.get("isLastPage"), bool):
             raise PortalNoCargo("NocoDB no dijo si había más páginas de personas.")
@@ -5262,7 +5263,8 @@ def _anotaciones_entero(v):
 
 
 def _anotaciones_leer_tabla(tabla, campos=None, where=None):
-    """TODAS las filas de una tabla, página por página hasta la última, o `_NoSeSupo`. No se fía de `nc_list_all` (da por última una
+    """TODAS las filas de una tabla, página por página hasta la última, o `_NoSeSupo` (las fichas llegan en una sola página,
+    `base.limite_de_pagina`). No se fía de `nc_list_all` (da por última una
     respuesta sin `pageInfo`). `campos` en `None` pide todas las columnas (sin `fields`, como `nc_list_all(tabla, {})`); `where` es el
     filtro de NocoDB tal cual (quien llama lo arma y lo valida). Es «no se pudo saber», nunca una lista corta que se da por buena, cuando: la respuesta no es una lista; falta
     `pageInfo.isLastPage` booleano; un renglón no es un objeto; en CUALQUIER página `totalRows` falta o no es un entero (texto, `None`,
@@ -5277,7 +5279,7 @@ def _anotaciones_leer_tabla(tabla, campos=None, where=None):
         q = {} if campos is None else {"fields": campos}
         if where is not None:
             q["where"] = where
-        q.update({"limit": 200, "offset": desde})
+        q.update({"limit": _base.limite_de_pagina(tabla), "offset": desde})
         pag = _base.nc("GET", f"/api/v2/tables/{tabla}/records", query=q)
         info = pag.get("pageInfo") if isinstance(pag, dict) else None
         trozo = pag.get("list") if isinstance(pag, dict) else None
@@ -5300,6 +5302,17 @@ def _anotaciones_leer_tabla(tabla, campos=None, where=None):
             raise _NoSeSupo("lectura_incompleta")
         desde += len(trozo)
     raise _NoSeSupo("lectura_sin_fin")
+
+
+_ID_MAXIMO = 2 ** 31 - 1          # el mayor `id` que cabe en la columna; uno más grande no es de ninguna ficha
+
+
+def fichas_por_numero(ids, campos=None):
+    """Solo las fichas con esos `Id` (también unidas y quitadas), de menor a mayor, con el lector estricto de arriba. Un número que
+    no es de ninguna no sale. Sin ningún número que sirva igual se lee (una consulta vacía): con la base caída levanta."""
+    validos = sorted({i for i in ids if 0 < i <= _ID_MAXIMO})
+    where = "~or".join("(Id,eq,%d)" % i for i in validos) or "(Id,eq,0)"
+    return _anotaciones_leer_tabla(_base.T_PERSONAS, campos, where)
 
 
 def anotaciones_grupo(ficha_id, marcas):

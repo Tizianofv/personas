@@ -554,6 +554,9 @@ def espiar_lecturas(doble):
 
     def espia(ruta, query):
         q = {k: str(v) for k, v in sorted((query or {}).items())}     # como llega por HTTP: todo texto
+        # Las fichas se piden de una vez; las fotos de la App traen su página de 200 (el tamaño de página no es parte del contrato).
+        if q.get("limit") == str(getattr(base, "_PG_FICHAS_DE_UNA_VEZ", None)):
+            q["limit"] = "200"
         if hasattr(doble, "pedidos"):
             doble.pedidos.append({"metodo": "GET", "ruta": ruta, "query": q, "cuerpo": None})
         try:

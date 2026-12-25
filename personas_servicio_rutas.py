@@ -158,6 +158,26 @@ def _dato_para_pedido(pedido, por_id):
     return {"id": pedido, "estado": "unida", "unida_a": f.get("unida_a")}
 
 
+def _por_id(filas):
+    """`{Id: fila}` de las filas con `Id` entero."""
+    return {i: f for i, f in ((personas._anotaciones_entero(f.get("Id")), f) for f in filas) if i is not None}
+
+
+def _fichas_y_donde_quedaron(pedidos):
+    """Las fichas enteras de `pedidos` y, de las unidas, las de la cadena `unida_a` que `_dato_para_pedido` sigue (hasta
+    `UNIDA_CADENA_MAX` saltos). Cada vuelta pide solo las que faltan."""
+    por_id, leidas, faltan = {}, set(), set(pedidos)
+    for _ in range(UNIDA_CADENA_MAX + 1):
+        nuevas = _por_id(personas.fichas_por_numero(faltan))
+        por_id.update(nuevas)
+        leidas |= faltan
+        faltan = {personas._anotaciones_entero(f.get("unida_a")) for f in nuevas.values()
+                  if personas.ficha_unida(f) and not personas.ficha_quitada(f)} - leidas - {None}
+        if not faltan:
+            break
+    return por_id
+
+
 def nombres_por_id(s, cuerpo, con_unidas=False):
     """La lectura de fichas para la página de Proyectos (`POST /api/servicio/personas/proyectos/nombres`, llave propia de Proyectos).
     Pedido: `{"ids": [entero, ...]}`, de 0 a NOMBRES_IDS_MAX ids, enteros de 1 en adelante. Respuesta: `{"personas": [...]}`, UNA
@@ -175,19 +195,15 @@ def nombres_por_id(s, cuerpo, con_unidas=False):
     if not pedidos:
         return 200, {"personas": []}
     try:
-        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, None)      # None: todas las columnas, la ficha entera
+        por_id = _fichas_y_donde_quedaron(pedidos)      # la ficha entera, solo de las pedidas y de donde quedaron
+        marcas = _por_id(personas._anotaciones_leer_tabla(s.T_PERSONAS, "Id,unida_a,quitada_el")) if con_unidas else {}
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista falsa
         return 502, dict(ERROR_FIJO_LECTURA)
-    por_id = {}
-    for f in filas:
-        i = personas._anotaciones_entero(f.get("Id"))
-        if i is not None:
-            por_id[i] = f
     salida = [_dato_para_pedido(i, por_id) for i in pedidos]
     if con_unidas:
         unidas = {}
-        for i in sorted(por_id):                         # la misma regla de cadena que resuelve un id pedido
-            d = _dato_para_pedido(i, por_id)
+        for i in sorted(marcas):                         # la misma regla de cadena que resuelve un id pedido
+            d = _dato_para_pedido(i, marcas)
             if d["estado"] == "viva" and d.get("unida_desde") == i:
                 unidas.setdefault(d["id"], []).append(i)
         salida = [dict(d, unidas=unidas.get(d["id"], [])) if d["estado"] == "viva" else d for d in salida]
@@ -256,7 +272,7 @@ def texto_por_id(s, cuerpo, fuera=False):
     if not pedidos:
         return 200, {"personas": []}
     try:
-        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS, TEXTO_CAMPOS)
+        filas = personas.fichas_por_numero(pedidos, TEXTO_CAMPOS)
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: nunca una lista falsa
         return 502, dict(ERROR_FIJO_LECTURA)
     por_id = {}

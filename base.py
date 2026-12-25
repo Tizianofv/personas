@@ -262,6 +262,8 @@ _PG_CAMPO = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
 _PG_CLAUSULA = re.compile(r"\(([A-Za-z_][A-Za-z0-9_]{0,63}),(eq|neq|gt|gte|lt|lte),([^(),~]*)\)\Z")
 _PG_OPERADOR_SQL = {"eq": "=", "neq": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 _PG_LIMITE_POR_DEFECTO = 25             # lo que NocoDB pide cuando no hay `limit`
+_PG_PAGINA = 200                        # de cuántas en cuántas se recorren las tablas propias
+_PG_FICHAS_DE_UNA_VEZ = 10 ** 9         # las fichas (`personas`) se piden enteras: una sola consulta, no página por página
 _pg_hilo = threading.local()
 _pg_meta = {"columnas": None, "tablas": {}}
 _pg_candado = threading.Lock()
@@ -523,11 +525,14 @@ def _leer_tabla_pg(nombre, id_una, query):
         sentido = " DESC" if query.get("sort") == "-Id" else ""      # `sort` solo llega como `Id` o `-Id` (la bandeja pide `Id`)
 
         def consultar_lista(cur, fuente):
-            cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(fuente, condicion), valores)
-            total = cur.fetchone()[0]
             cur.execute(sql.SQL("SELECT {} FROM {} WHERE {} ORDER BY {}" + sentido + " LIMIT %s OFFSET %s").format(
                 seleccion, fuente, condicion, sql.Identifier("id")), tuple(valores) + (limite, desde))
-            return total, cur.fetchall()
+            filas = cur.fetchall()
+            # Una página que no se llenó ya dice cuántas hay: no se cuenta aparte, y el total y las filas son de la misma foto.
+            if len(filas) < limite and (filas or desde == 0):
+                return desde + len(filas), filas
+            cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(fuente, condicion), valores)
+            return cur.fetchone()[0], filas
 
         total, filas = leer(consultar_lista)
         lista = [fila_de(f) for f in filas]
@@ -720,18 +725,24 @@ def sesiones_de_persona(persona_id):
 # Copiado de mercadeo.py:1321 (en la App, server.py lo re-exporta).
 MERCADEO_ENVIO_ESTADOS = {"pendiente": "Sin decidir", "aprobado": "Aprobado", "quitado": "Quitado", "en_camino": "En camino", "aceptado": "Aceptado por WhatsApp", "no_salio": "No salió"}      # cómo se dice cada estado de un mensaje en la pantalla de Aprobaciones
 
+def limite_de_pagina(tabla):
+    """El `limit` con que se recorre `tabla` entera: las fichas de una vez; las demás, de `_PG_PAGINA` en `_PG_PAGINA`."""
+    return _PG_FICHAS_DE_UNA_VEZ if tabla == T_PERSONAS else _PG_PAGINA
+
+
 def nc_list_all(table, query=None):
-    """Pagina hasta traer todos los registros de una tabla."""
+    """Pagina hasta traer todos los registros de una tabla (las fichas salen en una sola página, `limite_de_pagina`)."""
     out, offset = [], 0
+    limite = limite_de_pagina(table)
     while True:
         q = dict(query or {})
-        q.update({"limit": 200, "offset": offset})
+        q.update({"limit": limite, "offset": offset})
         page = nc("GET", f"/api/v2/tables/{table}/records", query=q)
         out.extend(page.get("list", []))
         info = page.get("pageInfo", {})
         if info.get("isLastPage", True):
             return out
-        offset += 200
+        offset += limite
 
 CARA_DIMS = 128
 

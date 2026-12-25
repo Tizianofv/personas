@@ -84,8 +84,13 @@ def identidad(s, cuerpo):
         numero = personas.numeros_de_identidades_estricto([ident], lambda where: _fichas_para_numero(s, where))[ident]
         fichas = []
         if clave is not None:
-            fichas = [personas.sin_columnas_del_equipo(f) for f in personas._anotaciones_leer_tabla(s.T_PERSONAS)
-                      if not personas.ficha_quitada(f) and personas._telefono_de_ficha(f.get("telefono")) == clave]
+            def casa(f):
+                return not personas.ficha_quitada(f) and personas._telefono_de_ficha(f.get("telefono")) == clave
+
+            # Primero de quién es el número (solo tres columnas, sin crédito); después, enteras, solo esas fichas, miradas otra vez.
+            ids = [f.get("Id") for f in personas._anotaciones_leer_tabla(s.T_PERSONAS, "Id,telefono,quitada_el") if casa(f)]
+            if ids:
+                fichas = [personas.sin_columnas_del_equipo(f) for f in personas.fichas_por_numero(ids) if casa(f)]
     except Exception:                                    # noqa: BLE001 — el texto del error no sale (puede traer datos de NocoDB)
         return 502, dict(ERROR_FIJO_LECTURA)
     return 200, {"clave": clave, "numero": numero, "fichas": fichas}
@@ -122,11 +127,9 @@ def fichas(s, cuerpo):
     else:
         return 400, {"ok": False, "error": "El pedido de fichas es {} o {\"ids\": [números enteros mayores que 0]}."}
     try:
-        filas = personas._anotaciones_leer_tabla(s.T_PERSONAS)
+        filas = (personas._anotaciones_leer_tabla(s.T_PERSONAS) if pedidos is None else personas.fichas_por_numero(pedidos))
     except Exception:                                    # noqa: BLE001 — `_NoSeSupo` o cualquier fallo: no hay lista completa
         return 502, dict(ERROR_FIJO_LECTURA)
-    if pedidos is not None:
-        filas = [f for f in filas if f.get("Id") in pedidos]
     return 200, [personas.sin_columnas_del_equipo(f) for f in filas]
 
 
