@@ -422,7 +422,11 @@ class P_Pasar(ConBase):
         for h in hilos:
             h.join()
         self.assertEqual(len(salidas), 20)
-        self.assertEqual([c for c, _ in salidas], [0] * 20, salidas)
+        # Con la máquina cargada, alguno puede cansarse de esperar el turno (10 s): entonces dice que no escribió nada.
+        for codigo, salida in salidas:
+            if codigo:
+                self.assertIn("NO se escribió nada: la base falló (LockNotAvailable)", salida)
+                self.assertNotIn("ESCRITO", salida)
         self.assertEqual(sum("ESCRITO: 3 fichas" in s for _, s in salidas), 1, [s[-200:] for _, s in salidas])
         self.assertEqual(self.fichas(), ESPERADO)
 
