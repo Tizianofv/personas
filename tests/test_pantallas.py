@@ -553,8 +553,11 @@ class Pagina(unittest.TestCase):
             self.assertTrue((RAIZ / "pagina" / archivo).is_file(), ruta)
         for plantilla in ("app.html", "aviso.html"):
             self.assertTrue((RAIZ / "pagina" / plantilla).is_file(), plantilla)
-        # El logo lo pone la barra, que arma `personas_pagina.barra` dentro de `app.html`.
-        html = (RAIZ / "pagina" / "app.html").read_text(encoding="utf-8").replace("{{barra}}", personas_pagina.barra(None, None))
+        # El logo lo pone la barra, que arma `personas_pagina.barra` dentro de `app.html`; el guion de Lucy, su etiqueta (solo a quien la tiene).
+        etiqueta = personas_pagina.barra_cliente.etiqueta_lucy(1, {"lucy": {"url": "https://lucy.invalid", "habla": True}},
+                                                               personas_pagina.RUTA_GUION_LUCY)
+        html = ((RAIZ / "pagina" / "app.html").read_text(encoding="utf-8").replace("{{barra}}", personas_pagina.barra(None, None))
+                .replace("{{lucy}}", etiqueta))
         for ruta in personas_pagina.ESTATICOS:
             self.assertIn(ruta, html)
 

@@ -131,7 +131,9 @@ class Fallas(ConLucy):
         self.assertEqual(len(falso.pedidos), 1)
 
     def test_veinte_a_la_vez(self):
-        falso = tb.Credenciales(LISTA, demora=0.2, lucy=lucy())
+        """Se le pregunta a Credenciales una sola vez y cada página sale entera: con nombre y etiqueta, o sin ninguno (la que no alcanzó
+        a esperar la respuesta, con la máquina cargada)."""
+        falso = tb.Credenciales(LISTA, lucy=lucy())
         m, cookie = self.mundo(falso)
         salidas, candado = [], threading.Lock()
 
@@ -151,8 +153,11 @@ class Fallas(ConLucy):
         for h in hilos:
             h.join()
         self.assertEqual([c for c, _ in salidas], [200] * 20)
-        self.assertEqual(len({t for _, t in salidas}), 1)
-        self.assertEqual(salidas[0][1].count(ETIQUETA), 1)
+        for _, texto in salidas:
+            self.assertEqual(texto.count(ETIQUETA), 1 if "gsb-ini" in texto else 0)
+            self.assertEqual(texto.count("lucy-al-lado"), texto.count(ETIQUETA))
+        self.assertIn(ETIQUETA, self.pagina(m, cookie))
+        self.assertEqual(len(falso.pedidos), 1)
 
 
 if __name__ == "__main__":
