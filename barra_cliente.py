@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """La lista de la barra, pedida a Credenciales (`POST /barra`) con copia en memoria. Copiar TAL CUAL en cada programa en Python.
 `lista(tecnico_id)` devuelve `{"nombre", "iniciales", "programas": [{"id","nombre","url"}]}` o None (no se sabe). Nunca lanza.
+LUCY AL LADO (`disenos/lucy-al-lado/CONTRATO.md`): si Credenciales manda la clave `lucy`, el resultado la trae como
+`{"url", "habla": bool, "config": "si"|"ver"|None}` (o None: no la tiene) y `programas` ya no trae el enlace «Lucy» (su sitio lo ocupa el botón). Sin la
+clave (Credenciales de antes) todo queda como estaba.
 No decide permisos: cada enlace pasa por la entrada de Credenciales. Variables (solo nombres): CREDENCIALES_CANJE_URL (o
 CREDENCIALES_URL si no está), CREDENCIALES_LLAVE_SERVICIO, RAILWAY_SERVICE_CREDENCIALES_URL (para Inicio y Salir).
 
@@ -10,6 +13,7 @@ puesto en otra página saque a alguien. Un programa sin galleta propia usa `enla
 import copy
 import hashlib
 import hmac
+import html
 import json
 import os
 import threading
@@ -74,6 +78,12 @@ def _pedir(tid):
             raise ValueError("forma")
         datos = {"nombre": str(d["nombre"]), "iniciales": str(d["iniciales"]),
                  "programas": [{k: str(p[k]) for k in ("id", "nombre", "url")} for p in d["programas"]]}
+        if "lucy" in d:
+            lucy = d["lucy"]
+            datos["lucy"] = None if lucy is None else {          # null: no tiene a Lucy (no es «no se sabe»)
+                "url": str(lucy["url"]), "habla": lucy["habla"] is True,
+                "config": lucy["config"] if lucy["config"] in ("si", "ver") else None}
+            datos["programas"] = [p for p in datos["programas"] if p["id"] != "lucy"]
         with _candado:
             _copias[tid] = (time.monotonic(), datos)
             _fallo[0] = None
@@ -84,6 +94,14 @@ def _pedir(tid):
     finally:
         with _candado:
             _pidiendo.pop(tid, None)
+
+
+def etiqueta_lucy(tid, datos, guion="/lucy-al-lado.js"):
+    """La línea que va al final del <head> de cada página, o "" si esa persona no tiene a Lucy (o no se sabe)."""
+    lucy = (datos or {}).get("lucy")
+    if not lucy or not lucy["habla"] or not lucy["url"].startswith("https://") or not isinstance(tid, int):
+        return ""
+    return '<script src="%s" data-lucy="%s" data-p="%d"></script>' % (guion, html.escape(lucy["url"], quote=True), tid)
 
 
 def lista(tid):

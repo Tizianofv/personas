@@ -41,6 +41,10 @@ Entre los dos permisos manda el estricto: si llegaran juntos, es solo ver.
 LA BARRA DE ARRIBA (`disenos/barra-interfaz/CONTRATO.md`): `barra_cliente.py` (copia de la pieza común) le pide a Credenciales
 `POST /barra` los programas de la persona de la cookie; `barra` la arma en `app.html`. Si no se saben, salen «Inicio» y «Personas».
 «Salir» es `GET /personas/salir?t=`. Las direcciones que abre el navegador salen de `RAILWAY_SERVICE_CREDENCIALES_URL`.
+
+LUCY AL LADO (`disenos/lucy-al-lado/CONTRATO.md`): a quien Credenciales dice que puede hablarle, las páginas con barra le suman al final
+del `<head>` el `<script>` de `pagina/lucy-al-lado.js` (copia de la pieza común; `barra_cliente.etiqueta_lucy`). El chat es de Lucy:
+Personas no le pide nada ni guarda nada suyo.
 """
 from __future__ import annotations
 
@@ -77,6 +81,7 @@ RUTA_ENTRADA = "/entrar-personas"
 RUTA_LISTA = "/personas"
 RUTA_SALIR = "/personas/salir"       # el «Salir» de la barra de arriba (`disenos/barra-interfaz/CONTRATO.md`)
 RUTA_LOGO = "/ui/logo.png"
+RUTA_GUION_LUCY = "/ui/lucy-al-lado.js"
 MARCA_DE_VUELTA = "de_entrada"       # va en la dirección al salir de la entrada: si ahí no hay sesión, no se vuelve a redirigir
 # `a` -> (la página de Personas, ¿lleva `id`?). Lista cerrada: nada de fuera de aquí se vuelve una dirección.
 PAGINAS_DE_DENTRO = {
@@ -96,6 +101,7 @@ ESTATICOS = {
     "/ui/personas.css": ("personas.css", "text/css; charset=utf-8"),
     "/ui/personas.js": ("personas.js", "application/javascript; charset=utf-8"),
     RUTA_LOGO: ("logo.png", "image/png"),
+    RUTA_GUION_LUCY: ("lucy-al-lado.js", "application/javascript; charset=utf-8"),
 }
 # Lo que las pantallas pueden pedir al programa. Son NOMBRES de `servidor.PORTAL_LECTURA` / `PORTAL_ESCRITURA`; una prueba exige que existan allí.
 UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`
@@ -240,7 +246,7 @@ def aviso(codigo: int, titulo: str, frase: str, boton: str, href: str, tid=None,
     """La página que ve una persona cuando no se le puede dar lo que pidió: la barra si se sabe quién es (`tid`), si no el logo dentro
     de la caja; un título, una frase (puede ser "") y un botón. Sin `href` no hay botón. `otro` es la dirección de un segundo botón,
     «Ir a Inicio»."""
-    cabeza = "" if tid is None else barra(tid)
+    cabeza, lucy = ("", "") if tid is None else barra_y_lucy(tid)
     logo = ""
     if tid is None:                                                      # el logo lleva a Inicio, si se sabe la dirección
         casa = ' href="%s"' % html.escape(_inicio()) if _inicio() else ""
@@ -248,7 +254,7 @@ def aviso(codigo: int, titulo: str, frase: str, boton: str, href: str, tid=None,
     enlaces = '<a class="btn prim" href="%s">%s</a>' % (html.escape(href), html.escape(boton)) if href else ""
     if otro:
         enlaces += '<a class="btn" href="%s">Ir a Inicio</a>' % html.escape(otro)
-    cuerpo = (_plantilla("aviso.html").replace("{{barra}}", cabeza).replace("{{logo}}", logo)
+    cuerpo = (_plantilla("aviso.html").replace("{{lucy}}", lucy).replace("{{barra}}", cabeza).replace("{{logo}}", logo)
               .replace("{{titulo}}", html.escape(titulo)).replace("{{frase}}", "<p>%s</p>" % html.escape(frase) if frase else "")
               .replace("{{boton}}", '<div class="bot">%s</div>' % enlaces if enlaces else ""))
     return Respuesta(codigo, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
@@ -347,11 +353,18 @@ def _enlaces(programas) -> str:
                                              html.escape(p["nombre"])) for p in programas)
 
 
-def barra(tid) -> str:
+def barra_y_lucy(tid) -> tuple[str, str]:
+    """La barra y lo que va al final del `<head>` para Lucy (con su salto de línea, o ""), de una sola respuesta de Credenciales."""
+    datos = barra_cliente.lista(tid)
+    etiqueta = barra_cliente.etiqueta_lucy(tid, datos, RUTA_GUION_LUCY)
+    return barra(tid, datos), "\n" + etiqueta if etiqueta else ""
+
+
+def barra(tid, datos) -> str:
     """La barra de arriba, con la forma de `disenos/barra-interfaz/pieza/barra.html`. Los programas y las iniciales son los que da
-    Credenciales (`barra_cliente.lista`); si no se saben, solo «Inicio» y «Personas». No decide permisos."""
+    Credenciales (`datos`, lo de `barra_cliente.lista`); si no se saben, solo «Inicio» y «Personas». No decide permisos."""
     inicio = barra_cliente.direccion_publica() + "/"
-    datos = barra_cliente.lista(tid) or {"nombre": "", "iniciales": "", "programas": []}
+    datos = datos or {"nombre": "", "iniciales": "", "programas": []}
     programas = datos["programas"] or [{"id": "inicio", "nombre": "Inicio", "url": inicio}]
     if not any(p["id"] == PERMISO for p in programas):
         programas.append({"id": PERMISO, "nombre": "Personas", "url": RUTA_LISTA})
@@ -405,8 +418,9 @@ def pagina(ruta: str, cabeceras, vuelve: bool = False) -> Respuesta:
         return aviso(401, "Tu sesión se cerró", "Entra otra vez y sigues donde estabas." if sabe_volver else "Entra otra vez para seguir.",
                      "Entrar otra vez", entrada)
     solo_ver = "" if puede_cambiar(yo) else AVISO_SOLO_VER
+    cabeza, lucy = barra_y_lucy(yo.get("tecnico_id"))
     cuerpo = (_plantilla("app.html").replace("{{entrar}}", html.escape(entrada)).replace("{{solo_ver}}", solo_ver)
-              .replace("{{barra}}", barra(yo.get("tecnico_id"))))
+              .replace("{{lucy}}", lucy).replace("{{barra}}", cabeza))
     return Respuesta(200, "text/html; charset=utf-8", cuerpo.encode("utf-8"), {"Cache-Control": "no-store"})
 
 
