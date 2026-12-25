@@ -236,5 +236,25 @@ class Avisos(unittest.TestCase):
         self.assertEqual(e["avisos"][0][0], "Tu sesión se cerró")
 
 
+class AntesDelSistema(unittest.TestCase):
+    def con(self, **valores):
+        grupos = [{"titulo": g["titulo"], "campos": [dict(c, valor=valores.get(c["llave"], "")) for c in g["campos"]]} for g in GRUPOS]
+        return correr("var d = body.querySelectorAll('details'); PEDIDOS = d.map(function (x) { return [x.textContent, 'open' in x.atr]; })",
+                      rutas(**{"GET " + UI + "/2": [200, ficha(grupos=grupos)]}))
+
+    def test_sin_datos_de_antes_no_sale_ninguna_casilla_de_antes(self):
+        e = self.con()
+        self.assertNotIn("antes del sistema", e["texto"])
+        self.assertEqual(e["pedidos"], [])
+        self.assertIn("Monto típico", e["texto"], "las demás casillas vacías se siguen viendo")
+
+    def test_los_renglones_salen_recogidos_y_solo_lo_que_hay(self):
+        e = self.con(antes_otros="Banco: Uno\nTipo: Banda", antes_total_hojas_rd=1500)
+        self.assertEqual(e["pedidos"], [["Ver (2 datos)Banco: Uno\nTipo: Banda", False]])
+        self.assertIn("Total de las hojas antes del sistema (RD$)RD$1,500", e["texto"])
+        self.assertNotIn("Total estimado antes", e["texto"])
+        self.assertIn("Ver (1 dato)", self.con(antes_otros="Tipo: Banda")["texto"])
+
+
 if __name__ == "__main__":
     unittest.main()

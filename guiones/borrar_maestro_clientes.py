@@ -4,9 +4,11 @@
     python3 guiones/borrar_maestro_clientes.py              solo comprueba (conexión de solo lectura): no escribe archivo ni borra
     python3 guiones/borrar_maestro_clientes.py --borrar     guarda la copia, la comprueba y borra la tabla, en UNA transacción
 
-Opciones: `--filas N` (cuántas filas tiene que tener; 561) y `--archivo CARPETA` (dónde queda la copia).
-No borra si la tabla no tiene esas filas, si la copia releída del disco no es igual a la tabla o si a alguna ficha le falta algo de
-lo que la lista dice de ella. Las filas sin ficha quedan solo en la copia (se listan). Usa `DATABASE_URL` (dueño de la tabla vieja).
+Opciones: `--filas N` (cuántas filas tiene que tener; 561), `--archivo CARPETA` (dónde queda la copia) y `--solo-en-la-copia 1,2,3`:
+las filas que no tienen ficha a la que pasar y que se acepta que queden solo en la copia; tienen que ser exactamente esas.
+No borra si la tabla no tiene esas filas, si la copia releída del disco no es igual a la tabla, si a alguna ficha le falta algo de
+lo que la lista dice de ella o si queda una fila sin pasar que no esté nombrada en `--solo-en-la-copia`. Usa `DATABASE_URL` (dueño
+de la tabla vieja).
 """
 import json
 import os
@@ -73,7 +75,7 @@ def guardar(contenido, carpeta):
     return ruta
 
 
-def comprobar(cur, contenido, filas):
+def comprobar(cur, contenido, filas, solo_en_la_copia):
     if len(contenido["filas"]) != filas:
         raise NoSeBorra("la tabla tiene %d filas y se esperaban %d" % (len(contenido["filas"]), filas))
     plan = P.planear(cur)
@@ -82,12 +84,15 @@ def comprobar(cur, contenido, filas):
     mal = P.faltantes(plan)
     if mal:
         raise NoSeBorra("a %d casillas de fichas les falta lo de la lista (corre pasar_antes_del_sistema.py): %s" % (len(mal), mal[:50]))
-    print("lo pasado llegó: %d fichas; quedan solo en la copia: sin ficha %s, dos fichas %s, quitada %s"
-          % (len(plan["destino"]), plan["sin_ficha"], [f for f, _ in plan["varias"]], [f for f, _ in plan["quitada"]]))
+    sin_pasar = sorted(plan["sin_ficha"] + [f for f, _ in plan["varias"]] + [f for f, _ in plan["quitada"]])
+    if sin_pasar != sorted(solo_en_la_copia):
+        raise NoSeBorra("quedan %d filas sin pasar a ninguna ficha: %s. Si se acepta que queden solo en la copia: --solo-en-la-copia %s"
+                        % (len(sin_pasar), sin_pasar, ",".join(map(str, sin_pasar)) or "(ninguna: quita la opción)"))
+    print("lo pasado llegó: %d fichas; quedan solo en la copia las filas %s" % (len(plan["destino"]), sin_pasar))
 
 
 def opciones(argv):
-    borrar, filas, carpeta = False, FILAS, CARPETA
+    borrar, filas, carpeta, solo = False, FILAS, CARPETA, []
     resto = list(argv)
     while resto:
         a = resto.pop(0)
@@ -97,17 +102,19 @@ def opciones(argv):
             filas = int(resto.pop(0))
         elif a == "--archivo" and resto:
             carpeta = resto.pop(0)
+        elif a == "--solo-en-la-copia" and resto:
+            solo = [int(x) for x in resto.pop(0).split(",")]
         else:
             raise ValueError(a)
-    return borrar, filas, carpeta
+    return borrar, filas, carpeta, solo
 
 
 def main(argv):
     import psycopg
     try:
-        borrar, filas, carpeta = opciones(argv)
+        borrar, filas, carpeta, solo = opciones(argv)
     except ValueError:
-        print("uso: borrar_maestro_clientes.py [--borrar] [--filas N] [--archivo CARPETA]")
+        print("uso: borrar_maestro_clientes.py [--borrar] [--filas N] [--archivo CARPETA] [--solo-en-la-copia 1,2]")
         return 2
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
@@ -119,7 +126,10 @@ def main(argv):
         try:
             with con.cursor() as cur:
                 cur.execute("SET LOCAL lock_timeout = '10s'")
-                if "id" not in P.columnas_de(cur, P.LISTA):
+                estado = P.estado_de_tabla(cur, P.LISTA)
+                if estado == "sin_permiso":
+                    raise NoSeBorra(P.SIN_PERMISO % P.LISTA)
+                if estado == "no_existe":
                     copia = leer_copia(os.path.join(carpeta, ARCHIVO))
                     print("la tabla vieja ya no existe; copia en %s: %s" % (
                         carpeta, "%d filas" % len(copia["filas"]) if copia else "NO ESTÁ ahí"))
@@ -128,7 +138,7 @@ def main(argv):
                     cur.execute(psycopg.sql.SQL("LOCK TABLE {} IN ACCESS EXCLUSIVE MODE").format(P.tabla(P.LISTA)))
                     cur.execute(psycopg.sql.SQL("LOCK TABLE {} IN SHARE MODE").format(P.tabla("personas")))
                 contenido = leer_tabla(cur)
-                comprobar(cur, contenido, filas)
+                comprobar(cur, contenido, filas, solo)
                 if not borrar:
                     print("No se guardó ni se borró nada. Para hacerlo: --borrar")
                     return 0
@@ -140,6 +150,9 @@ def main(argv):
         except (NoSeBorra, P.NoSeEscribe, ValueError, OSError) as e:
             con.rollback()
             print("NO se borró la tabla: %s" % e)
+            return 1
+        except psycopg.errors.InsufficientPrivilege:
+            print("NO se borró la tabla: la llave no alcanza. Córrelo con la llave del dueño.")
             return 1
         except psycopg.Error as e:
             if mandado:

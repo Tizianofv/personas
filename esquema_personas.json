@@ -552,5 +552,21 @@
   "dt": "text",
   "system": false,
   "pv": null
+ },
+ {
+  "title": "antes_total_hojas_rd",
+  "column_name": "antes_total_hojas_rd",
+  "uidt": "Decimal",
+  "dt": "numeric",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "antes_otros",
+  "column_name": "antes_otros",
+  "uidt": "LongText",
+  "dt": "text",
+  "system": false,
+  "pv": null
  }
 ]

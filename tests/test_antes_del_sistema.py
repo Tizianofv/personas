@@ -28,6 +28,8 @@ import personas  # noqa: E402
 import personas_lectura  # noqa: E402
 import personas_servicio_rutas  # noqa: E402
 import pg_prueba  # noqa: E402
+sys.path.insert(0, str(RAIZ / "guiones"))
+import pasar_antes_del_sistema as P  # noqa: E402
 import test_ficha_union_pg as tu  # noqa: E402
 
 PASAR = str(RAIZ / "guiones" / "pasar_antes_del_sistema.py")
@@ -65,10 +67,86 @@ class J_Juntar(unittest.TestCase):
         self.assertFalse(A.cabe_en(A.FECHAS, "2025-01-05, 2025-01-06", "2025-01-05"))
         self.assertFalse(A.cabe_en(A.SERVICIOS, "Otro", "Ensayo"))
 
+    def test_J5_las_hojas_se_suman_y_los_renglones_se_juntan_sin_repetir(self):
+        self.assertEqual(A.juntar(A.HOJAS, ["100", 250, None]), 350)
+        self.assertFalse(A.cabe_en(A.HOJAS, 350, 100))
+        self.assertTrue(A.dice_lo_mismo(A.HOJAS, "350.0", 350))
+        r = A.juntar(A.OTROS, ["Banco: Uno\nTipo: Banda", "Tipo: Banda", None, ""])
+        self.assertEqual(r, "Banco: Uno\nTipo: Banda")
+        self.assertEqual(A.juntar(A.OTROS, [r, r]), r)
+        self.assertFalse(A.cabe_en(A.OTROS, r, "Banco: Uno"))
+        self.assertEqual(A.renglon("Notas", " a\r\n\n b "), "Notas: a / b")
+        self.assertIsNone(A.juntar(A.OTROS, [None]))
+
+
+def celda(columna, fila=None, **ficha):
+    r = dict.fromkeys(P.DATOS)
+    r.update(fila or {})
+    casillas = next(fs for c, _, fs in P.OTROS if c == columna)
+    return P.dato(columna, r, ficha, casillas)
+
+
+class R_QueHaceFalta(unittest.TestCase):
+    """Lo que decide `dato`: ya está en la ficha, es copia o relleno, o pasa. La ficha manda: lo distinto pasa como dato de antes."""
+
+    def ver(self, esperado, columna, valor, fila=None, **ficha):
+        r = celda(columna, dict(fila or {}, **{columna: valor}), **ficha)
+        self.assertEqual(r, esperado, (columna, valor, ficha))
+
+    def test_R1_lo_que_la_ficha_ya_dice(self):
+        F, C = ("ficha", None), (P.RELLENO, None)
+        self.ver(F, "Instrumento", "Batería.", instrumento="Bateria")
+        self.ver(F, "Tono", "corto", Tono="Es CORTO y claro")
+        self.ver(F, "Telefono", "809-555-0104", telefono_2="+1 (809) 555-0104")
+        self.ver(F, "Correos", "A@x.invalid; b@x.invalid", email="a@x.invalid", email_2="b@x.invalid")
+        self.ver(F, "Instagram", "@ana", instagram="ana")
+        self.ver(F, "Fuentes", "WhatsApp, Hojas", Fuentes="Hojas, Calendario, WhatsApp")
+        self.ver(F, "Notas", "uno || dos", notas="DOS. y uno")
+        self.ver(F, "Sesiones_hojas", 3, notas="Hojas: 3 ses, RD$1")
+        self.ver(F, "Visitas", 2, Visitas=2)
+        self.ver(C, "Cliente", "8095550104", telefono="8095550104")
+
+    def test_R2_lo_distinto_o_lo_que_falta_pasa(self):
+        self.ver(("pasa", "Rock (banda)"), "Genero_musica", "Rock (banda)", genero="Rock")
+        self.ver(("pasa", "Rock"), "Genero_musica", "Rock")
+        self.ver(("pasa", "1"), "Visitas", 1, Visitas=11)
+        self.ver(("pasa", "Sala 1"), "Sala_preferida", "Sala 1", Sala_preferida="Sala 12")
+        self.ver(("pasa", "c@x.invalid"), "Correos", "a@x.invalid, c@x.invalid", email="a@x.invalid")
+        self.ver(("pasa", "nuevo"), "Notas", "viejo || nuevo", notas="viejo")
+        self.ver(("pasa", "3"), "Sesiones_hojas", 3, notas="13 ses")
+        self.ver(("pasa", "Otro Nombre"), "Cliente", "Otro Nombre", nombre="Ana")
+        self.ver(("pasa", "Recurrente activo"), "Estado", "Recurrente activo")
+        self.ver(("pasa", "5 visitas"), "Estado", "5 visitas", fila={"Visitas": 4})
+
+    def test_R3_lo_que_sale_de_otro_dato_de_la_fila_no_pasa(self):
+        C = (P.RELLENO, None)
+        f = {"Visitas": 2, "Fechas_visita": "2025-02-02, 2025-01-01", "Sala_preferida": "Sala P"}
+        self.ver(C, "Estado", "2 visita(s)", fila=f)
+        self.ver(C, "Frecuencia", "2 visitas", fila=f)
+        self.ver(C, "Primera_visita", "2025-01-01", fila=f)
+        self.ver(C, "Ultima_visita", "2025-02-02", fila=f, Ultima_visita="2025-03-03")
+        self.ver(C, "Visitas", 2, fila=f, Visitas=9)
+        self.ver(C, "Resumen", "2 visitas (2025-01-01 a 2025-02-02), Sala P ppal.", fila=f)
+        self.ver(C, "Revisar", "Sin correo (identidad débil)")
+        self.ver(("pasa", "Sin correo"), "Revisar", "Sin correo", fila={"Correos": "a@x.invalid"})
+        self.ver(("pasa", "Sin correo · variantes: A, B"), "Revisar", "Sin correo · variantes: A, B")
+        self.ver(("pasa", "3 visitas (2025-01-01 a 2025-02-02), Sala P ppal."), "Resumen",
+                 "3 visitas (2025-01-01 a 2025-02-02), Sala P ppal.", fila=f)
+        self.ver(("pasa", "2 visitas, Sala R."), "Resumen", "2 visitas, Sala R.", fila=f)
+
+    def test_R4_cada_columna_de_datos_tiene_quien_la_decida(self):
+        self.assertEqual(len(P.DATOS), len(set(P.DATOS)))
+        self.assertEqual(len(P.DATOS) + len(P.SISTEMA), 52, "la lista vieja de producción tiene 52 columnas")
+
 
 def poner(c, pid, total, fechas, servicios):
     fila = next(x for x in c.doble.tablas[doble_nocodb.T_PERSONAS] if x["Id"] == pid)
     fila["antes_total_rd"], fila["antes_fechas_visita"], fila["antes_servicios"] = total, fechas, servicios
+
+
+def poner_lo_demas(pid, c, hojas, otros):
+    fila = next(x for x in c.doble.tablas[doble_nocodb.T_PERSONAS] if x["Id"] == pid)
+    fila[A.HOJAS], fila[A.OTROS] = hojas, otros
 
 
 def tres(pid):
@@ -87,7 +165,9 @@ class F_Ficha(unittest.TestCase):
             self.assertEqual([campos[k]["valor"] for k in (A.TOTAL, A.FECHAS, A.SERVICIOS)], [4200, "2025-01-05", "Ensayo"])
             self.assertIn("antes del sistema", campos[A.TOTAL]["etiqueta"].lower())
             self.assertIn("estimado", campos[A.TOTAL]["etiqueta"].lower())
-            for k in (A.TOTAL, A.FECHAS, A.SERVICIOS):
+            self.assertIn("hojas", campos[A.HOJAS]["etiqueta"].lower())
+            self.assertNotIn("estimado", campos[A.HOJAS]["etiqueta"].lower())
+            for k in A.COLUMNAS:
                 self.assertNotIn("forma", campos[k])
                 self.assertNotIn(k, personas.PORTAL_EDITABLES)
             self.assertNotIn(A.TOTAL, ficha["edicion"]["campos"])
@@ -126,6 +206,18 @@ class F_Ficha(unittest.TestCase):
             self.assertEqual(tu.deshacer()[0], 200)
             self.assertEqual(tres(tu.FICHA), (1800, "2025-01-05", "Ensayo"))
             self.assertEqual(tres(tu.OTRA), (2400, "2025-01-05, 2025-02-06", "Grabacion"))
+
+    def test_F6_unir_suma_las_hojas_y_junta_los_renglones_y_deshacer_devuelve(self):
+        with tu.corrida() as c:
+            poner_lo_demas(tu.FICHA, c, 100, "Tipo: Banda")
+            poner_lo_demas(tu.OTRA, c, 200, "Banco: Uno\nTipo: Banda")
+            r = tu.unir()
+            self.assertEqual(r[0], 200, r)
+            f = tu.fila(r[1]["queda"])
+            self.assertEqual((f[A.HOJAS], f[A.OTROS]), (300, "Banco: Uno\nTipo: Banda"))
+            self.assertEqual(tu.deshacer()[0], 200)
+            self.assertEqual((tu.fila(tu.FICHA)[A.HOJAS], tu.fila(tu.FICHA)[A.OTROS]), (100, "Tipo: Banda"))
+            self.assertEqual((tu.fila(tu.OTRA)[A.HOJAS], tu.fila(tu.OTRA)[A.OTROS]), (200, "Banco: Uno\nTipo: Banda"))
 
     def test_F4_solo_la_que_sobra_tiene_historia_y_no_se_pierde(self):
         with tu.corrida() as c:
@@ -172,10 +264,14 @@ class ConBase(unittest.TestCase):
         self.url = urllib.parse.urlunsplit(partes._replace(path="/" + self.nombre))      # el banco trae otra base que «postgres»
         self.assertNotEqual(self.url, u)
         self.sql('CREATE SCHEMA %s' % E)
-        self.sql('CREATE TABLE %s.personas (id serial PRIMARY KEY, __nc_deleted boolean, "Maestro_id" bigint, telefono varchar, '
-                 'telefono_2 varchar, unida_a bigint, quitada_el text, "Visitas" bigint, notas text, updated_at timestamp)' % E)
-        self.sql('CREATE TABLE %s."Maestro Clientes" (id serial PRIMARY KEY, __nc_deleted boolean, "Cliente" text, "Telefono" text, '
-                 '"Total_RD" bigint, "Fechas_visita" text, "Servicios" text, "Visitas" bigint, "Cumpleanos_backup" date)' % E)
+        tipos = {"Visitas": "bigint", "Ultima_visita": "date"}
+        self.sql('CREATE TABLE %s.personas (id serial PRIMARY KEY, __nc_deleted boolean, "Maestro_id" bigint, unida_a bigint, '
+                 'quitada_el text, updated_at timestamp, %s)'
+                 % (E, ", ".join('"%s" %s' % (c, tipos.get(c, "text")) for c in P.FICHA_COMPARA)))
+        numeros = {"Total_RD", "Total_real_hojas", "Visitas", "Sesiones_hojas"}
+        dias = {"Primera_visita", "Ultima_visita", "Cumpleanos_cf6lsetywmhapch_backup_v0328w"}
+        self.sql('CREATE TABLE %s."Maestro Clientes" (id serial PRIMARY KEY, __nc_deleted boolean, created_at timestamp, %s)'
+                 % (E, ", ".join('"%s" %s' % (c, "bigint" if c in numeros else "date" if c in dias else "text") for c in P.DATOS)))
         # fichas: 1 por número; 2 unida a 3 (dos filas van a la 3); 4 solo por teléfono; 5 quitada; 6 sin fila
         self.ficha(1, maestro=1, notas="no tocar", visitas=7)
         self.ficha(2, maestro=2, unida_a=3)
@@ -189,7 +285,9 @@ class ConBase(unittest.TestCase):
         self.fila(4, "809-555-0104", None, "2026-08-30", "Grabacion")
         self.fila(5, "8095550105", 1800, "2025-01-01", "Ensayo")
         self.fila(6, "", 2400, "2025-01-02", "Ensayo")             # sin ficha
-        self.fila(7, None, None, None, "")                          # sin nada que pasar
+        self.sql('INSERT INTO %s."Maestro Clientes" (id) VALUES (7)' % E)       # sin nada que pasar
+        self.sql('UPDATE %s."Maestro Clientes" SET "Cliente" = NULL' % E)
+        self.sql('UPDATE %s."Maestro Clientes" SET "Banco" = \'Banco Uno\', "Total_real_hojas" = 1500 WHERE id IN (2, 3)' % E)
 
     def _tirar(self):
         with self.psycopg.connect(self.admin, autocommit=True) as c:
@@ -224,7 +322,12 @@ class ConBase(unittest.TestCase):
             "SELECT id, antes_total_rd, antes_fechas_visita, antes_servicios FROM %s.personas ORDER BY id" % E)}
 
     def lo_demas(self):
-        return self.sql('SELECT id, "Maestro_id", telefono, unida_a, quitada_el, notas, "Visitas", updated_at FROM %s.personas ORDER BY id' % E)
+        cols = ", ".join('"%s"' % c for c in ("id", "Maestro_id", "unida_a", "quitada_el", "updated_at") + P.FICHA_COMPARA)
+        return self.sql('SELECT %s FROM %s.personas ORDER BY id' % (cols, E))
+
+    def nuevas(self):
+        return {r[0]: (None if r[1] is None else int(r[1]), r[2]) for r in self.sql(
+            "SELECT id, antes_total_hojas_rd, antes_otros FROM %s.personas ORDER BY id" % E)}
 
     def lista_existe(self):
         return self.sql("SELECT to_regclass(%s) IS NOT NULL", ('%s."Maestro Clientes"' % E,))[0][0]
@@ -238,6 +341,10 @@ ESPERADO = {
     5: (None, None, None),
     6: (None, None, None),
 }
+NUEVAS = {i: (None, None) for i in range(1, 7)}
+TELEFONOS_3 = "Teléfono: 8095550102\nTeléfono: 8095550103"      # sus filas traen números que la ficha no tiene
+NUEVAS[1] = (None, "Teléfono: 8095550101")
+NUEVAS[3] = (3000, "Banco: Banco Uno\n" + TELEFONOS_3)
 
 
 class P_Pasar(ConBase):
@@ -250,7 +357,8 @@ class P_Pasar(ConBase):
         self.assertIn("filas SIN ficha (no se crean): 1 -> filas [6]", salida)
         self.assertIn("(por su número: 3, por teléfono: 1) a 3 fichas", salida)
         self.assertIn("No se escribió nada", salida)
-        self.assertNotIn("Cliente ", salida)
+        self.assertNotIn("Banco Uno", salida)
+        self.assertIn("  Banco: 2 / 0 / 0 / 0", salida)
         self.assertNotIn("8095550", salida)
         self.assertNotIn("99999", salida)
 
@@ -261,11 +369,13 @@ class P_Pasar(ConBase):
         self.assertIn("ESCRITO: 3 fichas", salida)
         self.assertIn("es la misma; casillas a las que les falta algo: 0", salida)
         self.assertEqual(self.fichas(), ESPERADO)
+        self.assertEqual(self.nuevas(), NUEVAS)
         self.assertEqual(self.lo_demas(), antes)
         codigo, salida = self.correr(PASAR, "--escribir")
         self.assertEqual(codigo, 0, salida)
         self.assertIn("ESCRITO: 0 fichas", salida)
         self.assertEqual(self.fichas(), ESPERADO)
+        self.assertEqual(self.nuevas(), NUEVAS)
 
     def test_P3_cortado_a_la_mitad_no_queda_nada_y_se_vuelve_a_correr(self):
         # La base mata la conexión al escribir la ficha 3 (ya van escritas la 1): se deshace entero, casillas incluidas.
@@ -343,6 +453,57 @@ class P_Pasar(ConBase):
         self.assertIn("filas con dos fichas distintas (no se escriben): 1 -> [(6, [8, 9])]", salida)
         self.assertEqual(self.fichas()[8], (None, None, None))
 
+    def test_P10_los_renglones_que_ya_estaban_se_quedan_y_no_se_repiten(self):
+        self.assertEqual(self.correr(PASAR, "--escribir")[0], 0)
+        self.sql("UPDATE %s.personas SET antes_otros = %%s WHERE id = 3" % E, ("Tipo: de una unión",))
+        codigo, salida = self.correr(PASAR, "--escribir")
+        self.assertEqual(codigo, 0, salida)
+        self.assertEqual(self.nuevas()[3][1], "Banco: Banco Uno\n" + TELEFONOS_3 + "\nTipo: de una unión")
+
+    def test_P11_una_columna_que_no_se_conoce_detiene_todo(self):
+        self.sql('ALTER TABLE %s."Maestro Clientes" ADD COLUMN "Columna_nueva" text' % E)
+        for args in ((), ("--escribir",)):
+            codigo, salida = self.correr(PASAR, *args)
+            self.assertEqual(codigo, 1, salida)
+            self.assertIn("Columna_nueva", salida)
+        self.assertNotIn(A.TOTAL, self.columnas())
+
+    def llave(self, *permisos):
+        """Una conexión con un usuario que solo tiene `permisos`."""
+        rol = "llave_%s" % self.nombre
+        self.sql("CREATE ROLE %s LOGIN PASSWORD 'prueba'" % rol)
+        self.addCleanup(self._sin_rol, rol)
+        for p in permisos:
+            self.sql(p.format(E=E, rol=rol))
+        partes = urllib.parse.urlsplit(self.url)
+        return urllib.parse.urlunsplit(partes._replace(netloc="%s:prueba@%s" % (rol, partes.netloc.rpartition("@")[2])))
+
+    def _sin_rol(self, rol):
+        self.sql("DROP OWNED BY %s" % rol)
+        self.sql("DROP ROLE %s" % rol)
+
+    def test_P12_con_una_llave_que_no_alcanza_dice_que_es_la_llave(self):
+        url = self.llave("GRANT USAGE ON SCHEMA {E} TO {rol}", "GRANT SELECT ON {E}.personas TO {rol}")
+        for guion, args in ((PASAR, ()), (PASAR, ("--escribir",)), (BORRAR, ()), (BORRAR, ("--borrar",))):
+            codigo, salida = self.correr(guion, *args, url=url)
+            self.assertEqual(codigo, 1, (guion, args, salida))
+            self.assertIn("la llave no alcanza", salida, (guion, args))
+            self.assertNotIn("ya no existe", salida)
+        self.assertTrue(self.lista_existe())
+
+    def test_P13_una_llave_sin_el_esquema_o_que_no_puede_escribir(self):
+        url = self.llave()
+        codigo, salida = self.correr(PASAR, url=url)
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn("la llave no alcanza", salida)
+        self.sql("GRANT USAGE ON SCHEMA %s TO llave_%s" % (E, self.nombre))
+        self.sql('GRANT SELECT ON ALL TABLES IN SCHEMA %s TO llave_%s' % (E, self.nombre))
+        self.assertEqual(self.correr(PASAR, url=url)[0], 0, "leer sí puede")
+        codigo, salida = self.correr(PASAR, "--escribir", url=url)
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn("la llave no alcanza", salida)
+        self.assertNotIn(A.TOTAL, self.columnas())
+
 
 class B_Borrar(ConBase):
     def setUp(self):
@@ -352,8 +513,26 @@ class B_Borrar(ConBase):
         self.carpeta = os.path.join(d.name, "archivo", "tablas")
         self.ruta = os.path.join(self.carpeta, "Maestro_Clientes.json")
 
-    def borrar(self, *args, **kw):
-        return self.correr(BORRAR, "--filas", "7", "--archivo", self.carpeta, *args, **kw)
+    def borrar(self, *args, solas=("--solo-en-la-copia", "5,6"), **kw):
+        return self.correr(BORRAR, "--filas", "7", "--archivo", self.carpeta, *solas, *args, **kw)
+
+    def test_B9_no_borra_con_filas_sin_pasar_que_no_se_nombraron(self):
+        self.pasar()
+        for solas in ((), ("--solo-en-la-copia", "6"), ("--solo-en-la-copia", "4,5,6")):
+            codigo, salida = self.borrar("--borrar", solas=solas)
+            self.assertEqual(codigo, 1, (solas, salida))
+            self.assertIn("quedan 2 filas sin pasar a ninguna ficha: [5, 6]", salida)
+        self.assertTrue(self.lista_existe())
+        self.assertFalse(os.path.exists(self.carpeta))
+
+    def test_B10_no_borra_si_falta_un_renglon_o_las_hojas(self):
+        for casilla in (A.OTROS, A.HOJAS):
+            self.pasar()
+            self.sql("UPDATE %s.personas SET %s = NULL WHERE id = 3" % (E, casilla))
+            codigo, salida = self.borrar("--borrar")
+            self.assertEqual(codigo, 1, salida)
+            self.assertIn(casilla, salida)
+            self.assertTrue(self.lista_existe())
 
     def pasar(self):
         self.assertEqual(self.correr(PASAR, "--escribir")[0], 0)
@@ -375,7 +554,7 @@ class B_Borrar(ConBase):
         with open(self.ruta, encoding="utf-8") as f:
             copia = json.load(f)
         self.assertEqual([(x["id"], x["Cliente"], x["Total_RD"], x["Fechas_visita"]) for x in copia["filas"]], [tuple(r) for r in antes])
-        self.assertEqual(len(copia["columnas"]), 9)
+        self.assertEqual(len(copia["columnas"]), len(P.DATOS) + 3)
         self.assertEqual(os.listdir(self.carpeta), ["Maestro_Clientes.json"])
         codigo, salida = self.borrar("--borrar")
         self.assertEqual(codigo, 0, salida)

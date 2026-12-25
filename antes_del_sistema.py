@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """Los datos «antes del sistema» de la ficha: lo que la lista vieja `Maestro Clientes` sabía de cada cliente.
 
-Tres casillas de `personas`, solo de lectura en la pantalla. No se mezclan con lo que cuentan Caja (pagos) ni Sesiones
+Cinco casillas de `personas`, solo de lectura en la pantalla. No se mezclan con lo que cuentan Caja (pagos) ni Sesiones
 (visitas y última visita). Las llena `guiones/pasar_antes_del_sistema.py` y, al unir dos fichas, la unión. Los dos juntan
 con `juntar`, para que den lo mismo se haga primero lo uno o lo otro.
 
-El total es el `Total_RD` de la lista vieja, que es un ESTIMADO (ver la etiqueta en `personas.PORTAL_FICHA_GRUPOS`).
+El total estimado es el `Total_RD` de la lista vieja, que es un ESTIMADO (ver la etiqueta en `personas.PORTAL_FICHA_GRUPOS`); el
+calculado de las hojas (`Total_real_hojas`) va en su propia casilla. `antes_otros` son renglones «Etiqueta: valor», uno por dato.
 """
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -13,8 +14,12 @@ from decimal import Decimal, InvalidOperation
 TOTAL = "antes_total_rd"
 FECHAS = "antes_fechas_visita"
 SERVICIOS = "antes_servicios"
+HOJAS = "antes_total_hojas_rd"
+OTROS = "antes_otros"
 # columna -> (tipo de Postgres, clase de unión)
-COLUMNAS = {TOTAL: ("numeric", "antes_total"), FECHAS: ("text", "antes_fechas"), SERVICIOS: ("text", "antes_servicios")}
+COLUMNAS = {TOTAL: ("numeric", "antes_total"), HOJAS: ("numeric", "antes_total_hojas"), FECHAS: ("text", "antes_fechas"),
+            SERVICIOS: ("text", "antes_servicios"), OTROS: ("text", "antes_otros")}
+NUMEROS = (TOTAL, HOJAS)
 CLASES = {clase: col for col, (_, clase) in COLUMNAS.items()}
 
 SEPARADOR = " | "
@@ -63,10 +68,22 @@ def servicios_de(v):
     return set(_trozos(v))
 
 
+def renglon(etiqueta, valor):
+    """Un dato de `antes_otros`, en una sola línea: los saltos de línea del valor quedan como « / »."""
+    return etiqueta + ": " + " / ".join(t.strip() for t in _texto(valor).splitlines() if t.strip())
+
+
+def renglones_de(v):
+    return {t.strip() for t in _texto(v).splitlines() if t.strip()}
+
+
 def juntar(columna, valores):
-    """Lo que queda en la casilla `columna` cuando en ella caen `valores` (uno por historia distinta). El total se SUMA; las
-    fechas y los servicios se juntan sin repetir, en un orden fijo. Sin nada que juntar: `None`."""
-    if columna == TOTAL:
+    """Lo que queda en la casilla `columna` cuando en ella caen `valores` (uno por historia distinta). Los totales se SUMAN;
+    fechas, servicios y renglones se juntan sin repetir, en un orden fijo. Sin nada que juntar: `None`."""
+    if columna == OTROS:
+        return "\n".join(sorted(set().union(set(), *[renglones_de(v) for v in valores]),
+                                key=lambda t: (t.casefold(), t))) or None
+    if columna in NUMEROS:
         numeros = [n for n in (numero(v) for v in valores) if n is not None]
         if not numeros:
             return None
@@ -88,7 +105,9 @@ def juntar(columna, valores):
 
 def cabe_en(columna, actual, nuevo):
     """¿Todo lo que dice `actual` sigue estando en `nuevo`? Si no, escribir `nuevo` perdería algo."""
-    if columna == TOTAL:
+    if columna == OTROS:
+        return renglones_de(actual) <= renglones_de(nuevo)
+    if columna in NUMEROS:
         a = numero(actual)
         return a is None or (numero(nuevo) is not None and a <= numero(nuevo))
     if columna == FECHAS:
@@ -98,6 +117,6 @@ def cabe_en(columna, actual, nuevo):
 
 
 def dice_lo_mismo(columna, a, b):
-    if columna == TOTAL:
+    if columna in NUMEROS:
         return numero(a) == numero(b)
     return _texto(a) == _texto(b)

@@ -366,13 +366,20 @@
       var t = c.tipo === "fecha" ? fecha(c.valor) : c.tipo === "dinero" ? dinero(c.valor) : texto(c.valor);
       return h("span", { class: "valor" + (t === "" ? " nada" : ""), texto: t === "" ? "—" : t });
     }
+    // Los renglones de la lista vieja se abren con un toque: son muchos y solo se consultan.
+    function renglonesDeAntes(c) {
+      var lineas = texto(c.valor).split("\n");
+      return h("details", {}, [h("summary", { texto: "Ver (" + lineas.length + (lineas.length === 1 ? " dato)" : " datos)") }),
+        h("span", { class: "valor", texto: lineas.join("\n") })]);
+    }
     function campo(c) {
+      if (c.llave === "antes_otros" && texto(c.valor)) return h("div", { class: "campo ancho" }, [h("span", { texto: c.etiqueta }), renglonesDeAntes(c)]);
       var editable = !!(st.ed && c.forma && Object.prototype.hasOwnProperty.call(st.ed.actual, c.llave));
       var ancho = c.tipo === "largo" || (editable && c.forma.tipo === "multiple");
       return h("div", { class: "campo" + (ancho ? " ancho" : "") }, [h("span", { texto: c.etiqueta }), editable ? control(c) : soloLeer(c)]);
     }
     function grupo(g) {
-      return h("section", { class: "caja" }, [h("h2", { texto: g.titulo }), h("div", { class: "campos" }, g.campos.map(campo))]);
+      return h("section", { class: "caja" }, [h("h2", { texto: g.titulo }), h("div", { class: "campos" }, g.campos.filter(function (c) { return !(/^antes_/.test(c.llave) && texto(c.valor) === ""); }).map(campo))]);
     }
     /* ── Mercadeo (pieza 4a): «¿Se le puede escribir?» y anotar «dijo que sí» / «dijo que no». La anotación es `POST …/<id>/permiso`
        (cookie y `X-Personas-Ui`); lo que se ve después sale de lo que el SERVIDOR contesta releído (`mercadeo`). «Anotado» solo con

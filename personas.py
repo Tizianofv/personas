@@ -396,8 +396,10 @@ PORTAL_FICHA_GRUPOS = (
         # Lo que traía la lista vieja `Maestro Clientes` (`antes_del_sistema.py`). No entra en las cuentas de Caja ni de Sesiones.
         # El total dice «estimado» porque lo es: en las filas sin hojas es visitas por un precio (medido el 25-dic-2026).
         ("antes_total_rd", "Total estimado antes del sistema (RD$)", "dinero"),
+        ("antes_total_hojas_rd", "Total de las hojas antes del sistema (RD$)", "dinero"),
         ("antes_fechas_visita", "Fechas de visita antes del sistema", "largo"),
         ("antes_servicios", "Servicios antes del sistema", "largo"),
+        ("antes_otros", "Otros datos de antes del sistema", "largo"),
     )),
     # 🧾 «Proveedor» (módulo Proveedores, pieza 1, 14-oct-2026; va al final para no mover los grupos de antes): una marca y un número por persona, en la ficha y no en una tabla aparte
     # (`disenos/proveedores/DISENO.md`, §2). `Posible_proveedor` es un SingleSelect de una sola opción, `Si` (vacío = no es proveedor);
@@ -3267,7 +3269,7 @@ UNION_CLASES = {
     "Preferencias_operativas": "largo", "Sensibilidad_precio": "largo", "Consumo": "largo",
     "instrumento": "lista", "genero": "lista",
     "caras": "caras",
-    # Antes del sistema: dos historias distintas se suman (total) o se juntan (fechas, servicios). No chocan.
+    # Antes del sistema: dos historias distintas se suman (totales) o se juntan (fechas, servicios, renglones). No chocan.
     **{col: clase for col, (_, clase) in antes_del_sistema.COLUMNAS.items()},
 }
 UNION_GRUPOS = {"telefonos": ("telefono", "telefono_2"), "correos": ("email", "email_2")}
@@ -4151,7 +4153,7 @@ def _union_mismo(col, a, b):
     ta, tb = _union_texto(a), _union_texto(b)
     if ta == tb:
         return True
-    if UNION_CLASES.get(col) in ("numero", "antes_total") and ta and tb:
+    if UNION_CLASES.get(col) in ("numero", "antes_total", "antes_total_hojas") and ta and tb:
         na, nb = _union_numero(a), _union_numero(b)
         return na is not None and na == nb
     clave = UNION_CLAVE_DE_GRUPO.get(UNION_CLASES.get(col))
