@@ -102,6 +102,11 @@ ESTATICOS = {
     "/ui/personas.js": ("personas.js", "application/javascript; charset=utf-8"),
     RUTA_LOGO: ("logo.png", "image/png"),
     RUTA_GUION_LUCY: ("lucy-al-lado.js", "application/javascript; charset=utf-8"),
+    # El símbolo de GAL para la pestaña y el icono al guardar en el celular: copias tal cual de `disenos/gal-marca/final/png/`.
+    "/ui/pestana-16.png": ("pestana-16.png", "image/png"),
+    "/ui/pestana-32.png": ("pestana-32.png", "image/png"),
+    "/ui/pestana-48.png": ("pestana-48.png", "image/png"),
+    "/ui/icono-celular-180.png": ("icono-celular-180.png", "image/png"),
 }
 # Lo que las pantallas pueden pedir al programa. Son NOMBRES de `servidor.PORTAL_LECTURA` / `PORTAL_ESCRITURA`; una prueba exige que existan allí.
 UI_PREFIJO = "/ui"                 # se quita para llegar a la ruta del portal: `/ui/api/portal-personas/2` -> `/api/portal-personas/2`

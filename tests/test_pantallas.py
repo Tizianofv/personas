@@ -561,6 +561,31 @@ class Pagina(unittest.TestCase):
         for ruta in personas_pagina.ESTATICOS:
             self.assertIn(ruta, html)
 
+    def test_el_simbolo_de_gal_en_cada_plantilla_y_sin_sesion(self):
+        import hashlib, re
+        iconos = {"/ui/pestana-16.png": ("icon", 16, "68134f2be5d32fc8402f683364e4febd70820611"),
+                  "/ui/pestana-32.png": ("icon", 32, "3cc2b6f303f9eb1fa440d1f3f960c36ac0e161a7"),
+                  "/ui/pestana-48.png": ("icon", 48, "12311e5298ba16c19a68693aaa7aecdb7ca0ffe0"),
+                  "/ui/icono-celular-180.png": ("apple-touch-icon", 180, "e6e2f306af38b28af086fbc46f139fedcf09ecdf")}
+        plantillas = sorted((RAIZ / "pagina").glob("*.html"))
+        self.assertGreaterEqual(len(plantillas), 2)
+        for plantilla in plantillas:
+            cabeza = plantilla.read_text(encoding="utf-8").split("</head>")[0]
+            puestos = re.findall(r'<link rel="(icon|apple-touch-icon)"(?: type="image/png")? sizes="(\d+)x\2" href="([^"]+)">', cabeza)
+            self.assertEqual(sorted((h, r, int(n)) for r, n, h in puestos),
+                             sorted((h, r, n) for h, (r, n, _) in iconos.items()), plantilla.name)
+        m = Mundo()
+        self.addCleanup(m.cerrar)
+        for ruta, (_, lado, huella) in iconos.items():
+            c, cab, cuerpo = m.pedir("GET", ruta)
+            self.assertEqual((c, cab["Content-Type"]), (200, "image/png"), ruta)
+            self.assertEqual(hashlib.sha1(cuerpo).hexdigest(), huella, ruta)          # la del original de `disenos/gal-marca`
+            self.assertEqual((int.from_bytes(cuerpo[16:20], "big"), int.from_bytes(cuerpo[20:24], "big")), (lado, lado), ruta)
+        for otra in ("/ui/icono-celular-192.png", "/ui/icono-celular-512.png", "/ui/pestana-64.png", "/pestana-16.png"):
+            self.assertIn(m.pedir("GET", otra)[0], (401, 404), otra)
+        servidos_png = sorted(r for r in personas_pagina.ESTATICOS if r.endswith(".png"))
+        self.assertEqual(servidos_png, sorted(list(iconos) + [personas_pagina.RUTA_LOGO]))
+
 
 if __name__ == "__main__":
     unittest.main()
