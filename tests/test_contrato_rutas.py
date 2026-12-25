@@ -14,11 +14,11 @@ La foto de referencia es `contrato_dorado/contrato.json` (sacada de la App). Est
   L1  con `PERSONAS_LECTURA_LLAVE` vacía, TODAS las rutas de Mercadeo (sacadas de `servidor.LECTURA_POST`) y `config` dan 401
       sin cabecera y con cabecera vacía, y no se lee NocoDB.
 
-Lo que NO ve (declarado): la foto solo se verifica contra su hash (`test_contrato_dorado.py`, CD1). Si alguien cambia un cuerpo
-y recalcula el SHA256, esta prueba sigue verde mientras la foto y el servidor coincidan. Quien rehace la foto lo hace desde la
+Lo que NO ve (declarado): si alguien cambia un cuerpo de la foto, esta prueba sigue verde mientras la foto y el servidor coincidan. Quien rehace la foto lo hace desde la
 App de registro (`contrato_dorado/generar.py` de la App), no desde este repo. Mutación `m1c` de la sala: aceptada, declarada.
 Las cuatro rutas de Registro no tienen foto propia: R3 y R3c miran la llave y el código, no el cuerpo de la respuesta.
 """
+import os
 import json
 import socket
 import subprocess
@@ -63,7 +63,7 @@ def _arrancar(extra_entorno=None, caidas=(), script=None, argumentos=()):
     doble.duenos = duenos
     puerto = _puerto_libre()
     entorno = {
-        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
         "HOST": "127.0.0.1", "PORT": str(puerto),
         "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
         "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

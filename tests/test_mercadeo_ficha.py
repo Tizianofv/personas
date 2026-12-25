@@ -94,7 +94,7 @@ class Puerta(_Base):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 puerto = s.getsockname()[1]
-            entorno = pg_prueba.con_url(dict(cls.otras, **{"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
+            entorno = pg_prueba.con_url(dict(cls.otras, **{"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"),
                                                            "PYTHONIOENCODING": "utf-8", "HOST": "127.0.0.1", "PORT": str(puerto),
                                                            "MERCADEO_ENVIOS_PERSONAS_LLAVE": llave}))
             p = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,

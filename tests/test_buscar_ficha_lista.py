@@ -13,6 +13,7 @@ Regla compartida: `personas.es_ficha_exacta`, que usan `buscar_en_fichas` y `por
 
 Todo con el doble de NocoDB de `tests/doble_nocodb.py` (127.0.0.1). Las fichas extra son las de `test_buscar_ficha.EXTRA`.
 """
+import os
 import copy
 import json
 import subprocess
@@ -42,7 +43,7 @@ def _arrancar_con_portal(salida):
     url_doble = doble.arrancar()
     puerto = _puerto_libre()
     entorno = {
-        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
         "HOST": "127.0.0.1", "PORT": str(puerto),
         "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
         "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

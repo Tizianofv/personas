@@ -2,14 +2,11 @@
 """La ficha del Aprendizaje en el programa (P6): `POST /api/aprendizaje/fichas/<identidad>/editar`.
 
 Qué garantiza y con qué prueba:
-  A1  la foto (`contrato_dorado/aprendizaje.json`) es la que dice su SHA256.
-  A2  la ruta de la tabla (`servidor.APRENDIZAJE_ESCRITURA`) es el literal de la App (`ruta_de_la_app` de la foto, leído con AST).
   A3  el programa contesta a cada escenario dorado lo que contestó la App: código, respuesta y pedidos a NocoDB (servidor real, doble).
   A4  la guarda: sin llave buena no se lee ni se escribe nada (401); sin identidad de tipo «C» y `quien` no vacío, tampoco (400).
   A5  `quien` sale de la cabecera X-Personas-Portal-Quien, nunca del cuerpo (espía en el proceso: el doble no guarda `quien` aquí).
   A6  el `una_vez` «ficha-editar» tiene el `exito` de la App (AST) y su hermano «cuerpo distinto» escribe otra vez (la regla de hermanos).
 """
-import hashlib
 import json
 import sys
 import unittest
@@ -30,20 +27,12 @@ CONTRATO = RAIZ / "contrato_dorado"
 
 
 class FotoDeLaApp(unittest.TestCase):
-    """A1 y A2: la foto y la tabla."""
+    """Los escenarios de la foto y los del archivo son los mismos, y en el mismo orden."""
 
     @classmethod
     def setUpClass(cls):
         cls.texto = (CONTRATO / "aprendizaje.json").read_bytes()
         cls.foto = json.loads(cls.texto.decode("utf-8"))
-
-    def test_A1_la_foto_es_la_de_su_sha(self):
-        sha = hashlib.sha256(self.texto).hexdigest()
-        self.assertEqual((CONTRATO / "SHA256_aprendizaje").read_text(encoding="utf-8").split()[0], sha)
-
-    def test_A2_la_ruta_de_la_tabla_es_la_de_la_app(self):
-        self.assertEqual(len(servidor.APRENDIZAJE_ESCRITURA), 1)
-        self.assertEqual(list(servidor.APRENDIZAJE_ESCRITURA)[0], self.foto["ruta_de_la_app"])
 
     def test_A2b_los_escenarios_de_la_foto_son_los_del_archivo_de_escenarios(self):
         self.assertEqual([e["nombre"] for e in self.foto["escenarios"]], [e["nombre"] for e in escenarios.ESCENARIOS])

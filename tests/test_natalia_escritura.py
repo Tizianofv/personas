@@ -619,7 +619,7 @@ def _arrancar(cls, llave_natalia, llave_memoria):
 
     def levantar(llave):
         puerto = libre()
-        entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+        entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
                    "HOST": "127.0.0.1", "PORT": str(puerto), "NOCODB_BASE": "http://127.0.0.1:1", "NOCODB_TOKEN": "x",
                    "PERSONAS_NATALIA_ESCRITURA_LLAVE": llave, "PERSONAS_NATALIA_LLAVE": llave_memoria,
                    "PERSONAS_LECTURA_LLAVE": "lectura-de-prueba", "PERSONAS_REGISTRO_LLAVE": "registro-de-prueba"}

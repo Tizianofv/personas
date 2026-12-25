@@ -10,6 +10,7 @@ Pieza 1 de `disenos/nombre-del-cliente/PLAN.md` (9-dic-2026). Dos partes:
   R7 a R9  ids repetidos salen una vez; el orden es el del pedido; un fallo de lectura da 502, nunca 200 con lista vacía.
 La llave es la del portal (`PERSONAS_PORTAL_LLAVE`, cabecera `X-Personas-Portal-Llave`): Lucy ya la usa para leer Personas.
 """
+import os
 import json
 import socket
 import subprocess
@@ -89,7 +90,7 @@ class TextoRuta(unittest.TestCase):
         url_doble = cls.doble.arrancar()
         cls.puerto = _libre()
         entorno = {
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(cls.puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
@@ -186,7 +187,7 @@ class TextoLecturaCaida(unittest.TestCase):
         url_doble = doble.arrancar()
         puerto = _libre()
         entorno = {
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,
@@ -230,7 +231,7 @@ class TextoSinLlave(unittest.TestCase):
         url_doble = doble.arrancar()
         puerto = _libre()
         entorno = {
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

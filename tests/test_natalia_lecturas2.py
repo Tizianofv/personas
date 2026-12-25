@@ -22,6 +22,7 @@ H2: `POST /api/servicio/personas/buscar-texto` con `{"q": ...}`, llave de LECTUR
   T10 las quitadas salen (como hoy); la respuesta no trae columnas del equipo.
   T11 el texto no se mete en el SQL: una comilla y un `;` no cambian la tabla (la tabla sigue entera después).
 """
+import os
 import json
 import socket
 import subprocess
@@ -87,7 +88,7 @@ class _Lecturas(unittest.TestCase):
         pg_prueba.STORE.reiniciar([dict(f) for f in FICHAS + LOTE])
         cls.puerto = _libre()
         entorno = {
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(cls.puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

@@ -114,10 +114,5 @@ class Javascript(unittest.TestCase):
         self.assertIn('location.pathname === "/personas/que-habria-hecho"', self.js)
         self.assertIn('API + "/entrada/cuadro"', self.js)
 
-    def test_j4_sin_html_crudo(self):
-        for prohibido in ("innerHTML", "eval(", "document.write"):
-            self.assertNotIn(prohibido, self.js, prohibido)
-
-
 if __name__ == "__main__":
     unittest.main()

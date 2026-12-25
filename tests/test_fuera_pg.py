@@ -21,6 +21,7 @@ Corre el servidor del repo como proceso aparte, contra Postgres de verdad (`pg_p
   F9  buscar con `fuera=1`: trae 3, 4 y 5, cada una con `unida_a` y `quitada_el`; los demás campos son los mismos de siempre.
   F10 buscar con `fuera=0` da byte a byte lo mismo que sin el parámetro; con `fuera=2` da 400; sin llave con `fuera=1`, 401.
 """
+import os
 import json
 import socket
 import subprocess
@@ -86,7 +87,7 @@ class _Servidor(unittest.TestCase):
         pg_prueba.STORE.reiniciar([dict(f) for f in FICHAS])
         cls.puerto = _libre()
         entorno = {
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(cls.puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

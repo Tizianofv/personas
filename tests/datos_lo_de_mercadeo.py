@@ -84,7 +84,7 @@ class Servidor:
         self.duenos = doble_duenos.DobleDuenos([], [], asistencias=doble_mod.TABLAS[doble_mod.T_ASISTENCIAS],
                                                llave_sesiones=doble_mod.LLAVE_LECTURA).start()
         puerto = puerto_libre()
-        entorno = dict(LLAVES, PATH="/usr/bin:/bin", LANG="C.UTF-8", PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
+        entorno = dict(LLAVES, PATH="/usr/bin:/bin", LANG="C.UTF-8", PYTHONDONTWRITEBYTECODE="1", HOME=os.path.expanduser("~"), PYTHONIOENCODING="utf-8",
                        HOST="127.0.0.1", PORT=str(puerto), NOCODB_BASE=self.url_doble, NOCODB_TOKEN="token-de-prueba",
                        SESIONES_BASE=self.duenos.direccion)
         entorno.update(extra or {})

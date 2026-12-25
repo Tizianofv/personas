@@ -21,6 +21,7 @@ Lo que NO ve (declarado): la regla de búsqueda se compara con `/buscar` del mis
 Lucy (fichas unidas y quitadas, teléfono sin mirar si hay letras, texto mínimo de 2 caracteres, tope de 12, nombre sin respaldo) están
 en el mapa y no se prueban contra Lucy aquí.
 """
+import os
 import copy
 import json
 import socket
@@ -63,7 +64,7 @@ def _arrancar(llave_proyectos, salida):
     url_doble = doble.arrancar()
     puerto = _puerto_libre()
     entorno = {
-        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
         "HOST": "127.0.0.1", "PORT": str(puerto),
         "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
         "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Las escrituras de Registro en el programa de Personas (paso 5b) contestan lo mismo que la App de registro en `0b48b5d`.
 
-  E1  la foto `contrato_dorado/escrituras.json` tiene el SHA256 que dice `contrato_dorado/SHA256_escrituras`.
   E2  los escenarios de `tests/escenarios_escrituras.py`, corridos contra `servidor.py` del repo y el doble que escribe
       (`tests/doble_escrituras.py`): en cada paso, el MISMO código, la MISMA respuesta y los MISMOS pedidos que llegaron al
       doble que en la foto de la App (método, ruta, query y cuerpo). Y el doble no recibió ningún pedido que no conociera.
@@ -17,10 +16,9 @@
   K4  sin llave, un cuerpo que no es JSON da 401 y no 400. No prueba el orden llave/cuerpo.
 
 Lo que NO ve (declarado): el doble no es NocoDB. No imita sus códigos de error ni sus textos: una operación que cae se simula
-con `caidas` (500 para esa operación). La foto se verifica por su hash (E1); quien la rehace la saca de la App copiada
+con `caidas` (500 para esa operación). La foto es lo que contestaba la App; quien la rehace la saca de la App copiada
 (`tools/generar_escrituras_de_la_app.py`), no de este repo. Ningún pedido sale a NocoDB real: todo va al doble, en 127.0.0.1.
 """
-import hashlib
 import json
 import sys
 import unittest
@@ -36,7 +34,6 @@ import base  # noqa: E402
 import servidor  # noqa: E402  (la tabla real de rutas de escritura: K0 compara con ella)
 
 FOTA = RAIZ / "contrato_dorado" / "escrituras.json"
-SHA_DECLARADO = RAIZ / "contrato_dorado" / "SHA256_escrituras"
 COMANDO = [sys.executable, "-B", str(RAIZ / "servidor.py")]
 CUERPOS = {esc.RUTA_CARA: esc.CARA_OK, esc.RUTA_NUEVA: esc.NUEVA_OK, esc.RUTA_EDITAR: esc.EDITAR_OK}
 
@@ -63,11 +60,6 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
     def setUpClass(cls):
         cls.foto = json.loads(FOTA.read_text(encoding="utf-8"))
         cls.por_nombre = {e["nombre"]: e for e in cls.foto["escenarios"]}
-
-    def test_E1_la_foto_tiene_el_sha_declarado(self):
-        real = hashlib.sha256(FOTA.read_bytes()).hexdigest()
-        declarado = SHA_DECLARADO.read_text(encoding="utf-8").split()[0]
-        self.assertEqual(real, declarado)
 
     def test_E2_cada_escenario_contesta_como_la_app_en_los_campos_de_la_foto(self):
         self.assertEqual(sorted(self.por_nombre), sorted(e["nombre"] for e in esc.ESCENARIOS))

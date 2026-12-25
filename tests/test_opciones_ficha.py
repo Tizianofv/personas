@@ -77,7 +77,7 @@ class NocoDBQueCuenta:
 def arrancar(llave_lectura):
     nocodb = NocoDBQueCuenta()
     puerto = puerto_libre()
-    entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOST": "127.0.0.1",
+    entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "HOST": "127.0.0.1",
                "PORT": str(puerto), "NOCODB_BASE": nocodb.url, "NOCODB_TOKEN": "token-de-prueba",
                "DATABASE_URL": "postgresql://nadie@127.0.0.1:%d/nada" % puerto_libre(),
                "PERSONAS_LECTURA_LLAVE": llave_lectura, "PERSONAS_REGISTRO_LLAVE": OTRA}

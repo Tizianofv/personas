@@ -11,6 +11,7 @@ con una cabecera de llave, cuyo valor se nombra con un SÍMBOLO (`escritura`, `l
 Lo que se apunta de cada paso: el código, el cuerpo de la respuesta y los pedidos que llegaron al doble durante el paso
 (método, ruta, query y cuerpo; nunca la cabecera).
 """
+import os
 import json
 import socket
 import subprocess
@@ -38,7 +39,7 @@ ENTORNO_BASE = {
     "PERSONAS_REGISTRO_LLAVE": VALORES["lectura_registro"],
     "PERSONAS_REGISTRO_ESCRITURA_LLAVE": VALORES["escritura"],
 }
-ENTORNO_MINIMO = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+ENTORNO_MINIMO = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8"}
 
 VEC = [0.5] * 128
 RUTA_CARA = "/api/servicio/personas/cara"

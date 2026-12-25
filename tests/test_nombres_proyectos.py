@@ -22,6 +22,7 @@ Llave PROPIA de Proyectos (`PERSONAS_PROYECTOS_LLAVE`, cabecera `X-Personas-Proy
       son 400, 50 son 200; en todos los 400 no se lee NocoDB.
   N8  UNA línea `[PROYECTOS-NOMBRES]` por pedido, también por los rechazados, y ninguna línea trae un nombre, un teléfono ni una nota.
 """
+import os
 import copy
 import json
 import socket
@@ -71,7 +72,7 @@ def _arrancar(llave_proyectos, salida):
     url_doble = doble.arrancar()
     puerto = _puerto_libre()
     entorno = {
-        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+        "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
         "HOST": "127.0.0.1", "PORT": str(puerto),
         "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
         "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

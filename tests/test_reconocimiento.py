@@ -89,7 +89,7 @@ class _Base(unittest.TestCase):
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.puerto = _libre()
         entorno = pg_prueba.con_url({
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(cls.puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA, "PERSONAS_RECONOCIMIENTO_LLAVE": cls.LLAVE_DEL_SERVIDOR,
             "PERSONAS_EQUIPO_LLAVE_RECONOCIMIENTO": LLAVE_EQUIPO})

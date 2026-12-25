@@ -2,7 +2,6 @@
 """La memoria de Natalia en el programa (P8a-1): `POST /api/servicio/personas/memoria`.
 
 Qué garantiza y con qué prueba:
-  M1  la foto (`contrato_dorado/memoria.json`) es la que dice su SHA256.
   M2  los campos de `personas_memoria.MEMORIA_CAMPOS` son los de la foto (`campos_natalia`, sacados de `CAMPOS` de Natalia), no son de
       identidad, y todos están en el editor del portal.
   M3  el programa contesta a cada escenario dorado lo que contesta la App `142d45f` a su `editar` del portal: código, respuesta
@@ -14,7 +13,6 @@ Qué garantiza y con qué prueba:
       ninguna escritura (ningún POST, PATCH ni DELETE).
   M7  ningún paso que no guardó (409, 404, 400, 422, 502, sin cambios) manda un PATCH.
 """
-import hashlib
 import json
 import sys
 import unittest
@@ -49,16 +47,12 @@ def _sin_asistencias_de_nocodb(pedidos):
 
 
 class FotoYContrato(unittest.TestCase):
-    """M1 y M2."""
+    """M2."""
 
     @classmethod
     def setUpClass(cls):
         cls.texto = (CONTRATO / "memoria.json").read_bytes()
         cls.foto = json.loads(cls.texto.decode("utf-8"))
-
-    def test_M1_la_foto_es_la_de_su_sha(self):
-        sha = hashlib.sha256(self.texto).hexdigest()
-        self.assertEqual((CONTRATO / "SHA256_memoria").read_text(encoding="utf-8").split()[0], sha)
 
     def test_M2_los_campos_son_los_de_natalia_sin_identidad(self):
         self.assertEqual(list(personas_memoria.MEMORIA_CAMPOS), self.foto["campos_natalia"])

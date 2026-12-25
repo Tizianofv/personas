@@ -117,7 +117,7 @@ class _Servidor:
         self.puerto = _puerto_libre()
         self.registro = tempfile.NamedTemporaryFile("w+", encoding="utf-8", delete=False)
         entorno = {
-            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8",
             "HOST": "127.0.0.1", "PORT": str(self.puerto),
             "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA,

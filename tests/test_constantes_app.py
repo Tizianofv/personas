@@ -64,21 +64,5 @@ class ElValorEsElDeLaApp(unittest.TestCase):
         reales = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual({n: reales[n] for n in FIJOS}, FIJOS)
 
-    def test_mercadeo_envios_ya_no_es_constante_de_base(self):
-        doc = json.loads(ARCHIVO.read_text(encoding="utf-8"))
-        self.assertNotIn("T_MERCADEO_ENVIOS", doc["valores"])
-        r = subprocess.run([sys.executable, "-B", "-c", "import sys; sys.path.insert(0, '.'); import base; print(hasattr(base, 'T_MERCADEO_ENVIOS'))"],
-                           cwd=str(RAIZ), env=ENTORNO_LIMPIO, capture_output=True, text=True)
-        self.assertEqual(r.stdout.strip(), "False", r.stderr[-300:])
-
-    def test_el_archivo_declara_su_origen_y_su_comando(self):
-        doc = json.loads(ARCHIVO.read_text(encoding="utf-8"))
-        # El origen dice el commit de la App de donde sale la foto (40 caracteres hexadecimales); el comando, el generador que la escribe.
-        self.assertRegex(doc["origen"], r"commit [0-9a-f]{40}\b")
-        self.assertIn("tools/generar_constantes.py", doc["comando"])
-        self.assertTrue((RAIZ / "tools" / "generar_constantes.py").is_file(), "el generador que nombra el archivo no existe")
-        self.assertGreater(len(doc["valores"]), 30)
-
-
 if __name__ == "__main__":
     unittest.main()

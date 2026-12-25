@@ -140,11 +140,18 @@ def _correr(pasos, entorno=None, caidas=(), caidas_una_vez=(), union=False, colu
     return esc.ejecutar(escenario, COMANDO, cwd=str(RAIZ))
 
 
+_CORRIDOS = {}     # (nombre del escenario, pasos) -> lo que contestó: cada escenario se corre una vez por proceso
+
+
 def _correr_escenario(escenario, pasos):
-    """Corre los pasos de un escenario con SU modo (caídas, unión, columnas extra y entorno)."""
-    return _correr(pasos, entorno=escenario.get("entorno"), caidas=escenario.get("caidas", ()),
-                   caidas_una_vez=escenario.get("caidas_una_vez", ()), union=escenario.get("union", False),
-                   columnas_personas=escenario.get("columnas_personas", ()))
+    """Corre los pasos de un escenario con SU modo (caídas, unión, columnas extra y entorno). R2 y HU1 miran los mismos envíos:
+    el segundo que los pide recibe lo ya corrido."""
+    clave = (escenario["nombre"], json.dumps(pasos, sort_keys=True))
+    if clave not in _CORRIDOS:
+        _CORRIDOS[clave] = _correr(pasos, entorno=escenario.get("entorno"), caidas=escenario.get("caidas", ()),
+                                   caidas_una_vez=escenario.get("caidas_una_vez", ()), union=escenario.get("union", False),
+                                   columnas_personas=escenario.get("columnas_personas", ()))
+    return _CORRIDOS[clave]
 
 
 def _acciones_con_aviso():
@@ -288,7 +295,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
             else:
                 continue
             juego.setdefault(accion, {}).setdefault(clase, e["nombre"])
-            real, errores = _correr_escenario(e, pasos[:1])
+            real, errores = _correr_escenario(e, pasos)
             self.assertEqual(errores, [], e["nombre"])
             primeros.setdefault(accion, set()).add(real[0]["status"])
         return juego, primeros

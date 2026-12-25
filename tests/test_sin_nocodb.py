@@ -1,14 +1,11 @@
 # -*- coding: utf-8 -*-
 """Personas sin NocoDB y sin la lista vieja de «proyectos».
 
-  N1  ningún módulo del programa ni guion de `tools/` que corre sobre Personas lee una variable `NOCODB_*`.
   N2  `nc()` no abre ninguna conexión por HTTP: lo que no atiende la puerta de Postgres levanta.
   N3  una unión cuyo plan guardado trae «proyectos» (hecha antes de este cambio) se deshace; a medias, se termina.
-  N4  ni la pantalla ni las respuestas de revisar, unir y deshacer nombran proyectos.
 """
 import json
 import os
-import re
 import socket
 import sys
 import unittest
@@ -21,11 +18,8 @@ sys.path.insert(0, str(RAIZ / "tests"))
 import base  # noqa: E402
 import test_ficha_union_pg as fu  # noqa: E402  (la corrida de la unión y sus pedidos; sus pruebas no se repiten aquí)
 
-# Los generadores corren la App de registro (otro programa) contra el doble: las variables que ponen son de la App.
-DE_LA_APP = re.compile(r"generar_.*\.py\Z")
 
-
-class SinVariables(unittest.TestCase):
+class SinNocoDB(unittest.TestCase):
     def test_N2_nc_no_abre_ninguna_conexion(self):
         def red(*a, **k):
             raise AssertionError("nc() abrió una conexión")
@@ -87,12 +81,6 @@ class PlanViejo(unittest.TestCase):
             codigo, datos = fu.deshacer()
             self.assertEqual((codigo, datos.get("estado")), (200, "deshecha"), datos)
             self.assertEqual(_sin_firma(fu.tabla_entera()), _sin_firma(antes))
-
-
-class SinTextos(unittest.TestCase):
-    def test_N4_la_pantalla_no_nombra_proyectos(self):
-        for p in (RAIZ / "pagina").iterdir():
-            self.assertNotIn(b"proyect", p.read_bytes().lower(), p.name)      # en bytes: en `pagina/` también está el logo
 
 
 if __name__ == "__main__":

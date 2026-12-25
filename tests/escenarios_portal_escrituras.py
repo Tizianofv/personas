@@ -17,6 +17,7 @@ identidad) se prueban en `test_portal_escrituras.py`.
 Lo que se apunta de cada paso: el código, el cuerpo de la respuesta y los pedidos que llegaron al doble durante el paso
 (método, ruta, query y cuerpo; nunca las cabeceras).
 """
+import os
 import json
 import socket
 import subprocess
@@ -57,7 +58,7 @@ ENTORNO_BASE = {
     "NOCODB_T_PERSONAS_QUITADAS": doble_nocodb.T_QUITADAS,
     "NOCODB_T_BANDEJA_PERSONAS": doble_nocodb.T_BANDEJA,
 }
-ENTORNO_MINIMO = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+ENTORNO_MINIMO = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~"), "PYTHONIOENCODING": "utf-8"}
 
 
 def _p(ruta, cuerpo=None, crudo=None, llave="portal", quien=QUIEN_DORADO, tipo="A", nombre=None, metodo="POST"):

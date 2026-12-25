@@ -22,6 +22,7 @@ Todo por el camino real: `servidor.py` en su proceso, contra el doble de NocoDB 
   D8  el `resultado` cerrado lo lee la entrada (`_entrada_leer_resultado`) sin levantar.
   G1  el guion `tools/contar_por_resolver.py`: cuenta lo mismo y no manda ni una escritura.
 """
+import os
 import copy
 import json
 import re
@@ -359,7 +360,7 @@ class TestCerrar(unittest.TestCase):
 class TestGuion(unittest.TestCase):
     def test_G1_el_guion_cuenta_y_no_escribe(self):
         with E.Servidor() as s:
-            entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+            entorno = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOME": os.path.expanduser("~")}
             entorno = pg_prueba.con_url(entorno)      # todo se lee de Postgres (DATABASE_URL)
             antes = copy.deepcopy(s.doble.tablas)
             s.doble.pedidos.clear()

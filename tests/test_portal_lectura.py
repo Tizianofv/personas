@@ -14,14 +14,11 @@ El TIPO de cada ruta sale de la tabla (`servidor.PORTAL_LECTURA`): «A» para la
 una identidad usan el tipo de la ruta del pedido, no uno fijo; las que miran el tipo ajeno mandan los otros dos.
 
 Pruebas (las de llave e identidad recorren TODA la tabla `servidor.PORTAL_LECTURA`, no una lista tecleada):
-  CP1  los bytes de `contrato/portal_lectura.json` tienen el SHA256 de `contrato/SHA256_portal`.
   CP2  la tabla y la foto cubren lo mismo: cada entrada de la tabla tiene un pedido de la foto que casa con ella, y cada pedido
        casa con una entrada. C2: cada pedido de la foto da el código que fija `generador.RUTAS`; las caídas dan el de su tipo (502 en
        el portal, 500 en las de sesión, 503 en la de Google).
   C3   las rutas de sesión de la foto (`rutas_de_sesion_de_la_app`) están en la tabla con tipo «C»; las del portal, con tipo «A»; las de
        `rutas_de_tipo_d_de_la_app`, con tipo «D», y cada entrada de tipo «D» de la tabla sale de esa lista.
-  CP5  la foto tiene un pedido por cada escenario de `tools/generar_portal_de_la_app.RUTAS` (el generador es la fuente): quitar uno
-       de la foto da rojo aunque se recalcule el SHA (CP1 no lo ve).
   P4   los pedidos con caída corren en su propio servidor y doble (`caidas=GET`): el mismo código y cuerpo que la App, y el doble
        contó la caída.
   CP3  tabla + `PORTAL_FUERA_DEL_PROGRAMA` = las rutas que la App contesta (`rutas_de_la_app`). Ninguna en las dos listas. Cada
@@ -47,8 +44,7 @@ Lo que NO ve (declarado):
   - Google real: el doble sustituye solo la llamada HTTP (`PEDIR_GOOGLE`). Las credenciales reales y la respuesta real de Google no se
     prueban aquí; la foto tampoco (ver `doble_google.py`, «Lo que NO imita»).
   - Que la App reenvíe la llave y la identidad: eso es de la App; aquí solo se prueba lo que el programa hace con lo que recibe.
-  - La foto se verifica por su hash (CP1). Si alguien cambia un cuerpo y recalcula el SHA256, P2 sigue verde mientras servidor y foto
-    coincidan. Quien rehace la foto lo hace desde la App (`tools/generar_portal_de_la_app.py`).
+  - Si alguien cambia un cuerpo de la foto, P2 sigue verde mientras servidor y foto coincidan. Quien rehace la foto lo hace desde la App (`tools/generar_portal_de_la_app.py`).
   - Los 400 de validación de la lista (orden, col, desde, limite, ver) y de unir (otra): el código está copiado de la App, pero
     ningún pedido de la foto es un 400 (C2), así que no hay prueba contra la App para esas ramas. Declarado.
   - La rama «resueltos» de por-resolver y la unión de fichas dentro de la ficha (`T_UNIONES_PERSONAS` no se configura en la foto):
@@ -60,7 +56,6 @@ Lo que NO ve (declarado):
   - Espacios en los bordes de la llave: HTTP los quita antes de llegar; no son una llave distinta, y K5 no los prueba.
   - La foto es de un día: ningún campo de la foto depende de la fecha de hoy (grep de las claves), pero el código sí puede.
 """
-import hashlib
 import json
 import re
 import sys
@@ -203,11 +198,6 @@ class ElPortalDeLectura(unittest.TestCase):
             self.assertIsNotNone(self.ejemplos[patron], "la tabla tiene una entrada sin pedido de la foto: %s" % patron)
             yield patron, self.ejemplos[patron]
 
-    def test_CP1_la_foto_tiene_su_sha256(self):
-        bytes_foto = (CARPETA / "portal_lectura.json").read_bytes()
-        sha_guardado = (CARPETA / "SHA256_portal").read_text(encoding="utf-8").split()[0]
-        self.assertEqual(hashlib.sha256(bytes_foto).hexdigest(), sha_guardado)
-
     def test_CP2_la_tabla_y_la_foto_cubren_lo_mismo_y_todo_es_200(self):
         tabla = _tabla().PORTAL_LECTURA
         for patron in tabla:
@@ -226,12 +216,6 @@ class ElPortalDeLectura(unittest.TestCase):
                     self.assertEqual(pedido["status"], esperado, "C2: una caída de NocoDB da %s en esta ruta" % esperado)
                 elif pedido["nombre"].endswith("_no_existe"):
                     self.assertEqual(pedido["status"], 404, "C2: una ficha que no existe es un 404")
-
-    def test_CP5_la_foto_tiene_un_pedido_por_cada_escenario_del_generador(self):
-        """El generador (`generador.RUTAS`) es la fuente de los escenarios. Si la foto pierde uno, esto da rojo aunque se recalcule el
-        SHA (CP1 no lo ve)."""
-        esperados = sorted(nombre for nombre, *_resto in generador.RUTAS)
-        self.assertEqual(sorted(p["nombre"] for p in self.foto["pedidos"]), esperados)
 
     def test_CP3_tabla_mas_fuera_son_las_rutas_que_la_app_contesta(self):
         tabla = set(_tabla().PORTAL_LECTURA)

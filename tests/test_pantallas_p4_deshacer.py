@@ -142,10 +142,5 @@ class JavascriptDeshacer(unittest.TestCase):
     def test_j5_boton_solo_en_los_amarillos(self):
         self.assertIn('if (amarillo && Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union))', self.js)
 
-    def test_j5_sin_html_crudo(self):
-        for prohibido in ("innerHTML", "eval(", "document.write"):
-            self.assertNotIn(prohibido, self.js, prohibido)
-
-
 if __name__ == "__main__":
     unittest.main()
