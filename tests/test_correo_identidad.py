@@ -16,7 +16,7 @@ Qué garantiza y con qué prueba (todo por `recibir` real, contra el doble de No
   C6  lo de hoy con teléfono o ID: NO cambia. Los casos y sus resultados se fijaron corriéndolos contra el árbol de `5343421`
       (el que era `main` antes de esta pieza; ver `GOLDEN_HOY` abajo). Esta misma prueba corre también en ese árbol.
   C7  sin identidad sigue igual: un nombre solo, un correo sin forma o vacío: `sin_identidad`, cero escrituras.
-  H1  hermano: `recibir` con origen `google` (lo llama `google_contactos.sincronizar`): busca por correo antes de crear.
+  H1  hermano: `recibir` con origen `google` (lo llama `google_contactos._crear_ficha`): busca por correo antes de crear.
   H2  hermano: `recibir_y_unir` (lo llama `personas_entrada`, la entrada de Natalia): busca por correo antes de crear.
   H3  hermano: `recibir_y_unir` con `planeados` (el cálculo del modo escribir de la entrada): planea el alta solo si no hay ficha.
   H4  hermano: `recibir(solo_contar=True)` (el cálculo): dice que crearía solo si no hay ficha con ese correo.
@@ -530,8 +530,8 @@ class CorreoComoIdentidad(unittest.TestCase):
                     if nombre in ("recibir", "recibir_y_unir", "_puerta_recibir"):
                         llamadores.add((ruta.name, fn.name))
         # Sistema (sin `pantalla`): por ellos se busca por correo. Pantalla: las de la App y del portal, que NO cambian aquí.
-        sistema = {("google_contactos.py", "sincronizar"), ("personas_entrada.py", "entrada_procesar")}
-        pantalla = {("personas.py", "crear_persona_portal"), ("personas.py", "_guardar_edicion_de_persona"),
+        sistema = {("google_contactos.py", "_crear_ficha"), ("personas_entrada.py", "entrada_procesar")}
+        pantalla = {("google_contactos.py", "_escribir_ficha"), ("personas.py", "crear_persona_portal"), ("personas.py", "_guardar_edicion_de_persona"),
                     ("personas_escrituras.py", "crear_persona"), ("personas_escrituras.py", "editar_persona")}
         internos = {("personas.py", "recibir"), ("personas.py", "recibir_y_unir"),
                     ("personas.py", "_union_sola_unida"), ("personas.py", "_union_sola_sin_lo_ajeno")}

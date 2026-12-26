@@ -1,48 +1,36 @@
 # -*- coding: utf-8 -*-
-"""Contactos de Google, piezas P0, P1 y P3 de `disenos/registro-contactos-google/DISENO.md`.
+"""Contactos de Google y las fichas de Personas (`disenos/registro-contactos-google/DISENO.md`).
 
-P0 y P1 solo leen (la ruta `conteo` y `contar`, sin escribir nada). P3 (`sincronizar`) lleva los contactos de Google
-a las fichas POR LA PUERTA (`personas.recibir`, origen `google`, sin `recibir_y_unir`: nunca une sola). Por defecto
-SOLO CUENTA; escribe únicamente si la variable `CONTACTOS_GOOGLE_MODO` vale EXACTAMENTE `escribir` (`modo`). Lo que
-sigue es de P0 y P1:
+`conteo` (la ruta del portal) solo lee y cuenta. `sincronizar` deja las dos partes con lo mismo:
 
-Qué hace:
-  · `configuracion(env)`: las tres credenciales de la cuenta caribbeandreamstudios, por nombre de variable.
-    Si falta alguna, levanta `SinCredencial` con los nombres que faltan, ANTES de llamar a Google.
-  · `token_de_acceso` y `leer_contactos`: canjean el token de refresco por uno de acceso y leen TODA la
-    libreta con la People API (`people.connections.list`), siguiendo `nextPageToken`.
-  · `contar(contactos, fichas)`: cuenta, sin escribir nada, cómo casan los contactos con las fichas de
-    NocoDB. Solo devuelve cifras.
+  1. Lee la libreta entera, TODAS las fichas (unidas y quitadas incluidas), el registro de borrados y de uniones y qué fichas
+     nacieron de Google.
+  2. `planificar` (pura: no llama a nada) decide qué se enlaza, qué se crea, qué se cambia en cada lado y qué queda para una
+     persona. Sus cifras son el conteo sin escribir; lo que se ejecuta es ese mismo plan.
+  3. Solo con `CONTACTOS_GOOGLE_MODO` = `escribir` y las dos columnas (`tools/columna_google_id.sql`), ejecuta el plan.
 
-Qué NO hace: no escribe en Google ni en NocoDB, no crea ni une fichas, no pasa ningún dato por la puerta
-(`recibir`). Para casar usa las funciones de la puerta (`personas.normalizar_telefono`, `personas.clave_correo`,
-`personas.clave_nombre`, `personas._telefono_de_ficha`) y REPITE en forma de índice la regla de
-`personas._celda_es_el_numero` (`_fichas_por_telefono`). Que el índice dé lo mismo que `personas._puerta_ficha_tiene`
-lo prueba `tests/test_google_contactos_cuenta.py::test_la_forma_del_telefono_sigue_la_regla_de_la_puerta`; si la
-puerta cambia su regla, esa prueba tiene que caerse. Lectura de fichas: la misma de la puerta, fuera de su candado
-(ver el reporte: es una decisión pendiente de la sala).
+El enlace es `personas.google_id` (el `resourceName` del contacto) y se guarda desde la primera vez que una ficha y un contacto
+casan o nacen, también si no hay nada que cambiar. `personas.google_visto` guarda, de cada lado, la huella (no el dato) de lo que
+tenía la última vez: así se sabe CUÁL lado se corrigió.
+  · Teléfono y correo: el lado que se corrigió o sumó un valor lo pasa al otro. Si los dos cambiaron distinto, si se quitó un
+    valor sin poner otro, si no cabe o si es de otra ficha, no se cambia nada y lo decide una persona.
+  · Nombre: no se cambia solo (solo se llena el que está vacío); un nombre distinto lo decide una persona.
+  · La primera vez (sin huella) solo se llenan casillas vacías y se agregan a Google los correos que le faltan.
+  · Una ficha quitada no renace y una unida lleva a la que quedó. No se borra nada: ni un contacto por una ficha quitada, ni una
+    ficha por un contacto borrado.
 
-Forma de la respuesta de Google (de la documentación oficial, ver el archivo de pruebas
-`tests/test_google_contactos_cuenta.py`): `connections[]`, `nextPageToken`, `totalItems`; y dentro de cada
-persona `names[].displayName`, `phoneNumbers[].value`, `emailAddresses[].value`. Lo comprobado es la
-documentación. P1 (`conteo`) sí corrió contra Google y NocoDB de producción el 26-oct-2026, solo lectura, con la sala
-(`DISENO.md`, «Conteo P1 en producción»). P2 y P3 no se han corrido contra Google real: sus pruebas usan dobles.
+La ficha se escribe POR LA PUERTA (`personas.recibir`): el alta como un dato de sistema, la corrección como una pantalla (que
+reemplaza, y rechaza un teléfono o correo que es de otra ficha).
 
-P2 (fichas → Google, SOLO CUENTA, `contar_desde_fichas`): `contacto_de_ficha` arma lo que la ficha le daría a Google,
-en la misma forma que `_persona`; `contar_desde_fichas` cuenta cómo casa con la libreta. Es puro: no llama a Google ni a
-NocoDB. `sincronizar` lo devuelve en `desde_fichas`, con la misma lectura de fichas que usa P3.
+El reloj (al final) corre `sincronizar` cada hora dentro del proceso de Personas; apagado por defecto.
 
-P4 (NocoDB → Google, al final del archivo): crea contactos en Google para las fichas que Google no tiene
-(`people:createContact`) y agrega al contacto casado el correo que le falta (`updateContact`, con su etag). Enlaza cada
-ficha creada en la columna `google_id`. No borra, no pisa, no toca fichas unidas, quitadas, con aviso abierto ni con
-un choque de nombre. Solo escribe con `CONTACTOS_GOOGLE_MODO` = `escribir` (la misma compuerta de P3).
-
-P6 (el reloj, al final del archivo): un hilo del programa Personas (lo arranca `servidor.py`) que corre `sincronizar` cada
-hora. Apagado por defecto: solo arranca si `CONTACTOS_GOOGLE_RELOJ` vale `encendido`. Escribe solo si ADEMÁS
-`CONTACTOS_GOOGLE_MODO` vale `escribir` y existe la columna `google_id`. Una corrida a la vez, también entre procesos;
-cada corrida deja una línea `[CONTACTOS-RELOJ]` con cifras y códigos.
+Forma de la respuesta de Google (de la documentación oficial, ver `tests/doble_google.py`): `connections[]`, `nextPageToken`; y
+dentro de cada persona `resourceName`, `names[].displayName`, `phoneNumbers[].value`, `emailAddresses[].value`, `metadata`
+(`sources[].etag`, `previousResourceNames`). Las escrituras (`createContact`, `updateContact`) no se han probado contra Google
+real: sus pruebas usan dobles.
 """
 
+import hashlib
 import itertools
 import json
 import threading
@@ -140,8 +128,8 @@ def _fuente_de_contacto(p):
 def _persona(p):
     """Una persona de Google, reducida a lo que se cuenta: el nombre, los teléfonos normalizados (con
     `personas.normalizar_telefono`) y los correos validados (con `personas.clave_correo`, en minúsculas). Para P4 guarda
-    además el `resourceName` (`rn`, o `None`), la fuente CONTACT con su etag (`fuente`) y los correos tal como vienen
-    (`correos_crudos`), porque `updateContact` reemplaza la lista entera."""
+    además el `resourceName` (`rn`, o `None`), los que tuvo antes (`antes`, si Google unió contactos), la fuente CONTACT con su
+    etag (`fuente`) y los teléfonos y correos tal como vienen (`*_crudos`), porque `updateContact` reemplaza la lista entera."""
     if not isinstance(p, dict):
         p = {}
     rn = p.get("resourceName")
@@ -162,8 +150,11 @@ def _persona(p):
         k = personas.clave_correo(c.get("value")) if isinstance(c, dict) else None
         if k:
             correos.append(k)
-    return {"nombre": nombre, "telefonos": telefonos, "correos": correos, "rn": rn,
-            "fuente": _fuente_de_contacto(p), "correos_crudos": crudos}
+    md = p.get("metadata") if isinstance(p.get("metadata"), dict) else {}
+    antes = [a for a in (md.get("previousResourceNames") or []) if isinstance(a, str)]
+    return {"nombre": nombre, "telefonos": telefonos, "correos": correos, "rn": rn, "antes": antes,
+            "fuente": _fuente_de_contacto(p), "correos_crudos": crudos,
+            "telefonos_crudos": [t for t in (p.get("phoneNumbers") or []) if isinstance(t, dict)]}
 
 
 def leer_contactos(token, pedir=_pedir, pagina=TAMANO_PAGINA, max_paginas=MAX_PAGINAS):
@@ -333,7 +324,7 @@ def conteo(env, leer_fichas, pedir=_pedir):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# P3: Google → fichas de Personas, por la puerta. Solo altas y casillas vacías; lo distinto va a «Por resolver».
+# Lo que la puerta recibe de un contacto, y el modo (contar o escribir).
 # ---------------------------------------------------------------------------------------------------------------
 
 ORIGEN = "google"                       # el `origen` que la puerta acepta para esto (`personas.PUERTA_ORIGENES`)
@@ -348,16 +339,18 @@ def modo(env):
     return MODO_ESCRIBIR if isinstance(valor, str) and valor == MODO_ESCRIBIR else "contar"
 
 
+def _es_telefono(v):
+    return personas._telefono_de_ficha(v) is not None
+
+
 def dato_de_contacto(c, indices=None):
-    """Lo que la puerta recibe de un contacto (ya reducido por `_persona`): origen `google`, su nombre, un teléfono como
-    `telefono_dicho` y un correo como `correo`. Con `indices` (de `_indices(fichas)`), el primer teléfono (y el primer
-    correo) que CASA con una ficha va primero: así un contacto que casa por su segundo teléfono se liga a esa ficha y no
-    nace duplicado (P1 lo cuenta como casado). Sin casamiento, va el primero de la lista. Lo que no va (el resto de
-    teléfonos y correos) no entra: el camino de sistema no trae casillas secundarias (`casilla_secundaria_sin_pantalla`)."""
+    """Lo que la puerta recibe de un contacto (ya reducido por `_persona`) como dato de un sistema: origen `google`, su nombre, un
+    teléfono como `telefono_dicho` y un correo como `correo`. Con `indices` (de `_indices(fichas)`), va primero el que CASA con una
+    ficha; un número sin forma de teléfono va al final. El resto no entra: un sistema no trae casillas secundarias."""
     tels, mails = list(c["telefonos"]), list(c["correos"])
     if indices is not None:
         fuerte, cruda, correo = indices
-        tels = sorted(tels, key=lambda v: 0 if _fichas_por_telefono(v, fuerte, cruda) else 1)   # estable: el orden se mantiene
+        tels = sorted(tels, key=lambda v: (not _es_telefono(v), not _fichas_por_telefono(v, fuerte, cruda)))   # estable
         mails = sorted(mails, key=lambda m: 0 if correo.get(m) else 1)
     d = {"origen": ORIGEN}
     if c["nombre"]:
@@ -369,84 +362,6 @@ def dato_de_contacto(c, indices=None):
     return d
 
 
-def _sumar(cuenta, clave):
-    k = "-" if clave is None else str(clave)
-    cuenta[k] = cuenta.get(k, 0) + 1
-
-
-def _resumen(resultados):
-    """Cifras de una pasada de la puerta. Solo cuentas: ni nombres, ni teléfonos, ni correos, ni Ids."""
-    out = {"contactos": 0, "estado": {}, "accion": {}, "altas": 0, "valores": {}, "casillas": {}, "avisos": {},
-           "avisos_total": 0, "avisos_informativos": 0, "avisos_por_resolver": 0}
-    for r in resultados:
-        out["contactos"] += 1
-        _sumar(out["estado"], r.get("estado"))
-        _sumar(out["accion"], r.get("accion"))
-        # Una alta: en contar, la puerta dice `crearia` (su acción queda `no_tocada`); al escribir, `accion` = `creada`. Al escribir
-        # cuenta toda alta con `Id`: la base contestó con el número de la ficha, así que la ficha existe, aunque la relectura
-        # después falle o no coincida (la puerta lo dice con su `sin_confirmar`). Sin `Id` (la base no lo dio) no cuenta: `ficha_id`
-        # se fija solo cuando la base devuelve el `Id`.
-        if r.get("crearia") is True or (r.get("accion") == "creada" and r.get("ficha_id") is not None):
-            out["altas"] += 1
-        for v in (r.get("valores") or {}).values():
-            _sumar(out["valores"], v.get("resultado"))
-            if v.get("resultado") in ("guardado", "guardaria"):
-                _sumar(out["casillas"], v.get("en"))
-        for a in (r.get("avisos") or []):
-            _sumar(out["avisos"], a.get("tipo"))
-            out["avisos_total"] += 1
-            out["avisos_informativos" if a.get("informativo") else "avisos_por_resolver"] += 1
-    return out
-
-
-def sincronizar(env, recibir, pedir=_pedir, contactos=None, leer_fichas=None, pedir_json=None, enlazar=None, esperar=None):
-    """P3. Primero SIEMPRE una pasada que solo cuenta (`recibir(dato, solo_contar=True)` por cada contacto): es lo
-    que la puerta haría, sin escribir nada. Solo si `modo(env)` es `escribir`, una segunda pasada con
-    `solo_contar=False`. `recibir` es `personas.recibir` (la puerta real); se pasa como parámetro para probarla con
-    NocoDB doblado. `leer_fichas` (por defecto, la lectura de la puerta) da las fichas para elegir, por contacto, el teléfono
-    y el correo que casan (`dato_de_contacto`). Lo que no cabe en la puerta (el resto de teléfonos y correos) se cuenta aparte.
-
-    Devuelve `{"modo", "contar", "escrito", "sin_pasar", "desde_fichas"}`: `escrito` es `None` si solo contó; `desde_fichas` es
-    P2 (`contar_desde_fichas`), contado antes de cualquier escritura. Sin credenciales, levanta
-    `SinCredencial` antes de tocar Google; un error de Google, `ErrorGoogle`. Nada de esto se escribe en Google."""
-    cfg = configuracion(env)
-    token = token_de_acceso(cfg, pedir)
-    if contactos is None:
-        contactos = leer_contactos(token, pedir)
-    fichas = (leer_fichas or personas._leer_fichas_de_la_puerta)()   # UNA lectura: para elegir el teléfono y el correo que casan, y para P2
-    indices = _indices(fichas)
-    datos = [dato_de_contacto(c, indices) for c in contactos]
-    sin_pasar = {"telefonos_extra": sum(max(0, len(c["telefonos"]) - 1) for c in contactos),
-                 "correos_extra": sum(max(0, len(c["correos"]) - 1) for c in contactos)}
-    cuenta = _resumen([recibir(d, solo_contar=True) for d in datos])
-    desde = contar_desde_fichas(contactos, fichas)   # P2: solo cuenta, antes de cualquier escritura
-    pedir_json = pedir_json or _pedir_json
-    enlazar = enlazar or personas.enlazar_ficha_con_google
-    esperar = esperar or time.sleep
-    if modo(env) != MODO_ESCRIBIR:
-        p4 = desde_personas_a_google(token, contactos, False, pedir_json, enlazar, esperar)   # P4: solo cuenta
-        return {"modo": "contar", "contar": cuenta, "escrito": None, "sin_pasar": sin_pasar, "desde_fichas": desde, "p4": p4}
-    # La columna `google_id` se comprueba ANTES de cualquier escritura de la corrida (también la de P3): sin ella no se escribe nada.
-    try:
-        columna_ok = personas.columna_google_id_existe()
-    except Exception as e:  # noqa: BLE001
-        p4 = {"estado": "no_se_pudo_leer", "motivo": type(e).__name__, "escrito": None}
-        return {"modo": "escribir", "contar": cuenta, "escrito": None, "sin_pasar": sin_pasar, "desde_fichas": desde,
-                "p4": p4, "aviso": NADA_SE_ESCRIBIO}
-    if not columna_ok:
-        p4 = desde_personas_a_google(token, contactos, False, pedir_json, enlazar, esperar)   # solo cuenta, para ver el plan
-        return {"modo": "escribir", "contar": cuenta, "escrito": None, "sin_pasar": sin_pasar, "desde_fichas": desde,
-                "p4": p4, "aviso": NADA_SE_ESCRIBIO_SIN_COLUMNA}
-    escrito = _resumen([recibir(d, solo_contar=False) for d in datos])
-    p4 = desde_personas_a_google(token, contactos, True, pedir_json, enlazar, esperar)   # P4 va DESPUÉS de P3: lee las fichas ya escritas
-    return {"modo": "escribir", "contar": cuenta, "escrito": escrito, "sin_pasar": sin_pasar, "desde_fichas": desde, "p4": p4}
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# P2: fichas de Personas → Google. SOLO CUENTA: arma lo que la ficha le daría a Google y cuenta cómo casa con la
-# libreta. No escribe nada, ni en Google ni en NocoDB, y no pasa por la puerta.
-# ---------------------------------------------------------------------------------------------------------------
-
 def _vacia(celda):
     return str(celda or "").strip() == ""
 
@@ -455,8 +370,7 @@ def _clave_telefono(celda):
     """La clave con que una casilla de la ficha casa con un teléfono de Google, o `None` si no se puede enviar. Es la misma
     regla que `personas._celda_es_el_numero`, en forma de clave: con forma de teléfono (`personas._telefono_de_ficha`), el
     número; sin ella, los dígitos, pero solo si esos dígitos tampoco tienen forma de teléfono. Una casilla con letras y forma
-    de teléfono (p. ej. con «x») no casa con nada y no se envía. Que da lo mismo que la puerta lo prueba
-    `tests/test_google_contactos_fichas.py` (`test_la_clave_de_cada_casilla_casa_como_la_puerta`)."""
+    de teléfono (p. ej. con «x») no casa con nada y no se envía."""
     t = personas._telefono_de_ficha(celda)
     if t is not None:
         return t
@@ -469,8 +383,7 @@ def _clave_telefono(celda):
 def contacto_de_ficha(f):
     """Lo que la ficha le daría a Google, en la forma de `_persona` (nombre, teléfonos y correos ya en clave). Teléfonos: las
     casillas `telefono` y `telefono_2` por `_clave_telefono`, sin repetir. Correos: `email` y `email_2` por
-    `personas.clave_correo`, sin repetir. Una casilla que no se puede enviar no entra (la cuenta la ve en `casillas_no_enviables`).
-    No escribe nada: es lo que P4 mandaría; por ahora solo se compara."""
+    `personas.clave_correo`, sin repetir. Una casilla que no se puede enviar no entra."""
     tels, mails = [], []
     for c in ("telefono", "telefono_2"):
         k = _clave_telefono(f.get(c))
@@ -483,93 +396,423 @@ def contacto_de_ficha(f):
     return {"nombre": str(f.get("nombre") or "").strip(), "telefonos": tels, "correos": mails}
 
 
-CLAVES_DESDE_FICHAS = (
-    "fichas", "fichas_con_dato", "fichas_sin_dato", "fichas_que_google_no_tiene",
-    "fichas_casadas", "casadas_telefono_que_google_no_tiene", "casadas_correo_que_google_no_tiene",
-    "casadas_nombre_distinto", "casillas_no_enviables", "contactos_sin_ficha",
-)
+# ---------------------------------------------------------------------------------------------------------------
+# El plan: qué se enlaza, qué se crea, qué se cambia en cada lado y qué queda para una persona. Puro: no llama a nada.
+# ---------------------------------------------------------------------------------------------------------------
+
+_CLASES = (("t", "telefono", ("telefono", "telefono_2")), ("c", "correo", ("email", "email_2")))
+_ENTRADA_DE_CASILLA = {col: entrada for col, entrada in personas.CASILLAS_DE_PANTALLA}
 
 
-def contar_desde_fichas(contactos, fichas):
-    """P2, solo cuenta, de las fichas hacia Google. `contactos` (de `_persona`) y `fichas` (la lectura de la puerta, que ya deja
-    fuera las unidas y las quitadas). Cuenta:
-      · fichas con dato: tienen algún teléfono o correo enviable (`contacto_de_ficha`). Sin dato, no casan con nadie.
-      · fichas que Google no tiene: con dato, y ninguno de sus teléfonos ni correos está en la libreta.
-      · casadas: con dato y con al menos un teléfono o correo en la libreta. De ellas: cuántas tienen un teléfono o un correo
-        que la libreta no tiene, y cuántas tienen un nombre que ninguno de sus contactos casados tiene (`clave_nombre`; un
-        nombre vacío no es choque).
-      · casillas no enviables: casillas con texto que no son teléfono ni correo con forma. No entran en la comparación.
-      · contactos sin ficha: ni su teléfono ni su correo casan con ninguna ficha (la misma cuenta que `contar`, `sin_ficha`).
-    No hace ninguna llamada: ni a Google ni a NocoDB."""
-    tel_g, mail_g = set(), set()
-    por_tel, por_mail = {}, {}
-    for i, c in enumerate(contactos):
-        for t in c["telefonos"]:
-            tel_g.add(t)
-            por_tel.setdefault(t, set()).add(i)
-        for m in c["correos"]:
-            mail_g.add(m)
-            por_mail.setdefault(m, set()).add(i)
-    out = dict.fromkeys(CLAVES_DESDE_FICHAS, 0)
-    tel_f, mail_f = set(), set()
-    for f in fichas:
-        g = contacto_de_ficha(f)
-        tel_f.update(g["telefonos"])
-        mail_f.update(g["correos"])
+def _huella(valor):
+    """Lo que se guarda de un valor visto: una huella corta, no el dato. Vacío = `""`."""
+    return hashlib.sha256(valor.encode("utf-8")).hexdigest()[:16] if valor else ""
+
+
+def _huellas(lado):
+    return {"n": _huella(personas.clave_nombre(lado["nombre"])), "t": sorted({_huella(v) for v in lado["telefonos"]}),
+            "c": sorted({_huella(v) for v in lado["correos"]})}
+
+
+def _lado(x, clase):
+    return x["telefonos" if clase == "t" else "correos"]
+
+
+def _clave_de_celda(clase, celda):
+    return _clave_telefono(celda) if clase == "t" else personas.clave_correo(celda)
+
+
+def leer_visto(texto):
+    """`google_visto` como dict; uno vacío o ilegible es `{}` (se trata como la primera vez)."""
+    try:
+        d = json.loads(texto or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _texto_de_visto(visto):
+    return json.dumps(visto, sort_keys=True, separators=(",", ":"))
+
+
+def _cambiar_lista(crudos, clase, quitar, agregar):
+    """La lista de Google con lo que se corrigió: se quitan las entradas cuya clave está en `quitar` (las demás quedan tal cual,
+    con su tipo) y se agregan las de `agregar`."""
+    norma = personas.normalizar_telefono if clase == "t" else personas.clave_correo
+    return [e for e in crudos if norma(e.get("value")) not in quitar] + [{"value": v} for v in agregar]
+
+
+def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas):
+    """Lo que hay que hacer con una ficha viva `f` y su contacto `c`. `viejas` = claves que la ficha tuvo y una persona quitó
+    (no se le vuelven a poner). `por_clave_g` = `{(clase, clave): {rn}}` de la libreta."""
+    fuerte, cruda, correo = indices
+    fid, F, G = f["Id"], contacto_de_ficha(f), c
+    primera = visto.get("id") not in [c["rn"], *c["antes"]]          # Google pudo cambiarle el id al unir contactos
+    accion = {"fid": fid, "rn": c["rn"], "enlazar": nuevo_enlace, "celdas": {}, "google": {}, "quita": {"t": set(), "c": set()},
+              "suma": {"t": [], "c": []}, "motivos": [], "avisos": [], "contacto": c, "antes_celdas": dict(f), "en_espera": []}
+    # «No toca fichas con aviso abierto» (diseño): sumarle a Google un correo espera; no entra en la huella, así sale después.
+    en_por_resolver = ids_aviso is None or fid in ids_aviso
+    celdas, motivos = accion["celdas"], accion["motivos"]
+
+    def celda(col):
+        return celdas[col] if col in celdas else str(f.get(col) or "").strip()
+
+    def de_otra(clase, v):
+        duenas = _fichas_por_telefono(v, fuerte, cruda) if clase == "t" else correo.get(v, set())
+        return bool(duenas - {fid})
+
+    nf, ng = personas.clave_nombre(F["nombre"]), personas.clave_nombre(G["nombre"])
+    hf, hg = _huella(nf), _huella(ng)
+    bf, bg = (visto.get("f") or {}), (visto.get("g") or {})
+    nombre_distinto = bool(nf and ng and nf != ng)
+    if nf != ng:
+        if not nf and (primera or not bf.get("n")):
+            celdas["nombre"] = G["nombre"]
+        elif not ng and (primera or not bg.get("n")):
+            accion["google"]["names"] = [{"givenName": F["nombre"]}]
+        elif primera or hf != bf.get("n") or hg != bg.get("n"):
+            motivos.append("nombre_distinto")
+            accion["avisos"].append("otro_valor" if primera else "google_distinto")
+
+    for clase, texto, columnas in _CLASES:
+        lf, lg = _lado(F, clase), _lado(G, clase)
+        if primera:
+            nuevos = [v for v in lg if v not in lf and (clase, v) not in viejas and (clase == "c" or _es_telefono(v))]
+            if nuevos and not celda(columnas[0]):
+                if de_otra(clase, nuevos[0]):
+                    motivos.append(texto + "_de_otra_ficha")
+                    accion["avisos"].append("google_distinto")
+                else:
+                    celdas[columnas[0]] = nuevos[0]
+            elif lf and nuevos and not set(lf) & set(lg):
+                motivos.append(texto + "_distinto")
+                accion["avisos"].append("otro_valor")
+            if clase == "c" and not nombre_distinto:
+                faltan = [v for v in lf if v not in lg and not (por_clave_g.get(("c", v), set()) - {c["rn"]})]
+                if en_por_resolver:
+                    accion["en_espera"] = faltan
+                else:
+                    accion["suma"]["c"] = faltan
+            continue
+        vf, vg = set(bf.get(clase) or []), set(bg.get(clase) or [])
+        mas_f, menos_f = [v for v in lf if _huella(v) not in vf], vf - {_huella(v) for v in lf}
+        mas_g, menos_g = [v for v in lg if _huella(v) not in vg], vg - {_huella(v) for v in lg}
+        a_g_suma = [v for v in mas_f if v not in lg]
+        a_g_quita = {v for v in lg if _huella(v) in menos_f}
+        a_f_suma = [v for v in mas_g if v not in lf and (clase == "c" or _es_telefono(v))]
+        a_f_quita = {v for v in lf if _huella(v) in menos_g}
+        if not (a_g_suma or a_g_quita or a_f_suma or a_f_quita):
+            continue
+        if (a_g_suma or a_g_quita) and (a_f_suma or a_f_quita) and (menos_f or menos_g):
+            motivos.append(texto + "_distinto_en_los_dos")
+            accion["avisos"].append("google_distinto")
+            continue
+        if (a_g_quita and len(menos_f) > len(mas_f)) or (a_f_quita and len(menos_g) > len(mas_g)):
+            motivos.append(texto + "_quitado_en_un_lado")
+            accion["avisos"].append("google_distinto")
+            continue
+        if clase == "c" and a_g_suma and not a_g_quita and en_por_resolver:
+            accion["en_espera"], a_g_suma = a_g_suma, []
+        accion["quita"][clase], accion["suma"][clase] = a_g_quita, a_g_suma
+        if a_f_suma:
+            if any(de_otra(clase, v) for v in a_f_suma):
+                motivos.append(texto + "_de_otra_ficha")
+                accion["avisos"].append("google_distinto")
+                continue
+            libres = [col for col in columnas if not celda(col) or _clave_de_celda(clase, celda(col)) in a_f_quita]
+            libres.sort(key=lambda col: not celda(col))          # primero la casilla del valor corregido
+            if len(libres) < len(a_f_suma):
+                motivos.append(texto + "_no_cabe")
+                accion["avisos"].append("google_distinto")
+                continue
+            for col, v in zip(libres, a_f_suma):
+                celdas[col] = v
+    for clase, nombre_campo, crudos in (("t", "phoneNumbers", c["telefonos_crudos"]), ("c", "emailAddresses", c["correos_crudos"])):
+        if accion["quita"][clase] or accion["suma"][clase]:
+            accion["google"][nombre_campo] = _cambiar_lista(crudos, clase, accion["quita"][clase], accion["suma"][clase])
+
+    # Cómo quedan los dos lados si todo se hace: esas huellas se guardan.
+    despues_f = contacto_de_ficha(dict(f, **celdas))
+    despues_g = {"nombre": G["nombre"] or (F["nombre"] if "names" in accion["google"] else "")}
+    for clase, campo in (("t", "telefonos"), ("c", "correos")):
+        despues_g[campo] = [v for v in G[campo] if v not in accion["quita"][clase]] + accion["suma"][clase]
+    visto_f = _huellas(despues_f)
+    visto_f["c"] = sorted(set(visto_f["c"]) - {_huella(v) for v in accion["en_espera"]})
+    accion["visto"] = dict(visto, id=c["rn"], f=visto_f, g=_huellas(despues_g))
+    return accion
+
+
+def planificar(contactos, fichas, historia, ids_aviso):
+    """El plan de una corrida. `contactos` (de `_persona`), `fichas` (TODAS, de `personas.leer_fichas_para_google`), `historia`
+    (de `personas.historia_para_google`, o `None` si no se pudo leer: entonces no se crea nada) e `ids_aviso` (fichas con aviso
+    abierto o en «Por resolver», o `None` si no se pudo leer: entonces no se crea en Google)."""
+    contactos = [c for c in contactos if c.get("rn")]
+    por_rn = {c["rn"]: c for c in contactos}
+    alias = {a: c["rn"] for c in contactos for a in c["antes"]}
+
+    def actual(rn):
+        return rn if rn in por_rn else alias.get(rn)
+
+    por_id = {f["Id"]: f for f in fichas if isinstance(f.get("Id"), int)}
+
+    def raiz(fid):
+        vistos = set()
+        while fid in por_id and personas.ficha_unida(por_id[fid]) and fid not in vistos:
+            vistos.add(fid)
+            fid = int(por_id[fid]["unida_a"])
+        return fid
+
+    vivas = {i: f for i, f in por_id.items() if not personas.ficha_fuera(f)}
+    indices = _indices(vivas.values())
+    fuerte, cruda, correo = indices
+    hist = historia or {"quitadas": [], "uniones": [], "nacidas": set()}
+    nada, personas_dec, avisos_sueltos = {}, {}, []
+
+    def contar_en(donde, motivo, n=1):
+        donde[motivo] = donde.get(motivo, 0) + n
+
+    def claves(x):
+        return [("t", v) for v in x["telefonos"]] + [("c", v) for v in x["correos"]]
+
+    por_clave_g = {}
     for c in contactos:
-        if not any(t in tel_f for t in c["telefonos"]) and not any(m in mail_f for m in c["correos"]):
-            out["contactos_sin_ficha"] += 1
-    for f in fichas:
-        out["fichas"] += 1
-        for campo in ("telefono", "telefono_2"):
-            if not _vacia(f.get(campo)) and _clave_telefono(f.get(campo)) is None:
-                out["casillas_no_enviables"] += 1
-        for campo in ("email", "email_2"):
-            if not _vacia(f.get(campo)) and personas.clave_correo(f.get(campo)) is None:
-                out["casillas_no_enviables"] += 1
+        for k in claves(c):
+            por_clave_g.setdefault(k, set()).add(c["rn"])
+
+    # Claves que las fichas tuvieron: de las borradas, y de las uniones (hacia la que quedó).
+    de_quitadas, de_unidas, viejas = set(), {}, {}
+    for _fid, antes in hist["quitadas"]:
+        de_quitadas.update(claves(contacto_de_ficha(antes)))
+    for queda, a_queda, a_sobra in hist["uniones"]:
+        for antes in (a_queda, a_sobra):
+            for k in claves(contacto_de_ficha(antes)):
+                de_unidas.setdefault(k, raiz(queda))
+                viejas.setdefault(raiz(queda), set()).add(k)
+
+    vistos = {}                                    # ficha -> contactos que ya casaron con ella sin ser su enlace
+    ya_vistos = set()
+    for i, f in por_id.items():
+        for rn in leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO)).get("o") or []:
+            ya_vistos.add(actual(rn))
+            vistos.setdefault(raiz(i), set()).add(rn)
+
+    # Los enlaces guardados.
+    propio, heredado, de_papelera, borrado = {}, {}, set(), set()
+    for i in sorted(por_id):
+        f, gid = por_id[i], str(por_id[i].get(personas.CAMPO_GOOGLE_ID) or "").strip()
+        if not gid:
+            continue
+        r, rn = raiz(i), actual(gid)
+        if r not in vivas:
+            if rn:
+                de_papelera.add(rn)
+        elif not rn:
+            borrado.add(r)
+        elif r == i:
+            propio[r] = rn
+        else:
+            heredado.setdefault(r, []).append(rn)
+    primario, secundarios = dict(propio), set()
+    for r, lista in heredado.items():
+        primario.setdefault(r, lista[0])
+        secundarios.update(rn for rn in lista if rn != primario[r])
+    duenos = {}
+    for r, rn in primario.items():
+        duenos.setdefault(rn, []).append(r)
+    en_dos = {rn for rn, l in duenos.items() if len(l) > 1}
+    for rn in en_dos:
+        contar_en(personas_dec, "un_contacto_en_dos_fichas")
+    if secundarios - set(duenos):
+        contar_en(nada, "contacto_de_ficha_unida", len(secundarios - set(duenos)))
+    if de_papelera:
+        contar_en(nada, "contacto_de_ficha_borrada", len(de_papelera))
+    enlazados = set(duenos) | secundarios | de_papelera
+
+    # Los contactos sin enlace.
+    pretendientes, casadas, sueltos = {}, set(), []
+
+    def anotar_visto(fid, rn):
+        vistos.setdefault(fid, set()).add(rn)
+
+    for c in contactos:
+        if c["rn"] in enlazados:
+            continue
+        cand = set()
+        for t in c["telefonos"]:
+            cand |= _fichas_por_telefono(t, fuerte, cruda)
+        for m in c["correos"]:
+            cand |= correo.get(m, set())
+        casadas |= cand
+        if len(cand) == 1:
+            fid = next(iter(cand))
+            if fid in primario:
+                anotar_visto(fid, c["rn"])
+                contar_en(nada, "contacto_repetido")
+            else:
+                pretendientes.setdefault(fid, []).append(c)
+        elif cand:
+            a, b = sorted(cand)[:2]
+            for fid in cand:
+                anotar_visto(fid, c["rn"])
+            contar_en(personas_dec, "contacto_casa_con_varias_fichas")
+            avisos_sueltos.append(("llave_repetida", a, b, c))
+        else:
+            sueltos.append(c)
+
+    nuevos = []
+    for c in sueltos:
+        k = claves(c)
+        unida = next((de_unidas[x] for x in k if x in de_unidas), None)
+        if not c["correos"] and not any(_es_telefono(t) for t in c["telefonos"]):
+            contar_en(nada, "contacto_sin_telefono_ni_correo")
+        elif c["rn"] in ya_vistos:
+            contar_en(nada, "contacto_repetido")
+        elif any(x in de_quitadas for x in k):
+            contar_en(nada, "contacto_de_ficha_borrada")
+        elif unida is not None:
+            if unida in vivas and unida not in primario:
+                pretendientes.setdefault(unida, []).append(c)
+            else:
+                contar_en(nada, "contacto_de_ficha_unida")
+        else:
+            nuevos.append(c)
+
+    ganados = {}
+    for fid, lista in pretendientes.items():
+        nf = personas.clave_nombre(vivas[fid].get("nombre"))
+        lista.sort(key=lambda c: (personas.clave_nombre(c["nombre"]) != nf, c["rn"]))
+        ganados[fid] = lista[0]["rn"]
+        for c in lista[1:]:
+            anotar_visto(fid, c["rn"])
+            contar_en(nada, "contacto_repetido")
+
+    # Los pares (enlazados de antes y de ahora).
+    pares = []
+    todos = {r: rn for r, rn in primario.items() if rn not in en_dos}
+    todos.update(ganados)
+    for fid in sorted(todos):
+        f, c = vivas[fid], por_rn[todos[fid]]
+        visto = leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO))
+        p = _par(f, c, visto, fid in ganados, indices, por_clave_g, ids_aviso, viejas.get(fid, set()))
+        p["reemplaza"] = str(f.get(personas.CAMPO_GOOGLE_ID) or "") or None
+        # El enlace heredado de una unida no se escribe en la columna de la que quedó: si la unión se deshace, vuelve solo.
+        p["columna"] = fid in ganados or fid in propio
+        for m in p["motivos"]:
+            contar_en(personas_dec, m)
+        if p["en_espera"]:
+            contar_en(nada, "correo_en_espera_de_por_resolver", len(p["en_espera"]))
+        pares.append(p)
+
+    # Las fichas sin contacto, y los contactos que nacerían ficha.
+    libres = {i: f for i, f in vivas.items() if i not in todos and i not in primario}
+    nombres_libres = {}
+    for i, f in libres.items():
         g = contacto_de_ficha(f)
-        if not g["telefonos"] and not g["correos"]:
-            out["fichas_sin_dato"] += 1
+        n = personas.clave_nombre(f.get("nombre"))
+        if n and i not in casadas and (g["telefonos"] or g["correos"] or i in hist["nacidas"]):
+            nombres_libres.setdefault(n, i)
+    crear_fichas, tomadas, retenidos = [], {}, set()
+    for c in sorted(nuevos, key=lambda c: c["rn"]):
+        n = personas.clave_nombre(c["nombre"])
+        if historia is None:
+            contar_en(personas_dec, "no_se_pudo_leer_el_historial")
+        elif n in nombres_libres:                  # puede ser el mismo con el número o el correo corregido: no se crea otro
+            retenidos.add(n)
+            contar_en(personas_dec, "contacto_con_el_nombre_de_una_ficha_sin_contacto")
+            avisos_sueltos.append(("google_distinto", nombres_libres[n], None, c))
+        else:
+            igual = next((tomadas[k] for k in claves(c) if k in tomadas), None)
+            if igual is not None:
+                igual["tambien"].append(c["rn"])
+                contar_en(nada, "contacto_repetido")
+                continue
+            x = {"contacto": c, "tambien": []}
+            crear_fichas.append(x)
+            for k in claves(c):
+                tomadas[k] = x
+
+    crear_contactos = []
+    for i in sorted(libres):
+        f = libres[i]
+        g = contacto_de_ficha(f)
+        if i in borrado:
+            contar_en(nada, "ficha_cuyo_contacto_se_borro_en_google")
+        elif not g["telefonos"] and not g["correos"]:
+            if i in hist["nacidas"]:
+                contar_en(nada, "ficha_sin_telefono_ni_correo")
             continue
-        out["fichas_con_dato"] += 1
-        casados = set()
-        for t in g["telefonos"]:
-            casados |= por_tel.get(t, set())
-        for m in g["correos"]:
-            casados |= por_mail.get(m, set())
-        if not casados:
-            out["fichas_que_google_no_tiene"] += 1
+        elif i in casadas or vistos.get(i):
+            contar_en(nada, "ficha_que_ya_esta_en_google")
+        elif i in hist["nacidas"]:
+            contar_en(personas_dec, "ficha_nacida_de_google_sin_contacto")
+        elif leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO)).get("inc"):
+            contar_en(personas_dec, "alta_en_google_sin_confirmar")
+        elif historia is None:
+            contar_en(personas_dec, "no_se_pudo_leer_el_historial")
+        elif personas.clave_nombre(f.get("nombre")) in retenidos:
+            contar_en(personas_dec, "ficha_con_el_nombre_de_un_contacto_sin_ficha")
+        elif ids_aviso is None:
+            contar_en(personas_dec, "no_se_pudo_leer_por_resolver")
+        elif i in ids_aviso:
+            contar_en(personas_dec, "ficha_en_por_resolver")
+        else:
+            crear_contactos.append(dict(g, ficha_id=i))
+    usos = {}
+    for x in crear_contactos:
+        for k in claves(x):
+            usos.setdefault(k, set()).add(x["ficha_id"])
+    compartidas = {i for s in usos.values() if len(s) > 1 for i in s}
+    if compartidas:
+        contar_en(personas_dec, "dos_fichas_con_el_mismo_dato", len(compartidas))
+    crear_contactos = [x for x in crear_contactos if x["ficha_id"] not in compartidas]
+
+    # Contactos vistos que no son el enlace: se recuerdan para que, corregidos, no nazcan otra ficha.
+    notas = {}
+    for fid, rns in vistos.items():
+        if fid not in vivas:
             continue
-        out["fichas_casadas"] += 1
-        if any(t not in tel_g for t in g["telefonos"]):
-            out["casadas_telefono_que_google_no_tiene"] += 1
-        if any(m not in mail_g for m in g["correos"]):
-            out["casadas_correo_que_google_no_tiene"] += 1
-        nf = personas.clave_nombre(g["nombre"])
-        nombres = {personas.clave_nombre(contactos[i]["nombre"]) for i in casados} - {None}
-        if nf and nombres and nf not in nombres:
-            out["casadas_nombre_distinto"] += 1
-    return out
+        previo = leer_visto(vivas[fid].get(personas.CAMPO_GOOGLE_VISTO))
+        juntos = sorted(set(previo.get("o") or []) | rns)
+        if juntos != (previo.get("o") or []):
+            notas[fid] = juntos
+    for p in pares:
+        if p["fid"] in notas:
+            p["visto"]["o"] = notas.pop(p["fid"])
+
+    cuentas = {"leidos": {"contactos": len(contactos), "fichas": len(vivas)},
+               "enlazar": sum(1 for p in pares if p["enlazar"]),
+               "en_personas": {"crear": len(crear_fichas), "cambiar": sum(1 for p in pares if p["celdas"])},
+               "en_google": {"crear": len(crear_contactos), "cambiar": sum(1 for p in pares if p["google"])},
+               "para_una_persona": personas_dec, "sin_tocar": nada}
+    return {"cuentas": cuentas, "pares": pares, "crear_fichas": crear_fichas, "crear_contactos": crear_contactos,
+            "avisos": avisos_sueltos, "notas": notas, "indices": indices,
+            "vistos": {i: leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO)) for i, f in vivas.items()}}
+
+
+def libreta_sospechosa(contactos, fichas):
+    """¿La libreta vino vacía, o faltan más de la mitad de los contactos enlazados? Entonces no se escribe nada."""
+    enlaces = [str(f.get(personas.CAMPO_GOOGLE_ID) or "") for f in fichas if f.get(personas.CAMPO_GOOGLE_ID)]
+    if not contactos:
+        return True
+    presentes = {c["rn"] for c in contactos} | {a for c in contactos for a in c["antes"]}
+    return len(enlaces) >= 10 and sum(1 for e in enlaces if e not in presentes) * 2 > len(enlaces)
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# P4: NocoDB → Google. Crea contactos para las fichas que Google no tiene y agrega a un contacto casado el correo que
-# le falta. Solo escribe si `sincronizar` lo pide (modo `escribir`). Escrituras en serie, con tope por corrida.
+# Ejecutar el plan. Escrituras en serie, con tope por corrida. Solo si `sincronizar` lo pide (modo `escribir`).
 # ---------------------------------------------------------------------------------------------------------------
 
-NADA_SE_ESCRIBIO = "No se escribió nada en Google ni en NocoDB: no se pudo comprobar la columna google_id de personas."
-NADA_SE_ESCRIBIO_SIN_COLUMNA = ("Falta la columna google_id en personas: no se escribió nada en Google ni en NocoDB "
-                                "(tampoco la pasada de la puerta).")
+NADA_SE_ESCRIBIO = "No se escribió nada en Google ni en Personas: no se pudo leer lo necesario."
+NADA_SE_ESCRIBIO_SIN_COLUMNA = ("Faltan las columnas google_id y google_visto en personas: no se escribió nada en Google ni "
+                                "en Personas.")
+NADA_SE_ESCRIBIO_LIBRETA = "La libreta de Google vino vacía o le falta la mayoría de lo enlazado: no se escribió nada."
 GOOGLE_CREAR_URL = "https://people.googleapis.com/v1/people:createContact"
 GOOGLE_ACTUALIZAR_URL = "https://people.googleapis.com/v1/{rn}:updateContact"
 CAMPOS_ESCRITURA = "names,phoneNumbers,emailAddresses,metadata"
-TOPE_ESCRITURAS = 500      # pedidos de escritura (altas y correos) por corrida; lo que sobra queda para la siguiente
-REINTENTOS = 3             # en 429 o 5xx: hasta tres reintentos, con espera fija y corta
+TOPE_ESCRITURAS = 500      # altas y cambios (en los dos lados) por corrida; lo que sobra queda para la siguiente
+REINTENTOS = 3             # en 429 o 5xx de un cambio: hasta tres reintentos, con espera fija y corta
 ESPERAS = (5, 15, 30)      # segundos antes de cada reintento
-ERRORES_400_SEGUIDOS_MAX = 3   # tres 400 seguidos en actualizaciones (etag ajeno o pedido malo) paran la corrida
-CLAVES_P4 = ("a_crear", "a_agregar_correo", "correos_a_agregar", "saltadas_aviso_o_por_resolver",
-             "saltadas_clave_compartida", "saltadas_unida_a", "saltadas_quitada", "saltadas_ya_enlazada",
-             "saltadas_casa_con_varios", "saltadas_nombre_distinto", "saltadas_sin_etag", "sin_id")
+ERRORES_SEGUIDOS_MAX = 20  # tantos rechazos de Google seguidos paran la corrida
 
 
 def _pedir_json(url, cuerpo, metodo, cabeceras=None, timeout=30):
@@ -603,207 +846,194 @@ def _con_reintentos(hacer, esperar):
     raise ErrorGoogle("reintentos", "agotados")   # no se llega: el bucle siempre devuelve o levanta
 
 
-def plan_desde_personas(contactos, fichas, ids_aviso, columna_ok):
-    """Lo que P4 haría, sin escribir nada. `contactos` (de `_persona`), `fichas` (todas, con `unida_a` y `quitada_el`),
-    `ids_aviso` (fichas con aviso abierto o en «Por resolver») y `columna_ok` (la columna `google_id` existe).
-    Devuelve `{"cuentas": {...solo cifras...}, "crear": [...], "agregar": [...]}`. Una ficha con dato que Google no tiene
-    va a «crear»; una ficha que casa con UN contacto cuyo nombre no choca, y cuyo correo Google no tiene, va a «agregar».
-    Una clave (teléfono o correo) que quieren escribir dos fichas distintas hace que se salten las dos."""
-    tel_g, mail_g, por_tel, por_mail = set(), set(), {}, {}
-    for i, c in enumerate(contactos):
-        for t in c["telefonos"]:
-            tel_g.add(t)
-            por_tel.setdefault(t, set()).add(i)
-        for m in c["correos"]:
-            mail_g.add(m)
-            por_mail.setdefault(m, set()).add(i)
-    cuentas = dict.fromkeys(CLAVES_P4, 0)
-    crear, agregar = [], []
-    for f in fichas:
-        fid = f.get("Id")
-        if not isinstance(fid, int) or isinstance(fid, bool):
-            cuentas["sin_id"] += 1
-            continue
-        g = contacto_de_ficha(f)
-        if not g["telefonos"] and not g["correos"]:
-            continue                                   # sin dato: ni casa ni se crea (P2 lo cuenta)
-        if personas.ficha_unida(f):
-            cuentas["saltadas_unida_a"] += 1
-            continue
-        if personas.ficha_quitada(f):
-            cuentas["saltadas_quitada"] += 1
-            continue
-        if columna_ok and str(f.get(personas.CAMPO_GOOGLE_ID) or "").strip():
-            cuentas["saltadas_ya_enlazada"] += 1
-            continue
-        if fid in ids_aviso:
-            cuentas["saltadas_aviso_o_por_resolver"] += 1
-            continue
-        casados = set()
-        for t in g["telefonos"]:
-            casados |= por_tel.get(t, set())
-        for m in g["correos"]:
-            casados |= por_mail.get(m, set())
-        if not casados:
-            crear.append({"ficha_id": fid, "nombre": g["nombre"], "telefonos": g["telefonos"], "correos": g["correos"]})
-            continue
-        if len(casados) != 1:
-            cuentas["saltadas_casa_con_varios"] += 1
-            continue
-        c = contactos[next(iter(casados))]
-        if _nombre_distinto(c["nombre"], f):
-            cuentas["saltadas_nombre_distinto"] += 1
-            continue
-        faltan = [m for m in g["correos"] if m not in mail_g]
-        if not faltan:
-            continue
-        if not c.get("rn") or not (c.get("fuente") or {}).get("etag"):
-            cuentas["saltadas_sin_etag"] += 1
-            continue
-        agregar.append({"ficha_id": fid, "rn": c["rn"], "etag": c["fuente"]["etag"],
-                        "crudos": list(c["correos_crudos"]), "correos": faltan})
-    # Una clave que quieren escribir dos fichas distintas: se saltan las dos (no nacen dos contactos con el mismo dato).
-    usos = {}
-    for x in crear:
-        for t in x["telefonos"]:
-            usos.setdefault(("t", t), set()).add(x["ficha_id"])
-        for m in x["correos"]:
-            usos.setdefault(("m", m), set()).add(x["ficha_id"])
-    for x in agregar:
-        for m in x["correos"]:
-            usos.setdefault(("m", m), set()).add(x["ficha_id"])
-    compartidas = {fid for fs in usos.values() if len(fs) > 1 for fid in fs}
-    crear_ok = []
-    for x in crear:
-        if x["ficha_id"] in compartidas:
-            cuentas["saltadas_clave_compartida"] += 1
-        else:
-            crear_ok.append(x)
-    agregar_ok = []
-    for x in agregar:
-        if x["ficha_id"] in compartidas:
-            cuentas["saltadas_clave_compartida"] += 1
-        else:
-            agregar_ok.append(x)
-    cuentas["a_crear"] = len(crear_ok)
-    cuentas["a_agregar_correo"] = len(agregar_ok)
-    cuentas["correos_a_agregar"] = sum(len(x["correos"]) for x in agregar_ok)
-    return {"cuentas": cuentas, "crear": crear_ok, "agregar": agregar_ok}
+def _escribir_ficha(recibir, p):
+    """La corrección de una ficha, por la puerta, como una pantalla. Dentro del candado se relee: si alguien la cambió después
+    de planear, no se escribe. True solo si la puerta la confirmó releyendo."""
+    antes = p["antes_celdas"]
+
+    def sigue_igual(_plan):
+        ahora = personas._puerta_leer_la_ficha(p["fid"])
+        cambio = any(str(ahora.get(c) or "").strip() != str(antes.get(c) or "").strip()
+                     for c in ("nombre", "telefono", "telefono_2", "email", "email_2"))
+        return "cambio_mientras_tanto" if cambio else None
+
+    dato = {"origen": ORIGEN, "pantalla": True, "ficha_id": p["fid"]}
+    dato.update({_ENTRADA_DE_CASILLA[col]: v for col, v in p["celdas"].items()})
+    return recibir(dato, antes_de_escribir=sigue_igual).get("estado") == "aplicado"
 
 
-def ejecutar_desde_personas(plan, token, pedir_json, enlazar, esperar, tope=TOPE_ESCRITURAS):
-    """Escribe el plan, en serie. «creado» solo si Google devolvió el `resourceName` y `enlazar` confirmó la ficha. Si el
-    enlace falla, se cuenta `creado_sin_enlace`: lo creado en Google no se deshace, y la ficha puede quedar sin `google_id`
-    (si el PATCH no entró) o con él (si entró y solo falló la relectura). La siguiente corrida no crea otro contacto: una
-    ficha con `google_id` se salta, y una sin él casa con lo creado por teléfono o correo. Si NocoDB lanza una excepción al
-    enlazar, el alta cuenta igual como `creado_sin_enlace` y la corrida para (`parada` = `enlace:<tipo>`). «agregado» solo si
-    la respuesta trae el correo. El alta no se reintenta: un 5xx en el alta para la corrida con `parada` = `alta_incierta`
-    (Google pudo haber guardado el contacto; la ficha queda pendiente y sin `google_id`). Para ante un error de Google que no se reintenta (salvo un 400 de una actualización de correo: ese no cuenta,
-    sigue con el siguiente, y la corrida para tras tres seguidos), ante un tope, o si Google no confirma un alta.
-    `pendientes` cuenta lo que no se hizo. Solo cifras: nada de nombres, teléfonos ni correos."""
+def _crear_ficha(recibir, contacto, indices):
+    """El alta de un contacto sin ficha, por la puerta, como dato de un sistema. Devuelve el `Id` nuevo, o `None`."""
+    r = recibir(dato_de_contacto(contacto, indices))
+    return r.get("ficha_id") if r.get("accion") == "creada" else None
+
+
+def _enlazar_nueva(enlazar, fid, contacto_rn, ficha, contacto, otros=()):
+    visto = {"id": contacto_rn, "f": _huellas(ficha), "g": _huellas(contacto)}
+    if otros:
+        visto["o"] = sorted(otros)
+    return enlazar(fid, contacto_rn, visto=_texto_de_visto(visto))
+
+
+def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRITURAS):
+    """Escribe el plan, en serie. Algo cuenta como hecho solo si el otro lado lo confirmó. La huella de un par se guarda solo si
+    TODO lo del par quedó: lo que falló se vuelve a intentar en la corrida siguiente. Un alta en Google que no contesta o
+    contesta 5xx no se repite (pudo haberse guardado): la ficha queda marcada, la corrida no escribe más en Google y, si el
+    contacto existe, la siguiente los enlaza. Solo cifras."""
     cab = {"Authorization": "Bearer " + token}
-    out = {"creados": 0, "creado_sin_enlace": 0, "alta_incierta": 0, "correos_agregados": 0, "no_confirmados": 0, "errores_400": 0,
-           "pendientes": 0, "parada": None, "tope": tope}
-    trabajo = [("crear", x) for x in plan["crear"]] + [("agregar", x) for x in plan["agregar"]]
-    hechas, seguidos400 = 0, 0
-    for idx, (tipo, x) in enumerate(trabajo):
-        if hechas >= tope:
-            out["parada"], out["pendientes"] = "tope", len(trabajo) - idx
-            break
-        hechas += 1
-        try:
-            if tipo == "crear":
-                nombre = x["nombre"]
-                cuerpo = {}
-                if nombre:
-                    cuerpo["names"] = [{"givenName": nombre}]
-                if x["telefonos"]:
-                    cuerpo["phoneNumbers"] = [{"value": t} for t in x["telefonos"]]
-                if x["correos"]:
-                    cuerpo["emailAddresses"] = [{"value": m} for m in x["correos"]]
-                url = GOOGLE_CREAR_URL + "?" + urllib.parse.urlencode({"personFields": CAMPOS_ESCRITURA})
-                r = pedir_json(url, cuerpo, "POST", cab)   # el alta NO se reintenta: un 5xx puede ser un alta guardada (ver `alta_incierta`)
-                rn = r.get("resourceName") if isinstance(r, dict) else None
-                if not isinstance(rn, str) or not rn.startswith("people/"):
-                    out["no_confirmados"] += 1
-                    out["parada"], out["pendientes"] = "alta_sin_confirmar", len(trabajo) - idx
-                    break
-                try:
-                    enlazado = enlazar(x["ficha_id"], rn)
-                except Exception as e_enlace:  # noqa: BLE001  (NocoDB falló al enlazar: el alta YA está hecha en Google)
-                    out["creado_sin_enlace"] += 1
-                    out["parada"], out["pendientes"] = "enlace:" + type(e_enlace).__name__, len(trabajo) - idx - 1
-                    break
-                if enlazado:
-                    out["creados"] += 1
-                else:
-                    out["creado_sin_enlace"] += 1
+    out = {"enlazadas": 0, "fichas_creadas": 0, "fichas_cambiadas": 0, "contactos_creados": 0, "contactos_cambiados": 0,
+           "avisos": 0, "sin_hacer": 0, "parada": None}
+    escrituras, seguidos = [0], [0]
+
+    def cupo():
+        if escrituras[0] >= tope:
+            out["parada"] = out["parada"] or "tope"
+            return False
+        escrituras[0] += 1
+        return True
+
+    def aviso(tipo, fid, otra, contacto):
+        ok = personas.apuntar_aviso_de_google(tipo, fid, otra, dato_de_contacto(contacto, plan["indices"]))
+        out["avisos"] += ok
+        return ok
+
+    def fallo_google(e):
+        """Un 400 es de ese contacto y la corrida sigue (hasta `ERRORES_SEGUIDOS_MAX` seguidos); cualquier otro la para."""
+        seguidos[0] += 1
+        if e.codigo != 400 or seguidos[0] >= ERRORES_SEGUIDOS_MAX:
+            out["parada"] = "%s:%s" % (e.etapa, e.codigo)
+
+    for p in plan["pares"]:
+        ok = all([aviso(t, p["fid"], None, p["contacto"]) for t in dict.fromkeys(p["avisos"])])
+        if p["celdas"]:
+            if not cupo():
+                ok = False
+            elif _escribir_ficha(recibir, p):
+                out["fichas_cambiadas"] += 1
             else:
-                cuerpo = {"metadata": {"sources": [{"type": "CONTACT", "etag": x["etag"]}]},
-                          "emailAddresses": x["crudos"] + [{"value": m} for m in x["correos"]]}
-                url = GOOGLE_ACTUALIZAR_URL.format(rn=x["rn"]) + "?" + urllib.parse.urlencode(
-                    {"updatePersonFields": "emailAddresses", "personFields": CAMPOS_ESCRITURA})
-                r = _con_reintentos(lambda: pedir_json(url, cuerpo, "PATCH", cab), esperar)
-                vistos = {str(e.get("value", "")).strip().lower() for e in (r.get("emailAddresses") or [])
-                          if isinstance(e, dict)} if isinstance(r, dict) else set()
-                if isinstance(r, dict) and r.get("resourceName") == x["rn"] and all(m in vistos for m in x["correos"]):
-                    out["correos_agregados"] += len(x["correos"])
-                else:
-                    out["no_confirmados"] += 1
-            seguidos400 = 0
+                ok = False
+        if p["google"] and ok:
+            fuente = p["contacto"].get("fuente") or {}
+            if not fuente.get("etag") or out["parada"] not in (None, "tope") or not cupo():
+                ok = False
+            else:
+                cuerpo = dict(p["google"], metadata={"sources": [{"type": "CONTACT", "etag": fuente["etag"]}]})
+                url = GOOGLE_ACTUALIZAR_URL.format(rn=p["rn"]) + "?" + urllib.parse.urlencode(
+                    {"updatePersonFields": ",".join(sorted(p["google"])), "personFields": CAMPOS_ESCRITURA})
+                try:
+                    r = _con_reintentos(lambda: pedir_json(url, cuerpo, "PATCH", cab), esperar)
+                    ok = isinstance(r, dict) and r.get("resourceName") == p["rn"]
+                    out["contactos_cambiados"] += ok
+                    seguidos[0] = 0
+                except ErrorGoogle as e:
+                    ok = False
+                    fallo_google(e)
+        if not ok:
+            out["sin_hacer"] += 1
+        # El enlace se guarda aunque algo haya fallado (sin él, corregir después duplicaría); la huella, solo con todo hecho.
+        previo = plan["vistos"].get(p["fid"], {})
+        visto = p["visto"] if ok else None
+        texto = _texto_de_visto(visto) if visto is not None else None
+        nuevo = p["rn"] if p["columna"] else None
+        if nuevo is not None or texto is not None:
+            if enlazar(p["fid"], nuevo, visto=texto, reemplaza=p["reemplaza"]):
+                out["enlazadas"] += p["enlazar"]
+            else:
+                out["sin_hacer"] += 1
+
+    for tipo, fid, otra, contacto in plan["avisos"]:
+        aviso(tipo, fid, otra, contacto)
+    for fid, otros in plan["notas"].items():
+        enlazar(fid, None, visto=_texto_de_visto(dict(plan["vistos"].get(fid, {}), o=otros)))
+
+    for x in plan["crear_fichas"]:
+        if not cupo():
+            out["sin_hacer"] += 1
+            continue
+        c = x["contacto"]
+        fid = _crear_ficha(recibir, c, plan["indices"])
+        if fid is None:
+            out["sin_hacer"] += 1
+            continue
+        out["fichas_creadas"] += 1
+        d = dato_de_contacto(c, plan["indices"])
+        ficha = contacto_de_ficha({"nombre": d.get("nombre"), "telefono": d.get("telefono_dicho"), "email": d.get("correo")})
+        if _enlazar_nueva(enlazar, fid, c["rn"], ficha, c, x["tambien"]):
+            out["enlazadas"] += 1
+
+    seguidos[0] = 0
+    for x in plan["crear_contactos"]:
+        if out["parada"] not in (None, "tope") or not cupo():
+            out["sin_hacer"] += 1
+            continue
+        cuerpo = {}
+        if x["nombre"]:
+            cuerpo["names"] = [{"givenName": x["nombre"]}]
+        if x["telefonos"]:
+            cuerpo["phoneNumbers"] = [{"value": t} for t in x["telefonos"]]
+        if x["correos"]:
+            cuerpo["emailAddresses"] = [{"value": m} for m in x["correos"]]
+        url = GOOGLE_CREAR_URL + "?" + urllib.parse.urlencode({"personFields": CAMPOS_ESCRITURA})
+        fid = x["ficha_id"]
+        try:
+            r = pedir_json(url, cuerpo, "POST", cab)          # el alta NO se reintenta
+            rn = r.get("resourceName") if isinstance(r, dict) else None
         except ErrorGoogle as e:
-            if tipo == "crear" and isinstance(e.codigo, int) and 500 <= e.codigo <= 599:
-                # Alta incierta: Google pudo haber guardado el contacto y no lo sabemos. No se reintenta (decisión de Tiziano:
-                # nunca dos personas con el mismo número). La ficha queda pendiente, sin google_id, y la corrida para.
-                out["alta_incierta"] += 1
-                out["parada"], out["pendientes"] = "alta_incierta", len(trabajo) - idx
-                break
-            if tipo == "agregar" and e.codigo == 400:          # etag distinto (otro cambió el contacto) o pedido que Google no acepta
-                out["errores_400"] += 1
-                seguidos400 += 1
-                if seguidos400 >= ERRORES_400_SEGUIDOS_MAX:
-                    out["parada"], out["pendientes"] = "400_seguidos", len(trabajo) - idx
-                    break
-                continue
-            out["parada"], out["pendientes"] = f"{e.etapa}:{e.codigo}", len(trabajo) - idx
-            break
-        except Exception as e:  # noqa: BLE001  (cualquier otro fallo: se para y se dice; lo ya escrito en Google no se deshace)
-            out["parada"], out["pendientes"] = type(e).__name__, len(trabajo) - idx
-            break
+            out["sin_hacer"] += 1
+            if e.codigo == 0 or (isinstance(e.codigo, int) and 500 <= e.codigo <= 599):
+                enlazar(fid, None, visto=_texto_de_visto(dict(plan["vistos"].get(fid, {}), inc=1)))
+            fallo_google(e)
+            continue
+        seguidos[0] = 0
+        if not isinstance(rn, str) or not rn.startswith("people/"):
+            out["sin_hacer"] += 1
+            enlazar(fid, None, visto=_texto_de_visto(dict(plan["vistos"].get(fid, {}), inc=1)))
+            continue
+        out["contactos_creados"] += 1
+        if _enlazar_nueva(enlazar, fid, rn, x, x):
+            out["enlazadas"] += 1
     return out
 
 
-def desde_personas_a_google(token, contactos, escribir, pedir_json, enlazar, esperar, tope=TOPE_ESCRITURAS):
-    """P4 completo: lee las fichas (con `google_id` si la columna existe) y los avisos abiertos, arma el plan y, solo si
-    `escribir`, lo ejecuta. Sin la columna, no escribe nada y lo dice. Si la lectura de avisos no es completa, no escribe
-    nada. Devuelve solo cifras y el estado."""
+def sincronizar(env, recibir, pedir=_pedir, pedir_json=None, enlazar=None, esperar=None, tope=TOPE_ESCRITURAS):
+    """Una sincronización: lee, planea y, solo si `modo(env)` es `escribir`, ejecuta. `recibir` es `personas.recibir` (la
+    puerta real). Devuelve `{"modo", "estado", "cuentas", "escrito"}` (y `aviso` si no se pudo escribir): solo cifras.
+    `escrito` es `None` si no escribió. Sin credenciales, `SinCredencial` antes de tocar Google; un error de Google al leer,
+    `ErrorGoogle`."""
+    cfg = configuracion(env)
+    token = token_de_acceso(cfg, pedir)
+    contactos = leer_contactos(token, pedir)
+    out = {"modo": modo(env), "estado": "ok", "cuentas": None, "escrito": None}
     try:
-        columna_ok = personas.columna_google_id_existe()
-        fichas = personas.leer_fichas_para_google(columna_ok)
+        columnas = personas.columna_google_id_existe()
+        fichas = personas.leer_fichas_para_google(columnas)
+    except Exception as e:  # noqa: BLE001
+        return dict(out, estado="no_se_pudo_leer:" + type(e).__name__, aviso=NADA_SE_ESCRIBIO)
+    try:
+        historia = personas.historia_para_google()
+    except Exception as e:  # noqa: BLE001
+        print(f"[warn] contactos de Google: no se pudo leer el historial ({type(e).__name__}); no se crea nada")
+        historia = None
+    try:
         estado_av, ids_av = personas.ids_por_resolver()
     except Exception as e:  # noqa: BLE001
-        return {"estado": "no_se_pudo_leer", "motivo": type(e).__name__, "escrito": None}
+        estado_av, ids_av = type(e).__name__, None
     if estado_av != "ok":
-        return {"estado": "avisos_no_leidos", "motivo": estado_av, "escrito": None}
-    plan = plan_desde_personas(contactos, fichas, ids_av, columna_ok)
-    out = {"estado": "ok", "columna_google_id": columna_ok, "cuentas": plan["cuentas"], "escrito": None}
-    if not escribir:
+        ids_av = None
+    plan = planificar(contactos, fichas, historia, ids_av)
+    out["cuentas"] = plan["cuentas"]
+    if libreta_sospechosa(contactos, fichas):
+        return dict(out, estado="libreta_incompleta", aviso=NADA_SE_ESCRIBIO_LIBRETA)
+    if out["modo"] != MODO_ESCRIBIR:
         return out
-    if not columna_ok:
-        out["aviso"] = "Falta la columna google_id en personas: no se escribió nada en Google ni en NocoDB."
-        return out
-    out["escrito"] = ejecutar_desde_personas(plan, token, pedir_json, enlazar, esperar, tope)
+    if not columnas:
+        return dict(out, estado="sin_columnas", aviso=NADA_SE_ESCRIBIO_SIN_COLUMNA)
+    out["escrito"] = ejecutar(plan, token, recibir, pedir_json or _pedir_json, enlazar or personas.enlazar_ficha_con_google,
+                              esperar or time.sleep, tope)
     return out
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# P6: el reloj. Un hilo del programa Personas que corre `sincronizar` cada hora. Apagado por defecto: sin
-# `CONTACTOS_GOOGLE_RELOJ` = `encendido`, no arranca ningún hilo y ninguna corrida toca Google ni la base. Encendido,
-# `sincronizar` decide la escritura: solo escribe si `CONTACTOS_GOOGLE_MODO` = `escribir`. El reloj no tiene compuerta propia.
-# Los candados de la puerta son del proceso: el hilo corre DENTRO del proceso de Personas, así que los comparte. Para que
-# dos procesos (un despliegue que se solapa) no corran a la vez, cada corrida toma además un candado de Postgres.
-# ---------------------------------------------------------------------------------------------------------------
-
 VARIABLE_RELOJ = "CONTACTOS_GOOGLE_RELOJ"
 RELOJ_ENCENDIDO = "encendido"     # el valor EXACTO, como `modo` con `escribir`
 INTERVALO_SEG = 3600              # cada hora. Fijo: no hay variable de frecuencia (Tiziano, 2-nov-2026: «Bueno pues dale»)
@@ -823,22 +1053,26 @@ def reloj_encendido(env):
 def _cifras(r):
     """Las cifras de una corrida, como pares (clave, valor). Solo números y códigos: ni nombres, ni teléfonos, ni correos,
     ni Ids de fichas, ni el texto de ningún aviso."""
-    cont = r.get("contar") or {}
-    esc = r.get("escrito") or {}
-    p4 = r.get("p4") or {}
-    cu = p4.get("cuentas") or {}
-    p4e = p4.get("escrito") or {}
+    c = r.get("cuentas") or {}
+    e = r.get("escrito") or {}
+    personas_c, google_c = c.get("en_personas") or {}, c.get("en_google") or {}
     return [
         ("modo", r.get("modo")),
-        ("contactos", cont.get("contactos", 0)),
-        ("puerta_altas", cont.get("altas", 0)),
-        ("puerta_altas_escritas", esc.get("altas", 0) if esc else "-"),
-        ("p4", p4.get("estado")),
-        ("p4_a_crear", cu.get("a_crear", "-")),
-        ("p4_a_agregar_correo", cu.get("a_agregar_correo", "-")),
-        ("p4_creados", p4e.get("creados", "-")),
-        ("p4_correos_agregados", p4e.get("correos_agregados", "-")),
-        ("p4_parada", p4e.get("parada") or "-"),
+        ("corrida_estado", r.get("estado")),
+        ("contactos", (c.get("leidos") or {}).get("contactos", "-")),
+        ("enlazar", c.get("enlazar", "-")),
+        ("personas_crear", personas_c.get("crear", "-")),
+        ("personas_cambiar", personas_c.get("cambiar", "-")),
+        ("google_crear", google_c.get("crear", "-")),
+        ("google_cambiar", google_c.get("cambiar", "-")),
+        ("para_una_persona", sum((c.get("para_una_persona") or {}).values()) if c else "-"),
+        ("enlazadas", e.get("enlazadas", "-")),
+        ("fichas_creadas", e.get("fichas_creadas", "-")),
+        ("fichas_cambiadas", e.get("fichas_cambiadas", "-")),
+        ("contactos_creados", e.get("contactos_creados", "-")),
+        ("contactos_cambiados", e.get("contactos_cambiados", "-")),
+        ("sin_hacer", e.get("sin_hacer", "-")),
+        ("parada", e.get("parada") or "-"),
         ("aviso", "si" if r.get("aviso") else "no"),
     ]
 
@@ -861,8 +1095,8 @@ def _escribir_linea(numero, estado, resultado=None, motivo=None, segundos=None):
 
 
 def correr_una_vez(env, recibir=None, **dobles):
-    """Una corrida del reloj: `sincronizar` (P3 + P4) con `personas.recibir` (la puerta) y `personas.enlazar_ficha_con_google`.
-    `recibir` y `dobles` (`pedir`, `leer_fichas`, `pedir_json`, `enlazar`, `esperar`) existen para las
+    """Una corrida del reloj: `sincronizar` con `personas.recibir` (la puerta) y `personas.enlazar_ficha_con_google`.
+    `recibir` y `dobles` (`pedir`, `pedir_json`, `enlazar`, `esperar`, `tope`) existen para las
     pruebas; el reloj no los pasa.
 
     Apagado: no hace nada y devuelve `None` (no toca Google ni la base). Si otra corrida sigue (en este proceso o en otro),

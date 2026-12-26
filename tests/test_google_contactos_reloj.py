@@ -1,15 +1,19 @@
 # -*- coding: utf-8 -*-
-"""El reloj de contactos de Google en Personas, contra Postgres de verdad. Google va doblado (nada sale a la red).
+"""La sincronización de contactos de Google (el reloj de Personas), contra Postgres de verdad. Google va doblado.
 
-  R1  Sin la columna `google_id` no se escribe nada (ni fichas ni Google), aunque el modo sea `escribir`.
-  R2  Con `tools/columna_google_id.sql` aplicado: el contacto sin ficha nace como ficha, la ficha que Google no tiene se crea en
-      Google y queda enlazada; una segunda corrida no hace nada más. Ninguna ficha se borra ni se marca.
+  R1  Sin las columnas `google_id` y `google_visto` no se escribe nada (ni fichas ni Google), aunque el modo sea `escribir`.
+  R2  Enlazar, crear en los dos lados y repetir sin escribir nada más.
   R3  Google caído, sin token, sin red o sin credencial: no se escribe nada, el hilo sigue y la corrida siguiente entra.
   R4  Otro proceso corriendo: la corrida no arranca y no toca Google.
   R5  Veinte corridas a la vez: el contacto nace una sola vez.
   R6  La base caída: no se llama a Google.
   R7  `python3 servidor.py` arranca el reloj (encendido corre; apagado no corre ni escribe líneas) y el servidor contesta igual.
+  C*  Corregir en un lado cambia el otro, sin fichas ni contactos de más.
+  P*  Fichas quitadas, unidas y contactos borrados: nada renace y nada se borra.
+  D*  Lo que decide una persona.
+  F*  Fallos a mitad y el conteo sin escribir.
 """
+import copy
 import os
 import socket
 import subprocess
@@ -33,22 +37,32 @@ import google_contactos  # noqa: E402
 import pg_prueba  # noqa: E402
 
 DDL_BANDEJA = ("clave text, origen text, estado text, tipo_aviso text, ficha_id bigint, otra_ficha_id bigint, resultado text, "
-               "id_whatsapp text, telefono_meta text, telefono_dicho text, nombre text, nombre_perfil text, correo text")
+               "id_whatsapp text, telefono_meta text, telefono_dicho text, nombre text, nombre_perfil text, correo text, "
+               "resuelto_por text, resuelto_en text")
 DDL_ANOTACIONES = "ficha_id bigint, clase text, valor text, dicho_el text, quien text, cuando text"
+DDL_QUITADAS = "clave text, estado text, ficha_id bigint, antes text"
+DDL_UNIONES = "clave text, estado text, queda_id bigint, sobra_id bigint, plan text, antes text"
 SQL_COLUMNA = os.path.join(RAIZ, "tools", "columna_google_id.sql")
+E = "pzp7kuwj8pmpxn5"
 
 FICHAS = [{"Id": 1, "nombre": "Persona Uno", "telefono": "8097770001"},
           {"Id": 2, "nombre": "Persona Dos", "telefono": "8097770002"}]
 ENV = dict(doble_google.VARIABLES_DE_PRUEBA, CONTACTOS_GOOGLE_RELOJ="encendido", CONTACTOS_GOOGLE_MODO="escribir")
 
 
+def contacto(rn, nombre, telefonos=(), correos=()):
+    return doble_google._contacto(rn, nombre, telefonos, correos)
+
+
 class Google:
-    """La libreta de mentira: lee, da token y guarda lo que se le crea. `falla` = (dónde, código)."""
+    """La libreta de mentira: lee, da token, crea y cambia (con etag, como la People API). `falla` = (dónde, código)."""
 
     def __init__(self):
-        self.gente = [doble_google._contacto("people/c1", "Persona Uno", ["8097770001"]),
-                      doble_google._contacto("people/c9", "Persona Nueva", ["8095550009"])]
-        self.llamadas, self.altas, self.falla = 0, [], None
+        self.gente = [contacto("people/c1", "Persona Uno", ["8097770001"]),
+                      contacto("people/c9", "Persona Nueva", ["8095550009"])]
+        self.llamadas, self.altas, self.cambios, self.falla = 0, [], [], None
+        self.fallas_de_alta = []        # [(código, se_guardó)], una por alta
+        self.al_cambiar = None          # se llama antes de aplicar un cambio
 
     def pedir(self, url, datos=None, cabeceras=None, timeout=30):
         self.llamadas += 1
@@ -57,20 +71,58 @@ class Google:
             raise google_contactos.ErrorGoogle("pedido" if self.falla[1] else "red", self.falla[1])
         if datos is not None:
             return {"access_token": "token-de-prueba"}
-        return {"connections": list(self.gente)}
+        return {"connections": copy.deepcopy(self.gente)}
+
+    def persona(self, rn):
+        return next(p for p in self.gente if p["resourceName"] == rn)
 
     def pedir_json(self, url, cuerpo, metodo, cabeceras=None, timeout=30):
         self.llamadas += 1
-        assert metodo == "POST", metodo
-        rn = "people/n%d" % (len(self.altas) + 1)
-        self.altas.append(cuerpo)
-        self.gente.append(doble_google._contacto(rn, cuerpo["names"][0]["givenName"],
-                                                 [t["value"] for t in cuerpo.get("phoneNumbers", [])]))
+        if metodo == "POST":
+            codigo, guardado = self.fallas_de_alta.pop(0) if self.fallas_de_alta else (None, True)
+            rn = "people/n%d" % (len(self.altas) + 1)
+            self.altas.append(cuerpo)
+            if guardado:
+                self.gente.append(contacto(rn, (cuerpo.get("names") or [{}])[0].get("givenName", ""),
+                                           [t["value"] for t in cuerpo.get("phoneNumbers", [])],
+                                           [m["value"] for m in cuerpo.get("emailAddresses", [])]))
+            if codigo is not None:
+                raise google_contactos.ErrorGoogle("pedido", codigo)
+            return {"resourceName": rn}
+        assert metodo == "PATCH", metodo
+        if self.al_cambiar:
+            self.al_cambiar()
+        rn = url.split("/v1/")[1].split(":")[0]
+        p = self.persona(rn)
+        if cuerpo["metadata"]["sources"][0]["etag"] != p["metadata"]["sources"][0]["etag"]:
+            raise google_contactos.ErrorGoogle("pedido", 400)
+        campos = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["updatePersonFields"][0].split(",")
+        for campo in campos:
+            p[campo] = copy.deepcopy(cuerpo[campo])
+            if campo == "names":
+                p[campo] = [{"displayName": cuerpo[campo][0]["givenName"]}]
+        p["metadata"]["sources"][0]["etag"] += "+"
+        self.cambios.append((rn, campos))
         return {"resourceName": rn}
+
+    # ---- lo que hace una persona en Google ----
+    def telefonos(self, rn, *valores):
+        self.persona(rn)["phoneNumbers"] = [{"value": v} for v in valores]
+
+    def correos(self, rn, *valores):
+        self.persona(rn)["emailAddresses"] = [{"value": v} for v in valores]
+
+    def borrar(self, rn):
+        self.gente.remove(self.persona(rn))
+
+    def resumen(self):
+        return sorted((p["names"][0]["displayName"], tuple(google_contactos._persona(p)["telefonos"]),
+                       tuple(google_contactos._persona(p)["correos"])) for p in self.gente)
 
 
 class _Base(unittest.TestCase):
     CON_COLUMNA = True
+    FILAS = FICHAS
 
     def setUp(self):
         url = pg_prueba.url()
@@ -79,31 +131,61 @@ class _Base(unittest.TestCase):
         antes = os.environ.get("DATABASE_URL")
         self.addCleanup(lambda: os.environ.pop("DATABASE_URL", None) if antes is None else os.environ.__setitem__("DATABASE_URL", antes))
         os.environ["DATABASE_URL"] = url
-        self.ficha = pg_prueba.FichasPG()
-        self.ficha.reiniciar([dict(f) for f in FICHAS])
-        for nombre, ddl in (("bandeja_personas", DDL_BANDEJA), ("personas_anotaciones", DDL_ANOTACIONES)):
-            pg_prueba.TablaPropiaPG(nombre, ddl, {}).reiniciar([])
-        pg_prueba.TablaPropiaPG("personas_quitadas", "clave text, estado text, ficha_id bigint", {}).reiniciar([])
-        pg_prueba.TablaPropiaPG("uniones_personas", "clave text, estado text", {}).reiniciar([])
-        if self.CON_COLUMNA:
-            self.sql(open(SQL_COLUMNA, encoding="utf-8").read())
+        self.sembrar(self.FILAS)
         self.google = Google()
 
-    def sql(self, texto):
+    def sembrar(self, filas):
+        self.ficha = pg_prueba.FichasPG()
+        self.ficha.reiniciar([dict(f) for f in filas])
+        for nombre, ddl in (("bandeja_personas", DDL_BANDEJA), ("personas_anotaciones", DDL_ANOTACIONES),
+                            ("personas_quitadas", DDL_QUITADAS), ("uniones_personas", DDL_UNIONES)):
+            pg_prueba.TablaPropiaPG(nombre, ddl, {}).reiniciar([])
+        if self.CON_COLUMNA:
+            self.sql(open(SQL_COLUMNA, encoding="utf-8").read())
+        base._pg_meta["columnas"] = None
+
+    def sql(self, texto, *args):
         import psycopg
         with psycopg.connect(pg_prueba.url(), autocommit=True) as c, c.cursor() as cur:
-            cur.execute(texto)
+            cur.execute(texto, args or None)
             filas = cur.fetchall() if cur.description else None
         base._pg_meta["columnas"] = None
         return filas
 
     def fichas(self):
         enlace = "google_id" if self.CON_COLUMNA else "NULL"
-        return self.sql("SELECT id, nombre, telefono, %s, quitada_el, unida_a FROM pzp7kuwj8pmpxn5.personas ORDER BY id" % enlace)
+        return self.sql("SELECT id, nombre, telefono, %s, quitada_el, unida_a FROM %s.personas ORDER BY id" % (enlace, E))
 
-    def correr(self, env=ENV):
+    def ficha_de(self, fid):
+        f = self.sql("SELECT nombre, telefono, telefono_2, email, email_2, google_id FROM %s.personas WHERE id = %%s" % E, fid)[0]
+        return dict(zip(("nombre", "telefono", "telefono_2", "email", "email_2", "google_id"), f))
+
+    def poner(self, fid, **campos):
+        for col, v in campos.items():
+            self.sql('UPDATE %s.personas SET "%s" = %%s WHERE id = %%s' % (E, col), v, fid)
+
+    def volcado(self):
+        return [self.sql("SELECT to_jsonb(t) FROM %s.%s t ORDER BY id" % (E, n))
+                for n in ("personas", "bandeja_personas", "personas_anotaciones")]
+
+    def avisos(self):
+        return self.sql("SELECT tipo_aviso, ficha_id FROM %s.bandeja_personas WHERE estado = 'por_resolver' ORDER BY id" % E)
+
+    def correr(self, env=ENV, **dobles):
         return google_contactos.correr_una_vez(env, pedir=self.google.pedir, pedir_json=self.google.pedir_json,
-                                               esperar=lambda s: None)
+                                               esperar=lambda s: None, **dobles)
+
+    def sincronizar(self, env=ENV):
+        import personas
+        return google_contactos.sincronizar(env, personas.recibir, pedir=self.google.pedir,
+                                            pedir_json=self.google.pedir_json, esperar=lambda s: None)
+
+    def estable(self):
+        """Otra corrida no escribe nada en ningún lado."""
+        antes, altas, cambios = self.volcado(), len(self.google.altas), len(self.google.cambios)
+        self.assertEqual(self.correr(), "ok")
+        self.assertEqual(self.volcado(), antes)
+        self.assertEqual((len(self.google.altas), len(self.google.cambios)), (altas, cambios))
 
 
 class SinColumna(_Base):
@@ -122,7 +204,7 @@ class ConColumna(_Base):
         despues = self.fichas()
         self.assertEqual([(f[1], f[2]) for f in despues],
                          [("Persona Uno", "8097770001"), ("Persona Dos", "8097770002"), ("Persona Nueva", "18095550009")])
-        self.assertEqual({f[1]: f[3] for f in despues}, {"Persona Uno": None, "Persona Dos": "people/n1", "Persona Nueva": None})
+        self.assertEqual({f[1]: f[3] for f in despues}, {"Persona Uno": "people/c1", "Persona Dos": "people/n1", "Persona Nueva": "people/c9"})
         self.assertEqual(len(self.google.altas), 1)
         self.assertEqual(self.correr(), "ok")
         self.assertEqual(self.fichas(), despues)
@@ -177,6 +259,384 @@ class ConColumna(_Base):
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA
         self.assertEqual(self.correr(), "error")
         self.assertEqual(self.google.llamadas, 0)
+
+
+UNA = [{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001", "email": "ana@ejemplo.test"}]
+
+
+class _Una(_Base):
+    """Una ficha y su contacto, ya enlazados por una primera corrida."""
+    FILAS = UNA
+
+    def setUp(self):
+        super().setUp()
+        self.google.gente = [contacto("people/a", "Ana Prueba", ["+1 809-555-0001"], ["ana@ejemplo.test"])]
+        self.assertEqual(self.correr(), "ok")
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/a")
+
+    def una_sola_de_cada(self):
+        self.assertEqual((len(self.fichas()), len(self.google.gente), len(self.google.altas)), (1, 1, 0))
+
+
+class Corregir(_Una):
+    def test_C1_casar_sin_cambiar_nada_enlaza_y_no_toca_google(self):
+        self.una_sola_de_cada()
+        self.assertEqual(self.google.cambios, [])
+        self.estable()
+
+    def test_C2_numero_corregido_en_google(self):
+        self.google.telefonos("people/a", "809-555-0002")
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["telefono"], "18095550002")
+        self.assertIsNone(self.ficha_de(1)["telefono_2"])
+        self.una_sola_de_cada()
+        self.estable()
+
+    def test_C3_numero_corregido_en_personas(self):
+        self.poner(1, telefono="18095550002")
+        self.correr()
+        self.assertEqual(self.google.resumen(), [("Ana Prueba", ("18095550002",), ("ana@ejemplo.test",))])
+        self.assertEqual(self.google.cambios, [("people/a", ["phoneNumbers"])])
+        self.una_sola_de_cada()
+        self.estable()
+
+    def test_C4_correo_corregido_en_cada_lado(self):
+        self.google.correos("people/a", "nueva@ejemplo.test")
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["email"], "nueva@ejemplo.test")
+        self.poner(1, email="otra@ejemplo.test")
+        self.correr()
+        self.assertEqual(self.google.resumen()[0][2], ("otra@ejemplo.test",))
+        self.una_sola_de_cada()
+        self.estable()
+
+    def test_C5_un_segundo_numero_pasa_y_el_tercero_no_cabe(self):
+        self.google.telefonos("people/a", "8095550001", "8095550002")
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["telefono_2"], "18095550002")
+        self.estable()
+        self.google.telefonos("people/a", "8095550001", "8095550002", "8095550003")
+        r = self.sincronizar()
+        self.assertEqual(r["cuentas"]["para_una_persona"], {"telefono_no_cabe": 1})
+        self.assertEqual((self.ficha_de(1)["telefono"], self.ficha_de(1)["telefono_2"]), ("8095550001", "18095550002"))
+        self.assertEqual(self.avisos(), [("google_distinto", 1)])
+        self.una_sola_de_cada()
+        self.estable()
+
+    def test_C6_un_nombre_distinto_lo_decide_una_persona(self):
+        for lado in ("google", "personas"):
+            with self.subTest(lado=lado):
+                if lado == "google":
+                    self.google.persona("people/a")["names"] = [{"displayName": "Ana Corregida"}]
+                else:
+                    self.poner(1, nombre="Ana de Personas")
+                r = self.sincronizar()
+                self.assertEqual(r["cuentas"]["para_una_persona"], {"nombre_distinto": 1})
+                self.assertEqual(self.google.cambios, [])
+                self.assertNotEqual(self.ficha_de(1)["nombre"], "Ana Corregida")
+                self.una_sola_de_cada()
+                self.estable()
+
+    def test_D1_corregido_distinto_en_los_dos_no_cambia_ninguno(self):
+        self.poner(1, telefono="18095550002")
+        self.google.telefonos("people/a", "8095550003")
+        r = self.sincronizar()
+        self.assertEqual(r["cuentas"]["para_una_persona"], {"telefono_distinto_en_los_dos": 1})
+        self.assertEqual(self.ficha_de(1)["telefono"], "18095550002")
+        self.assertEqual(self.google.resumen()[0][1], ("18095550003",))
+        self.assertEqual(self.avisos(), [("google_distinto", 1)])
+        self.una_sola_de_cada()
+        self.estable()
+
+    def test_D2_quitar_un_numero_no_lo_borra_del_otro_lado(self):
+        self.google.telefonos("people/a")
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["telefono"], "8095550001")
+        self.assertEqual(self.avisos(), [("google_distinto", 1)])
+        self.estable()
+        self.google.telefonos("people/a", "8095550001")
+        self.poner(1, telefono=None)
+        self.correr()
+        self.assertEqual(self.google.resumen()[0][1], ("18095550001",))
+        self.una_sola_de_cada()
+
+    def test_D3_el_numero_nuevo_es_de_otra_ficha(self):
+        self.ficha.append({"Id": 2, "nombre": "Beto", "telefono": "8095550009"})
+        self.google.telefonos("people/a", "8095550009")
+        r = self.sincronizar()
+        self.assertEqual(r["cuentas"]["para_una_persona"], {"telefono_de_otra_ficha": 1})
+        self.assertEqual(self.ficha_de(1)["telefono"], "8095550001")
+
+    def test_F1_alguien_edita_la_ficha_entre_el_plan_y_la_escritura(self):
+        import personas
+        self.google.telefonos("people/a", "8095550002")
+        original = personas.recibir
+
+        def recibir(dato, **kw):
+            if dato.get("pantalla"):
+                self.poner(1, telefono="18095550007")
+            return original(dato, **kw)
+
+        self.correr(recibir=recibir)
+        self.assertEqual(self.ficha_de(1)["telefono"], "18095550007")
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["telefono"], "18095550007")
+        self.una_sola_de_cada()
+
+    def test_F2_otro_cambia_el_contacto_y_google_rechaza_el_etag(self):
+        def ajeno():
+            self.google.persona("people/a")["metadata"]["sources"][0]["etag"] = "%otro"
+            self.google.al_cambiar = None
+
+        self.poner(1, telefono="18095550002")
+        self.google.al_cambiar = ajeno
+        self.correr()
+        self.assertEqual(self.google.cambios, [])
+        self.correr()                                   # la huella no se guardó: se vuelve a intentar
+        self.assertEqual(self.google.resumen()[0][1], ("18095550002",))
+        self.una_sola_de_cada()
+
+    def test_P1_ficha_quitada_no_renace_y_su_contacto_queda(self):
+        self.quitar(1)
+        self.google.telefonos("people/a", "8095550002")
+        self.correr()
+        self.assertEqual([f[4] is not None for f in self.fichas()], [True])
+        self.assertEqual(self.google.resumen()[0][1], ("18095550002",))
+        self.estable()
+
+    def quitar(self, fid):
+        import json
+        f = self.ficha_de(fid)
+        antes = {c: f[c] for c in ("nombre", "telefono", "telefono_2", "email", "email_2")}
+        self.sql("INSERT INTO %s.personas_quitadas (clave, estado, ficha_id, antes) VALUES ('x', 'quitada', %%s, %%s)" % E,
+                 fid, json.dumps(antes))
+        self.poner(fid, nombre=None, telefono=None, telefono_2=None, email=None, email_2=None, quitada_el="2026-12-25")
+
+    def test_P2_contacto_borrado_no_se_repone_y_si_vuelve_se_enlaza(self):
+        self.google.borrar("people/a")
+        self.google.gente = [contacto("people/z", "Otro", ["8095550099"])]
+        self.correr()
+        self.assertEqual((len(self.google.altas), self.ficha_de(1)["telefono"]), (0, "8095550001"))
+        self.google.gente.append(contacto("people/b", "Ana Prueba", ["8095550001"]))
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/b")
+        self.assertEqual(len(self.fichas()), 2)         # la de «Otro», y ninguna más
+
+    def test_P3_google_le_cambia_el_id_al_unir_contactos(self):
+        p = self.google.persona("people/a")
+        p["resourceName"] = "people/nuevo"
+        p["metadata"]["previousResourceNames"] = ["people/a"]
+        p["phoneNumbers"] = [{"value": "8095550002"}]
+        self.correr()
+        self.assertEqual((self.ficha_de(1)["google_id"], self.ficha_de(1)["telefono"]), ("people/nuevo", "18095550002"))
+        self.una_sola_de_cada()
+
+
+class CorreoEnEspera(_Base):
+    FILAS = [{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001", "email": "ana@ejemplo.test"}]
+
+    def test_P9_el_correo_de_una_ficha_en_por_resolver_sale_cuando_se_resuelve(self):
+        self.google.gente = [contacto("people/a", "Ana Prueba", ["8095550001"])]
+        self.sql("INSERT INTO %s.bandeja_personas (clave, origen, estado, tipo_aviso, ficha_id) "
+                 "VALUES ('aviso-' || repeat('a', 40), 'mensaje', 'por_resolver', 'otro_valor', 1)" % E)
+        self.correr()
+        self.assertEqual((self.ficha_de(1)["google_id"], self.google.cambios), ("people/a", []))
+        self.sql("UPDATE %s.bandeja_personas SET estado = 'resuelto'" % E)
+        self.correr()
+        self.assertEqual(self.google.resumen()[0][2], ("ana@ejemplo.test",))
+        self.assertEqual(self.google.cambios, [("people/a", ["emailAddresses"])])
+
+
+class SinEnlazar(_Base):
+    FILAS = []
+
+    def libreta(self, *gente):
+        self.google.gente = list(gente)
+
+    def anotar_nacida(self, fid):
+        self.sql("INSERT INTO %s.personas_anotaciones (ficha_id, clase, valor) VALUES (%%s, 'origen', 'google')" % E, fid)
+
+    def test_P4_nacida_de_google_y_corregida_antes_del_primer_enlace(self):
+        for cambio_de_nombre in (False, True):
+            with self.subTest(cambio_de_nombre=cambio_de_nombre):
+                self.sembrar([{"Id": 1, "nombre": "Ana Prueba", "telefono": "18095550001"}])
+                self.anotar_nacida(1)
+                nombre = "Ana Otra" if cambio_de_nombre else "Ana Prueba"
+                self.libreta(contacto("people/a", nombre, ["8095550002"]))
+                r = self.sincronizar()
+                self.assertEqual(self.google.altas, [])          # nunca un contacto más
+                if not cambio_de_nombre:                         # ni una ficha más
+                    self.assertEqual(len(self.fichas()), 1)
+                    self.assertEqual(r["cuentas"]["para_una_persona"],
+                                     {"contacto_con_el_nombre_de_una_ficha_sin_contacto": 1,
+                                      "ficha_nacida_de_google_sin_contacto": 1})
+
+    def test_P5_contacto_nuevo_nace_enlazado_y_corregirlo_no_hace_otra(self):
+        self.libreta(contacto("people/a", "Ana Prueba", ["8095550001"]))
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/a")
+        self.google.telefonos("people/a", "8095550002")
+        self.correr()
+        self.assertEqual((len(self.fichas()), self.ficha_de(1)["telefono"]), (1, "18095550002"))
+        self.estable()
+
+    def test_D4_dos_contactos_con_el_mismo_numero(self):
+        self.libreta(contacto("people/a", "Ana Prueba", ["8095550001"]), contacto("people/b", "Anita", ["809-555-0001"]))
+        self.correr()
+        self.assertEqual(len(self.fichas()), 1)
+        self.google.telefonos("people/b", "8095550002")
+        self.correr()
+        self.assertEqual((len(self.fichas()), len(self.google.gente), len(self.google.altas)), (1, 2, 0))
+        self.estable()
+
+    def test_D5_un_contacto_con_el_numero_de_dos_fichas(self):
+        self.sembrar([{"Id": 1, "nombre": "A", "telefono": "8095550001"}, {"Id": 2, "nombre": "B", "telefono": "8095550001"}])
+        self.libreta(contacto("people/a", "A", ["8095550001"]))
+        r = self.sincronizar()
+        self.assertEqual(r["cuentas"]["para_una_persona"], {"contacto_casa_con_varias_fichas": 1})
+        self.google.telefonos("people/a", "8095550002")
+        self.correr()
+        self.assertEqual((len(self.fichas()), len(self.google.altas)), (2, 0))
+
+    def test_P6_union_antes_del_primer_enlace(self):
+        import json
+        self.sembrar([{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001"}, {"Id": 2, "unida_a": 1}])
+        antes = {"queda": {}, "sobra": {"nombre": {"antes": "Ana B"}, "telefono": {"antes": "8095550002"}}}
+        self.sql("INSERT INTO %s.uniones_personas (clave, estado, queda_id, sobra_id, antes) VALUES ('u', 'unida', 1, 2, %%s)" % E,
+                 json.dumps(antes))
+        self.libreta(contacto("people/b", "Ana B", ["8095550002"]))          # el número que la unión desechó
+        self.correr()
+        self.assertEqual(len(self.fichas()), 2)
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/b")          # lleva a la que quedó
+        self.assertIsNone(self.ficha_de(1)["telefono_2"])                    # y lo desechado no vuelve
+        self.assertEqual(self.google.altas, [])
+
+    def test_P7_union_despues_de_enlazar_las_dos(self):
+        self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}, {"Id": 2, "nombre": "Ana B", "telefono": "8095550002"}])
+        self.libreta(contacto("people/a", "Ana", ["8095550001"]), contacto("people/b", "Ana B", ["8095550002"]))
+        self.correr()
+        self.poner(1, telefono_2="8095550002")
+        self.poner(2, nombre=None, telefono=None, unida_a=1)
+        self.correr()
+        self.google.telefonos("people/b", "8095550003")
+        self.correr()
+        self.assertEqual((len(self.fichas()), len(self.google.gente), len(self.google.altas)), (2, 2, 0))
+
+    def test_P8_solo_la_que_sobra_estaba_enlazada(self):
+        self.sembrar([{"Id": 1, "nombre": "Ana"}, {"Id": 2, "nombre": "Ana", "telefono": "8095550002"}])
+        self.libreta(contacto("people/b", "Ana", ["8095550002"]))
+        self.correr()
+        self.poner(1, telefono="8095550002")
+        self.poner(2, nombre=None, telefono=None, unida_a=1)
+        self.correr()
+        self.google.telefonos("people/b", "8095550003")
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["telefono"], "18095550003")
+        self.assertEqual((len(self.fichas()), len(self.google.altas)), (2, 0))
+
+    def test_F3_el_conteo_no_escribe_y_dice_lo_que_despues_se_hace(self):
+        import psycopg
+        self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}, {"Id": 2, "nombre": "Beto", "telefono": "8095550002"},
+                      {"Id": 3, "nombre": "Cira", "telefono": "8095550003"}])
+        self.libreta(contacto("people/a", "Ana", ["8095550001"], ["ana@ejemplo.test"]),
+                     contacto("people/b", "Otro nombre", ["8095550002"]), contacto("people/n", "Nueva", ["8095550009"]))
+        antes = self.volcado()
+        r = self.sincronizar(dict(ENV, CONTACTOS_GOOGLE_MODO="contar"))
+        self.assertEqual((self.volcado(), self.google.altas, self.google.cambios), (antes, [], []))
+        self.assertIsNone(r["escrito"])
+        c = r["cuentas"]
+        self.assertEqual((c["enlazar"], c["en_personas"], c["en_google"], c["para_una_persona"]),
+                         (2, {"crear": 1, "cambiar": 1}, {"crear": 1, "cambiar": 0}, {"nombre_distinto": 1}))
+        e = self.sincronizar()["escrito"]
+        self.assertEqual((e["enlazadas"], e["fichas_creadas"], e["fichas_cambiadas"], e["contactos_creados"],
+                          e["contactos_cambiados"], e["sin_hacer"]), (4, 1, 1, 1, 0, 0))
+        self.estable()
+
+    def test_F4_libreta_vacia_o_a_medias_no_escribe(self):
+        filas = [{"Id": i, "nombre": "F%d" % i, "telefono": "809555%04d" % i} for i in range(1, 13)]
+        self.sembrar(filas)
+        self.libreta()
+        self.assertEqual(self.sincronizar()["estado"], "libreta_incompleta")
+        self.assertEqual(self.google.altas, [])
+        self.libreta(*[contacto("people/%d" % f["Id"], f["nombre"], [f["telefono"]]) for f in filas])
+        self.correr()
+        self.google.gente = self.google.gente[:3]
+        self.poner(1, telefono="8095551111")
+        antes = self.volcado()
+        self.assertEqual(self.sincronizar()["estado"], "libreta_incompleta")
+        self.assertEqual((self.volcado(), self.google.altas, self.google.cambios), (antes, [], []))
+
+    def test_F5_alta_en_google_sin_respuesta_no_se_repite(self):
+        for guardado in (True, False):
+            with self.subTest(guardado=guardado):
+                self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}])
+                self.google = Google()
+                self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
+                self.google.fallas_de_alta = [(503, guardado)]
+                self.correr()
+                self.correr()
+                self.correr()
+                self.assertEqual(len(self.google.altas), 1)
+                self.assertEqual(self.ficha_de(1)["google_id"], "people/n1" if guardado else None)
+
+    def test_F6_un_alta_que_google_rechaza_no_traba_las_demas(self):
+        self.sembrar([{"Id": i, "nombre": "F%d" % i, "telefono": "809555%04d" % i} for i in (1, 2, 3)])
+        self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
+        self.google.fallas_de_alta = [(400, False)]
+        self.correr()
+        self.assertEqual([self.ficha_de(i)["google_id"] is not None for i in (1, 2, 3)], [False, True, True])
+
+    def test_F10_despues_de_un_alta_sin_respuesta_no_se_manda_otra_en_esa_corrida(self):
+        self.sembrar([{"Id": i, "nombre": "F%d" % i, "telefono": "809555%04d" % i} for i in (1, 2, 3)])
+        self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
+        self.google.fallas_de_alta = [(500, False)]
+        self.correr()
+        self.assertEqual(len(self.google.altas), 1)
+        self.correr()                                   # la marcada no se repite; las otras sí salen
+        self.assertEqual([self.ficha_de(i)["google_id"] is not None for i in (1, 2, 3)], [False, True, True])
+
+    def test_F7_muerto_entre_el_alta_y_el_enlace(self):
+        self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}])
+        self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
+
+        def muere(*a, **k):
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.correr(enlazar=muere)
+        self.correr()
+        self.correr()
+        self.assertEqual((len(self.google.altas), len(self.fichas())), (1, 2))
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/n1")
+
+    def test_F8_sin_poder_leer_por_resolver_o_el_historial_no_se_crea(self):
+        import personas
+        self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}])
+        self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
+        for funcion in ("ids_por_resolver", "historia_para_google"):
+            with self.subTest(funcion=funcion):
+                original = getattr(personas, funcion)
+
+                def caida():
+                    raise base.ErrorDeNocodb(503, "caida")
+
+                setattr(personas, funcion, caida)
+                try:
+                    antes = self.volcado()
+                    self.sincronizar()
+                finally:
+                    setattr(personas, funcion, original)
+                self.assertEqual(self.google.altas, [])
+                if funcion == "historia_para_google":
+                    self.assertEqual(self.volcado(), antes)
+
+    def test_F9_el_tope_deja_lo_demas_para_la_siguiente(self):
+        self.sembrar([{"Id": i, "nombre": "F%d" % i, "telefono": "809555%04d" % i} for i in (1, 2, 3)])
+        self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
+        self.correr(tope=2)                                    # la ficha de Zeta y un contacto
+        self.assertEqual((len(self.fichas()), len(self.google.altas)), (4, 1))
+        self.correr()
+        self.assertEqual((len(self.fichas()), len(self.google.altas)), (4, 3))
 
 
 def _puerto():

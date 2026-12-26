@@ -1,29 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SINCRONIZAR LOS CONTACTOS DE GOOGLE A LAS FICHAS (P3 de contactos de Google). Lo corre la sala, así:
+"""CONTAR, SIN ESCRIBIR, LO QUE HARÍA LA SINCRONIZACIÓN DE CONTACTOS DE GOOGLE. Lo corre la sala:
 
     railway run -s personas python3 tools/sincronizar_contactos_google.py
 
 `DATABASE_URL` del servicio es la dirección interna de Railway: desde esta Mac hay que darle la pública.
 
-QUÉ HACE, EN ORDEN:
-  1. Lee la libreta de Google (solo lectura) con las tres credenciales de Railway.
-  2. Pasa cada contacto por la PUERTA de fichas (`personas.recibir`, origen `google`, sin `recibir_y_unir`:
-     nunca une dos fichas sola). Primero SOLO CUENTA: lo que haría, sin escribir nada.
-  3. SOLO CUENTA, siempre. Este guion NO escribe, aunque `CONTACTOS_GOOGLE_MODO` valga `escribir`: fuerza `contar` en
-     su copia del entorno (decisión de la sala). No escribe en NocoDB (la puerta solo recibe el conteo) ni en Google
-     (P4 solo arma el plan). Lo que sí escribe es el reloj de Personas (P6, `google_contactos.reloj`), y solo si
-     `CONTACTOS_GOOGLE_RELOJ` vale `encendido` y `CONTACTOS_GOOGLE_MODO` vale `escribir`. Este guion no lee el reloj.
-     Lo que el reloj escribiría en NocoDB y en Google se ve aquí solo como cifras (`contar`, `desde_fichas`, `p4.cuentas`).
+Este guion NO escribe nunca, aunque `CONTACTOS_GOOGLE_MODO` valga `escribir`: fuerza `contar` en su copia del entorno. Lee la
+libreta de Google y las fichas, y arma el mismo plan que ejecutaría el reloj (`google_contactos.planificar`). Lo único que
+escribe es el reloj de Personas, y solo con `CONTACTOS_GOOGLE_RELOJ` = `encendido` y `CONTACTOS_GOOGLE_MODO` = `escribir`.
 
-LO QUE NO HACE, A PROPÓSITO:
-  · No borra nada en ningún lado, ni en Google ni en NocoDB.
-  · No imprime nombres, teléfonos ni correos. La puerta sí imprime una línea `[PUERTA-FICHAS]` por contacto, con el
-    `ficha_id` (el número de la ficha, no un dato de la persona); el JSON del final es solo cifras.
-  · No importa la App de registro: la puerta y el cliente de NocoDB están en este repo (`personas.py`, `base.py`).
-
-SALIDA: un JSON con `modo` (siempre `contar`), `contar` (lo que haría), `escrito` (siempre `null`: este guion no escribe),
-`sin_pasar` (segundos teléfonos y correos que la puerta no recibe), `desde_fichas` (P2) y `p4` (P4: cifras del plan).
+SALIDA: un JSON de cifras (sin nombres, teléfonos ni correos): `cuentas.leidos`, `cuentas.enlazar`, `cuentas.en_personas`
+(`crear`, `cambiar`), `cuentas.en_google` (`crear`, `cambiar`), `cuentas.para_una_persona` (por motivo) y `cuentas.sin_tocar`.
 """
 
 import json

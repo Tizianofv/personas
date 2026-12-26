@@ -1841,6 +1841,7 @@ PUERTA_AVISOS = {
     "unidas_solas": (True, "Las fichas n.º {otra} y n.º {ficha} se unieron solas: quedó la n.º {ficha}."),
     "otro_valor": (False, "La ficha n.º {ficha} ya tiene otro valor y no se cambió."),
     "telefono_ajeno": (False, "El número dictado es de la ficha n.º {otra}: no se guardó."),
+    "google_distinto": (False, "La ficha n.º {ficha} y Google Contactos no dicen lo mismo: no se cambió ninguno."),
 }
 
 # Los avisos que la puerta deja cuando UNIÓ dos fichas: son los únicos que «Por resolver» ofrece deshacer (`ficha_id` = la que quedó).
@@ -1935,23 +1936,58 @@ def _leer_fichas_de_la_puerta():
     return [f for f in _base.nc_list_all(_base.T_PERSONAS, {"fields": PUERTA_CAMPOS}) if not ficha_fuera(f)]
 
 
-# ---------- P4 (contactos de Google): el enlace ficha ↔ contacto ----------
-# La columna la crea la sala (SingleLineText). Guarda el `resourceName` del contacto de Google que se creó para la ficha.
+# ---------- Contactos de Google: el enlace ficha ↔ contacto ----------
+# Las columnas las crea la sala (`tools/columna_google_id.sql`). `google_id` es el `resourceName` del contacto; `google_visto`,
+# las huellas de lo que cada lado tenía la última vez (`google_contactos`), sin el dato.
 CAMPO_GOOGLE_ID = "google_id"
+CAMPO_GOOGLE_VISTO = "google_visto"
 
 
 def columna_google_id_existe():
-    """¿Existe la columna `google_id` en la tabla `personas` de Postgres? Se mira la tabla (`base._pg_columnas`, la misma lectura con
-    la que la puerta lee y escribe), no `esquema_personas.json`: ese archivo no trae el enlace con Google, que no es una casilla de la
-    ficha. La columna la crea `tools/columna_google_id.sql`. Un error de la base sale como excepción: quien llama no escribe nada."""
-    return CAMPO_GOOGLE_ID in _base._pg_columnas()
+    """¿Existen las columnas `google_id` y `google_visto` en la tabla `personas` de Postgres? Se mira la tabla
+    (`base._pg_columnas`); si faltan, se vuelve a mirar (la columna pudo crearse con el programa encendido). Un error de la base
+    sale como excepción: quien llama no escribe nada."""
+    if not {CAMPO_GOOGLE_ID, CAMPO_GOOGLE_VISTO} <= set(_base._pg_columnas()):
+        _base._pg_meta["columnas"] = None
+    return {CAMPO_GOOGLE_ID, CAMPO_GOOGLE_VISTO} <= set(_base._pg_columnas())
 
 
 def leer_fichas_para_google(con_enlace):
-    """TODAS las fichas, unidas y quitadas incluidas (para contarlas aparte), con lo que P4 compara; `google_id` solo si la
-    columna existe. Quien llama decide qué entra."""
-    campos = ",".join(PUERTA_CAMPOS.split(",") + ([CAMPO_GOOGLE_ID] if con_enlace else []))
+    """TODAS las fichas, unidas y quitadas incluidas, con lo que se compara con Google; `google_id` y `google_visto` solo si las
+    columnas existen. Quien llama decide qué entra."""
+    campos = ",".join(PUERTA_CAMPOS.split(",") + ([CAMPO_GOOGLE_ID, CAMPO_GOOGLE_VISTO] if con_enlace else []))
     return _base.nc_list_all(_base.T_PERSONAS, {"fields": campos})
+
+
+def historia_para_google():
+    """Lo que las fichas tuvieron y ya no tienen, y cuáles nacieron de Google:
+      · `quitadas`: `(ficha_id, antes)` de cada borrado sin devolver.
+      · `uniones`: `(queda_id, antes_queda, antes_sobra)` de cada unión sin deshacer (`antes` = `{casilla: valor}`).
+      · `nacidas`: los `Id` de las fichas anotadas con origen `google`.
+    Un registro que no se puede leer levanta: quien llama no crea nada."""
+    quitadas, uniones, nacidas = [], [], set()
+    for r in _base.nc_list_all(_base.T_PERSONAS_QUITADAS, {}):
+        if r.get("estado") != "devuelta":
+            quitadas.append((int(r["ficha_id"]), json.loads(r.get("antes") or "{}")))
+    for r in _base.nc_list_all(_base.T_UNIONES_PERSONAS, {}):
+        if r.get("estado") != "deshecha":
+            antes = json.loads(r.get("antes") or "{}")
+            lado = lambda n: {c: d.get("antes") for c, d in (antes.get(n) or {}).items()}
+            uniones.append((int(r["queda_id"]), lado("queda"), lado("sobra")))
+    for r in _base.nc_list_all(_base.T_PERSONAS_ANOTACIONES, {}):
+        if r.get("clase") == "origen" and r.get("valor") == "google" and r.get("ficha_id") is not None:
+            nacidas.add(int(r["ficha_id"]))
+    return {"quitadas": quitadas, "uniones": uniones, "nacidas": nacidas}
+
+
+def apuntar_aviso_de_google(tipo, ficha_id, otra_ficha_id, dato):
+    """Deja en «Por resolver» un aviso `tipo` con los valores que trae el contacto (`dato`, como el de un sistema). Uno igual no
+    se repite. Devuelve True solo si quedó apuntado."""
+    E = _puerta_leer_entrada(dato)
+    r = {"estado": "por_resolver", "accion": "sin_cambios", "valores": {},
+         "avisos": [_puerta_aviso(tipo, ficha_id, otra_ficha_id)]}
+    _puerta_apuntar_en_bandeja(E, r)
+    return r["avisos"][0]["apuntado"] is True
 
 
 def ids_con_aviso_abierto():
@@ -1981,26 +2017,31 @@ def ids_por_resolver():
     return "ok", ids
 
 
-def enlazar_ficha_con_google(ficha_id, resource_name):
-    """P4: guarda `resource_name` en la ficha. Bajo el candado de la ficha relee: solo escribe si la ficha sigue viva (ni unida
-    ni quitada) y sin enlace. Relee después. Devuelve True solo si NocoDB devuelve ese mismo valor; si no, False (y no se dice
-    «creado»). Un `resource_name` que no sea `people/…` no se guarda."""
-    if not isinstance(resource_name, str) or not resource_name.startswith("people/"):
+def enlazar_ficha_con_google(ficha_id, resource_name=None, visto=None, reemplaza=None):
+    """Guarda en la ficha el contacto de Google (`resource_name`) y/o `visto` (texto). Bajo el candado de la ficha relee: solo
+    escribe si la ficha sigue viva (ni unida ni quitada) y su enlace está vacío, ya es ese, o es `reemplaza` (el contacto
+    anterior, que ya no existe). Relee después. True solo si la base devuelve lo mandado."""
+    if resource_name is not None and not (isinstance(resource_name, str) and resource_name.startswith("people/")):
+        return False
+    cuerpo = {}
+    if resource_name is not None:
+        cuerpo[CAMPO_GOOGLE_ID] = resource_name
+    if visto is not None:
+        cuerpo[CAMPO_GOOGLE_VISTO] = visto
+    if not cuerpo:
         return False
     fid = int(ficha_id)
     base = f"/api/v2/tables/{_base.T_PERSONAS}/records"
     with _candado_de_ficha(fid):
-        antes = _base.nc("GET", f"{base}/{fid}", query={"fields": f"Id,unida_a,quitada_el,{CAMPO_GOOGLE_ID}"})
+        antes = _base.nc("GET", f"{base}/{fid}", query={"fields": ",".join(["Id", "unida_a", "quitada_el", *cuerpo])})
         if not isinstance(antes, dict) or antes.get("Id") != fid or ficha_fuera(antes):
             return False
-        ya = antes.get(CAMPO_GOOGLE_ID)
-        if ya == resource_name:
-            return True
-        if ya not in (None, ""):
+        if resource_name is not None and antes.get(CAMPO_GOOGLE_ID) not in (None, "", resource_name, reemplaza):
             return False
-        _base.escribir_columnas_de_ficha({"Id": fid, CAMPO_GOOGLE_ID: resource_name})      # P4a: directo a Postgres
-        despues = _base.nc("GET", f"{base}/{fid}", query={"fields": f"Id,{CAMPO_GOOGLE_ID}"})
-        return isinstance(despues, dict) and despues.get(CAMPO_GOOGLE_ID) == resource_name
+        if any(antes.get(k) != v for k, v in cuerpo.items()):
+            _base.escribir_columnas_de_ficha(dict(cuerpo, Id=fid))      # directo a Postgres
+        despues = _base.nc("GET", f"{base}/{fid}", query={"fields": ",".join(["Id", *cuerpo])})
+        return isinstance(despues, dict) and all(despues.get(k) == v for k, v in cuerpo.items())
 
 
 class _PuertaIlegible(Exception):

@@ -805,7 +805,7 @@ def invalidate_caras():
         _caras_cache["data"] = None
 
 # P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. Las demás escrituras de
-# `personas` van por `escribir_ficha_de_puerta` (el alta y la edición). `google_id` es `personas.CAMPO_GOOGLE_ID`.
+# `personas` van por `escribir_ficha_de_puerta` (el alta y la edición). `google_id` y `google_visto` son `personas.CAMPO_GOOGLE_*`.
 # P4b: se amplía con `PG_FICHA_DE_UNION` (quitar, devolver y la unión escriben la ficha directo también).
 PG_FICHA_DE_UNION = frozenset({
     # P4b (`disenos/cerrar-nocodb`): las columnas que `quitar_ficha`, `devolver_ficha` y la unión (`unir`, `continuar`, `deshacer`)
@@ -819,7 +819,7 @@ PG_FICHA_DE_UNION = frozenset({
     "quitada_el", "unida_a",
     "antes_total_rd", "antes_total_hojas_rd", "antes_fechas_visita", "antes_servicios", "antes_otros",
 })
-PG_FICHA_DIRECTO = frozenset({CARA_COLUMNA, "google_id"} | set(EQUIPO_COLUMNAS.values())) | PG_FICHA_DE_UNION
+PG_FICHA_DIRECTO = frozenset({CARA_COLUMNA, "google_id", "google_visto"} | set(EQUIPO_COLUMNAS.values())) | PG_FICHA_DE_UNION
 
 
 def escribir_columnas_de_ficha(cuerpo):
