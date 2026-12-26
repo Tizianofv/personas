@@ -1222,7 +1222,13 @@
       u.oc = true; u.err = ""; pintar();
       api(API + "/" + encodeURIComponent(a.fichas[0]) + "/unir/revisar?otra=" + encodeURIComponent(a.fichas[1])).then(function (r) {
         u.oc = false;
-        if (!r || !r.unible || !Array.isArray(r.casillas)) { u.err = "No se pudieron revisar las fichas. No se cambió nada."; return pintar(); }
+        // Con motivos (no se puede unir) el servidor no manda `casillas`: se dicen los motivos.
+        if (r && r.unible === false) {
+          u.err = "No se pueden unir. " + (r.motivos || []).map(function (m) {
+            return m.motivo === "casilla_sin_clasificar" || m.motivo === "casilla_ausente" ? "Hay datos en las fichas que el programa todavía no sabe unir." : texto(m.texto);
+          }).join(" ") + " No se cambió nada."; return pintar();
+        }
+        if (!r || !r.unible || !r.casillas) { u.err = "No se pudieron revisar las fichas. No se cambió nada."; return pintar(); }
         u.union = { queda: r.queda, sobra: r.sobra, choques: r.casillas.filter(function (x) { return (casillas || []).indexOf(x.casilla) !== -1; }) };
         u.modo = "une"; u.escoge = {}; pintar();
       }, function () { u.oc = false; u.err = "No se pudieron revisar las fichas. No se cambió nada."; pintar(); });

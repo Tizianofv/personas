@@ -1048,7 +1048,7 @@ def anotar_paso():
         if fila is None:
             _base.nc("POST", _tabla(), body={"clave": PASO_ORIGEN, "origen": PASO_ORIGEN, "estado": PASO_ESTADO, "resuelto_en": ahora})
         else:
-            _base.nc("PATCH", _tabla(), body={"Id": fila["Id"], "resuelto_en": ahora})
+            _base.nc("PATCH", _tabla(), body={"Id": fila["Id"], "clave": PASO_ORIGEN, "resuelto_en": ahora})
     except Exception as e:  # noqa: BLE001
         print(f"[warn] resolver: no se pudo anotar la pasada de Lucy ({type(e).__name__})")
 

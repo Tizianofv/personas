@@ -249,8 +249,13 @@ class Servidor:
         return next(f for f in self.doble.tablas[T_BANDEJA] if f["Id"] == Id)
 
     def escrituras(self):
-        """Los pedidos al doble que no son lecturas."""
-        return [p for p in self.doble.pedidos if p["metodo"] != "GET"]
+        """Los pedidos al doble que no son lecturas, sin la hora de la última pasada de Lucy (`personas_resolver.anotar_paso`), que se
+        apunta al pedir `decisiones` y no es un dato de nadie (`test_por_resolver_pantalla.Paso` mira que se apunte)."""
+        return [p for p in self.doble.pedidos if p["metodo"] != "GET" and not es_el_paso(p)]
+
+
+def es_el_paso(pedido):
+    return isinstance(pedido.get("cuerpo"), dict) and pedido["cuerpo"].get("clave") == "lucy-paso"
 
 
 def llave_de(cuerpo, tipo, fichas):

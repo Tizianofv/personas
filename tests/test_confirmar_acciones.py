@@ -29,6 +29,8 @@ ESCRITURAS = [
     ('encodeURIComponent(f.ficha) + "/devolver"', None, "devolver desde Borradas: sin pregunta, como hoy"),
     ('"/unir/deshacer"', "¿Deshacer la unión?", "deshacer un aviso: la pregunta antes de escribir"),
     ('"/por-resolver/"', None, "resolver o reabrir un aviso: sin pregunta, como hoy"),
+    ('PR + "/decidir"', None, "«Por resolver»: decidir un caso es de un toque (maqueta); el cambio de teléfono pregunta con el 409 del servidor"),
+    ('PR + "/deshacer"', None, "«Por resolver»: deshacer es de un toque; una unión pregunta antes en quien lo llama (`u.preg`)"),
     ('API, { method: "POST", body: JSON.stringify({ cambios', None, "crear persona nueva: sin pregunta, como hoy"),
     ('api(ruta, { method: "POST"', None, "escritor común de unir, terminar y deshacer (accion): la pregunta va en quien lo llama (ACCIONES)"),
 ]
@@ -51,7 +53,7 @@ class Escrituras(unittest.TestCase):
     def test_ac1_cada_post_del_js_esta_clasificado(self):
         t = _texto()
         sitios = [m.start() for m in re.finditer(r'method:\s*"POST"', t)]
-        self.assertEqual(len(sitios), 10, "cambió la cantidad de escrituras POST: clasificarla aquí antes de seguir")
+        self.assertEqual(len(sitios), 12, "cambió la cantidad de escrituras POST: clasificarla aquí antes de seguir")
         for frag, _marca, motivo in ESCRITURAS:
             self.assertGreaterEqual(t.count(frag), 1, "no aparece la escritura «%s» (%s)" % (frag, motivo))
         # Cada POST cae cerca de un fragmento conocido (dentro de 400 letras antes de `method: "POST"`).

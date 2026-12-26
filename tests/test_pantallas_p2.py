@@ -330,7 +330,7 @@ class Js(unittest.TestCase):
 
     def test_j1b_solo_llama_a_rutas_de_ui(self):
         rutas = set(re.findall(r'"(/ui/api/[^"]*)"', self.js))
-        self.assertEqual(rutas, {"/ui/api/yo", "/ui/api/portal-personas"}, rutas)
+        self.assertEqual(rutas, {"/ui/api/yo", "/ui/api/portal-personas", "/ui/api/por-resolver"}, rutas)
         self.assertIn("borrar_fichas", self.js)
         self.assertIn("/borrar/revisar", self.js)
         self.assertIn("Sí, borrar", self.js)

@@ -132,8 +132,12 @@ class Pantalla(unittest.TestCase):
 
     def test_j4_por_resolver_dice_una_visita(self):
         fichas = [{"id": n, "nombre": "F%d" % n, "visitas": v, "telefono": "", "correo": ""} for n, v in enumerate((1, 2, 0, "1", None, ""), 1)]
-        d = {"ok": True, "abiertos": [{"clave": "c", "fichas": fichas}], "resueltos": [], "renglones": [], "por_resolver": []}
-        t = ub.correr("", ub.rutas(**{"GET " + ub.UI + "/por-resolver": [200, d]}), ruta="/personas/por-resolver")["texto"]
+        d = {"ok": True, "resueltos": [], "abiertos": [], "avisos_puerta": []}
+        c = {"caso": "c", "version": "v", "tipo": "fichas", "lucy": {"puede": False, "por_que": "sin_clasificar"}, "dejado": None,
+             "fichas": fichas, "asuntos": [{"asunto": "otro", "id": "otro"}]}
+        rutas = {"GET " + ub.UI + "/por-resolver": [200, d], "GET /ui/api/por-resolver/resueltas": [200, {"ok": True, "resueltas": []}],
+                 "GET /ui/api/por-resolver/casos": [200, {"ok": True, "total": {"casos": 1}, "casos": [c], "etiquetas": {}}]}
+        t = ub.correr("", ub.rutas(**rutas), ruta="/personas/por-resolver")["texto"]
         self.assertEqual(t.count("1 visita"), 2, t)
         self.assertNotIn("1 visitas", t)
         for n in ("2 visitas", "0 visitas"):

@@ -164,7 +164,7 @@ class TestClasificacion(unittest.TestCase):
             self.assertEqual(E.llave_de(cuerpo, "otro_valor", (1,))["clase"], "cubierto")
 
     def test_C3_decisiones_no_escribe_ni_ensucia_el_registro(self):
-        self.assertEqual([p for p in self.pedidos if p["metodo"] != "GET"], [])
+        self.assertEqual([p for p in self.pedidos if p["metodo"] != "GET" and not E.es_el_paso(p)], [])
         for linea in self.registro.splitlines():
             self.assertRegex(linea, r"^\[POR-RESOLVER\] ruta=decisiones codigo=200 ms=\d+$")
         self.assertEqual(len(self.registro.splitlines()), 1)
@@ -454,7 +454,7 @@ class TestCompletar(unittest.TestCase):
 
     def _escrituras_reales(self, s):
         """Las escrituras que salieron al doble, como (tabla, método, cuerpo): lo que `contar` tiene que haber dicho."""
-        return [{"tabla": p["ruta"].split("/")[4], "metodo": p["metodo"], "cuerpo": p["cuerpo"]} for p in s.doble.pedidos if p["metodo"] != "GET"]
+        return [{"tabla": p["ruta"].split("/")[4], "metodo": p["metodo"], "cuerpo": p["cuerpo"]} for p in s.escrituras()]
 
     def test_K1_cierre_real_nombre_notas_y_filas(self):
         with E.Servidor() as s:
@@ -588,7 +588,7 @@ class TestCompletarSoloAviso(unittest.TestCase):
             self.assertEqual(next(f for f in s.doble.tablas[doble_nocodb.T_PERSONAS] if f["Id"] == 2)["nombre"], "Luis")
             codigo, r = s.post(E.RUTA_CERRAR, {"decision": d["decision"], "version": d["version"], "accion": "completar", "quien_pidio": "Tiziano"})
             self.assertEqual((codigo, r["estado"]), (200, "cerrada"), r)
-            reales = [{"tabla": p["ruta"].split("/")[4], "metodo": p["metodo"], "cuerpo": p["cuerpo"]} for p in s.doble.pedidos if p["metodo"] != "GET"]
+            reales = [{"tabla": p["ruta"].split("/")[4], "metodo": p["metodo"], "cuerpo": p["cuerpo"]} for p in s.escrituras()]
             self.assertEqual(len(reales), c["escribiria"])
             self.assertEqual(por_resolver._huella(reales), c["huella"])
 
