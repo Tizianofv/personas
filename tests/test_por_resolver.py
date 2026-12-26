@@ -40,6 +40,7 @@ import personas  # noqa: E402
 import personas_entrada  # noqa: E402
 import personas_equipo  # noqa: E402
 import personas_por_resolver as por_resolver  # noqa: E402
+import personas_resolver  # noqa: E402
 import doble_nocodb  # noqa: E402
 import pg_prueba  # noqa: E402
 
@@ -66,7 +67,7 @@ def _llaves_del_programa():
 def _rutas_post_del_programa():
     texto = "".join(p.read_text(encoding="utf-8") for p in sorted(RAIZ.glob("*.py")) if p.name != "personas_por_resolver.py")
     rutas = set(re.findall(r'"(/api/servicio/personas/[a-z0-9/_-]+)"', texto))
-    return sorted(r for r in rutas if r not in (E.RUTA_DECISIONES, E.RUTA_CERRAR))
+    return sorted(r for r in rutas if r not in (E.RUTA_DECISIONES, E.RUTA_CERRAR) + personas_resolver.RUTAS)
 
 
 def _pedidos_de_lectura_de_bandeja(s):
@@ -76,7 +77,7 @@ def _pedidos_de_lectura_de_bandeja(s):
 class TestLlave(unittest.TestCase):
     def test_L1_variable_vacia_503_y_sin_nocodb(self):
         with E.Servidor(llave="") as s:
-            for ruta in (E.RUTA_DECISIONES, E.RUTA_CERRAR):
+            for ruta in (E.RUTA_DECISIONES, E.RUTA_CERRAR) + personas_resolver.RUTAS:
                 for cab in ({}, {E.CABECERA: ""}, {E.CABECERA: "cualquier-cosa"}):
                     with self.subTest(ruta=ruta, cab=cab):
                         codigo, _ = s.post(ruta, {}, cabeceras=cab)
@@ -89,7 +90,7 @@ class TestLlave(unittest.TestCase):
         self.assertGreaterEqual(len(ajenas), 6, "no se encontraron las otras llaves del programa")
         with E.Servidor(entorno_extra=entorno) as s:
             malas = [{}, {E.CABECERA: ""}, {E.CABECERA: "mala"}, {E.CABECERA: E.LLAVE + "x"}, {E.CABECERA: E.LLAVE[:-1]}] + [{E.CABECERA: a} for a in ajenas]
-            for ruta in (E.RUTA_DECISIONES, E.RUTA_CERRAR):
+            for ruta in (E.RUTA_DECISIONES, E.RUTA_CERRAR) + personas_resolver.RUTAS:
                 for cab in malas:
                     for crudo in (b"{}", b"esto no es json"):
                         with self.subTest(ruta=ruta, cab=list(cab.values()), crudo=crudo):

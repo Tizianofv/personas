@@ -14,10 +14,14 @@ casan o nacen, también si no hay nada que cambiar. `personas.google_visto` guar
 tenía la última vez: así se sabe CUÁL lado se corrigió.
   · Teléfono y correo: el lado que se corrigió o sumó un valor lo pasa al otro. Si los dos cambiaron distinto, si se quitó un
     valor sin poner otro, si no cabe o si es de otra ficha, no se cambia nada y lo decide una persona.
-  · Nombre: no se cambia solo (solo se llena el que está vacío). Si los dos nombres pueden ser de PERSONAS DISTINTAS
-    (`_otra_persona`), aunque compartan el número o el correo, no se enlazan y, si ya lo estaban, nada pasa de un lado al otro:
-    lo decide una persona en «Por resolver», con un solo aviso. El mismo nombre escrito distinto (acentos, mayúsculas, corto y
-    completo) sigue solo.
+  · Nombre: el que está vacío se llena. Si en UN solo lado alguien lo corrigió desde la última vuelta y lo escrito es el mismo
+    nombre (`nombres.es_correccion`), pasa al otro lado, y el anterior queda en las notas de la ficha. Si el nuevo parece de
+    otra persona, o los dos cambiaron distinto, no se cambia ninguno y queda un aviso en «Por resolver». Dos nombres que ya
+    eran distintos y nadie tocó se quedan como están. Si pueden ser de PERSONAS DISTINTAS (`_otra_persona`), aunque compartan
+    el número o el correo, no se enlazan y, si ya lo estaban, nada pasa de un lado al otro. El mismo nombre escrito distinto
+    (la regla 1 de `nombres.relacion`) sigue solo.
+  · Lo que se resuelve en «Por resolver» (`personas_resolver`) deja en `google_visto` una ORDEN (`poner`): la vuelta la cumple
+    (enlaza si hace falta y escribe el nombre en Google, guardando antes el que había) y la repite hasta que Google confirme.
   · La primera vez (sin huella) solo se llenan casillas vacías y se agregan a Google los correos que le faltan.
   · Una ficha quitada no renace y una unida lleva a la que quedó. No se borra nada: ni un contacto por una ficha quitada, ni una
     ficha por un contacto borrado.
@@ -43,8 +47,9 @@ import urllib.parse
 import urllib.request
 
 import base
+import nombres
 import personas
-import personas_por_resolver
+import personas_resolver
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_CONTACTOS_URL = "https://people.googleapis.com/v1/people/me/connections"
@@ -55,6 +60,9 @@ VARIABLE_REFRESCO = "GOOGLE_CONTACTOS_REFRESH_TOKEN"
 VARIABLES = (VARIABLE_ID, VARIABLE_SECRETO, VARIABLE_REFRESCO)
 # Solo estos campos: lo demás de la libreta no se pide y no se guarda.
 CAMPOS_PERSONA = "names,phoneNumbers,emailAddresses,metadata"   # `metadata` trae el etag de cada contacto (P4 lo necesita)
+# Lo que `updateContact` acepta escribir de un nombre (`displayName` lo calcula Google).
+_CAMPOS_DE_NOMBRE = ("honorificPrefix", "givenName", "middleName", "familyName", "honorificSuffix", "phoneticGivenName",
+                     "phoneticMiddleName", "phoneticFamilyName", "unstructuredName")
 TAMANO_PAGINA = 1000        # máximo que acepta la People API para `pageSize`
 MAX_PAGINAS = 1000          # frontera de seguridad: una libreta de más de 1 000 000 de contactos no es esta
 
@@ -154,10 +162,19 @@ def _persona(p):
         k = personas.clave_correo(c.get("value")) if isinstance(c, dict) else None
         if k:
             correos.append(k)
+    nombres_crudos = []
+    for n in (p.get("names") or []):
+        if not isinstance(n, dict):
+            continue
+        d = {k: v for k, v in n.items() if k in _CAMPOS_DE_NOMBRE and v}
+        if not d and str(n.get("displayName") or "").strip():
+            d = {"givenName": str(n["displayName"]).strip()}
+        if d:
+            nombres_crudos.append(d)
     md = p.get("metadata") if isinstance(p.get("metadata"), dict) else {}
     antes = [a for a in (md.get("previousResourceNames") or []) if isinstance(a, str)]
     return {"nombre": nombre, "telefonos": telefonos, "correos": correos, "rn": rn, "antes": antes,
-            "fuente": _fuente_de_contacto(p), "correos_crudos": crudos,
+            "fuente": _fuente_de_contacto(p), "correos_crudos": crudos, "nombres_crudos": nombres_crudos,
             "telefonos_crudos": [t for t in (p.get("phoneNumbers") or []) if isinstance(t, dict)]}
 
 
@@ -241,15 +258,14 @@ def _nombre_distinto(nombre_google, ficha):
 
 
 def _otra_persona(a, b):
-    """¿Estos dos nombres pueden ser de personas distintas? Con uno vacío no hay dos nombres que comparar. La regla es la que
-    Personas ya usa en «Por resolver» (`personas_por_resolver._palabras`: sin tildes ni mayúsculas, y todas las palabras de uno
-    están en el otro). Más estricta en la duda: el corto y el completo tienen además que empezar por la misma palabra, así
-    «Carlos» no es «Mamá de Carlos» ni «Díaz» es «Rosa Díaz». No reconoce un parentesco escrito DESPUÉS del nombre."""
-    pa, pb = personas_por_resolver._palabras(a), personas_por_resolver._palabras(b)
+    """¿El nombre `a` (el de Google) y `b` (el de la ficha) pueden ser de personas distintas? Con uno vacío no hay dos nombres que
+    comparar. La comparación es la de «Por resolver» (`nombres`): sin emojis, símbolos, tildes ni mayúsculas, y las palabras de uno
+    dentro del otro. Más estricta en la duda, como antes: el corto y el completo tienen además que empezar por la misma palabra, así
+    «Carlos» no es «Mamá de Carlos» ni «Díaz» es «Rosa Díaz» (por aquí pasan teléfonos y correos)."""
+    pa, pb = nombres.palabras(a), nombres.palabras(b)
     if not pa or not pb or pa == pb:
         return False
-    empiezan_igual = personas.clave_nombre(a).split()[0] == personas.clave_nombre(b).split()[0]
-    return not ((pa <= pb or pb <= pa) and empiezan_igual)
+    return not ((pa <= pb or pb <= pa) and nombres.clave(a).split()[0] == nombres.clave(b).split()[0])
 
 
 def _de_otra_persona(nombre_google, nombres_de_la_ficha):
@@ -439,8 +455,17 @@ def _huella(valor):
 
 
 def _huellas(lado):
-    return {"n": _huella(personas.clave_nombre(lado["nombre"])), "t": sorted({_huella(v) for v in lado["telefonos"]}),
+    return {"n": _huella(personas.clave_nombre(lado["nombre"])), "x": _huella(nombres.visible(lado["nombre"])),
+            "t": sorted({_huella(v) for v in lado["telefonos"]}),
             "c": sorted({_huella(v) for v in lado["correos"]})}
+
+
+def _nombre_cambio(actual, visto):
+    """¿Alguien cambió este nombre desde la última vuelta? Con la huella exacta (`x`: tildes y mayúsculas cuentan, los emojis no);
+    un par visto antes de guardarla se compara con la de siempre (`n`)."""
+    if "x" in visto:
+        return _huella(nombres.visible(actual)) != visto["x"]
+    return bool(visto.get("n")) and _huella(personas.clave_nombre(actual)) != visto["n"]
 
 
 def _lado(x, clase):
@@ -471,9 +496,9 @@ def _cambiar_lista(crudos, clase, quitar, agregar):
     return [e for e in crudos if norma(e.get("value")) not in quitar] + [{"value": v} for v in agregar]
 
 
-def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nombres):
+def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nombres_de_la_ficha):
     """Lo que hay que hacer con una ficha viva `f` y su contacto `c`. `viejas` = claves que la ficha tuvo y una persona quitó
-    (no se le vuelven a poner). `por_clave_g` = `{(clase, clave): {rn}}` de la libreta. `nombres` = los de la ficha."""
+    (no se le vuelven a poner). `por_clave_g` = `{(clase, clave): {rn}}` de la libreta. `nombres_de_la_ficha` = el suyo y los que juntó una unión."""
     fuerte, cruda, correo = indices
     fid, F, G = f["Id"], contacto_de_ficha(f), c
     primera = visto.get("id") not in [c["rn"], *c["antes"]]          # Google pudo cambiarle el id al unir contactos
@@ -492,7 +517,36 @@ def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nom
 
     nf, ng = personas.clave_nombre(F["nombre"]), personas.clave_nombre(G["nombre"])
     bf, bg = (visto.get("f") or {}), (visto.get("g") or {})
-    if _de_otra_persona(G["nombre"], nombres):
+    vf, vg = nombres.visible(F["nombre"]), nombres.visible(G["nombre"])
+    # La orden de «Por resolver». Si después de darla alguien cambió el nombre de la ficha, ya no vale.
+    orden = visto.get("poner") if isinstance(visto.get("poner"), dict) else None
+    accion["orden_vista"] = visto.get("poner")
+    if orden and not orden.get("restaurar") and orden.get("h") != _huella(vf):
+        orden = None
+    accion["orden"] = orden
+    if orden and orden.get("restaurar"):           # deshacer: Google vuelve a tener lo que tenía; en la ficha no se toca nada
+        antes_g = orden["restaurar"]
+        if orden.get("puesto") and _huella(vg) != orden["puesto"]:       # alguien lo cambió en Google después: no se pisa
+            accion["no_se_toco"] = True
+            accion["visto"] = dict({k: v for k, v in visto.items() if k != "poner"}, id=c["rn"], f=_huellas(F), g=_huellas(G))
+            return accion
+        accion["google"] = {k: antes_g[k] for k in ("names", "phoneNumbers", "emailAddresses") if k in antes_g}
+        vuelto = _persona(dict(accion["google"], names=[{"displayName": antes_g.get("nombre") or ""}]))
+        despues = {"nombre": antes_g.get("nombre") or "",
+                   "telefonos": vuelto["telefonos"] if "phoneNumbers" in antes_g else G["telefonos"],
+                   "correos": vuelto["correos"] if "emailAddresses" in antes_g else G["correos"]}
+        accion["visto"] = dict({k: v for k, v in visto.items() if k != "poner"}, id=c["rn"], f=_huellas(F), g=_huellas(despues))
+        return accion
+    direccion, sin_pasar = None, False
+    if not primera and not orden and vf and vg and vf != vg:
+        cf, cg = _nombre_cambio(F["nombre"], bf), _nombre_cambio(G["nombre"], bg)
+        if cf and not cg and nombres.es_correccion(F["nombre"], G["nombre"]):
+            direccion = "g"
+        elif cg and not cf and nombres.es_correccion(G["nombre"], F["nombre"]):
+            direccion = "f"
+        else:
+            sin_pasar = cf or cg
+    if not orden and not direccion and _de_otra_persona(G["nombre"], nombres_de_la_ficha):
         # Ya estaban enlazados y ahora los nombres son de personas distintas: nada pasa de un lado al otro. `visto` no se
         # toca: cuando una persona los deje con el mismo nombre, se compara con lo que había antes.
         motivos.append("nombre_distinto")
@@ -500,7 +554,17 @@ def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nom
         accion["visto"] = dict(visto)
         accion["contacto_del_aviso"] = _solo_nombre(c)
         return accion
-    if nf != ng:
+    if sin_pasar:
+        motivos.append("nombre_distinto")
+        accion["avisos"].append("google_distinto")
+    if orden or direccion == "g":
+        if F["nombre"] and F["nombre"] != G["nombre"]:
+            accion["google"]["names"] = [{"givenName": F["nombre"]}]
+        if direccion == "g":
+            accion["google_decia"] = G["nombre"]
+    elif direccion == "f":
+        celdas["nombre"] = vg
+    elif nf != ng and not sin_pasar:
         if not nf and (primera or not bf.get("n")):
             celdas["nombre"] = G["nombre"]
         elif not ng and (primera or not bg.get("n")):
@@ -568,12 +632,12 @@ def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nom
 
     # Cómo quedan los dos lados si todo se hace: esas huellas se guardan.
     despues_f = contacto_de_ficha(dict(f, **celdas))
-    despues_g = {"nombre": G["nombre"] or (F["nombre"] if "names" in accion["google"] else "")}
+    despues_g = {"nombre": F["nombre"] if "names" in accion["google"] else G["nombre"]}
     for clase, campo in (("t", "telefonos"), ("c", "correos")):
         despues_g[campo] = [v for v in G[campo] if v not in accion["quita"][clase]] + accion["suma"][clase]
     visto_f = _huellas(despues_f)
     visto_f["c"] = sorted(set(visto_f["c"]) - {_huella(v) for v in accion["en_espera"]})
-    accion["visto"] = dict(visto, id=c["rn"], f=visto_f, g=_huellas(despues_g))
+    accion["visto"] = dict({k: v for k, v in visto.items() if k != "poner"}, id=c["rn"], f=visto_f, g=_huellas(despues_g))
     return accion
 
 
@@ -721,6 +785,9 @@ def planificar(contactos, fichas, historia, ids_aviso):
         nf = personas.clave_nombre(vivas[fid].get("nombre"))
         lista.sort(key=lambda c: (personas.clave_nombre(c["nombre"]) != nf, c["rn"]))
         mios = [c for c in lista if not _de_otra_persona(c["nombre"], nombres_de(fid))]
+        orden = leer_visto(vivas[fid].get(personas.CAMPO_GOOGLE_VISTO)).get("poner")
+        if not mios and isinstance(orden, dict):     # alguien resolvió que sí es esta ficha
+            mios = [c for c in lista if _huella(nombres.clave(c["nombre"])) == orden.get("con")] or (lista if len(lista) == 1 else [])
         if not mios:                               # comparten número o correo y el nombre es de otra persona: no se enlaza
             contar_en(personas_dec, "nombre_distinto")
             avisos_sueltos.append(("google_distinto", fid, None, _solo_nombre(lista[0])))
@@ -905,6 +972,10 @@ def _escribir_ficha(recibir, p):
 
     dato = {"origen": ORIGEN, "pantalla": True, "ficha_id": p["fid"]}
     dato.update({_ENTRADA_DE_CASILLA[col]: v for col, v in p["celdas"].items()})
+    nombre_antes = str(antes.get("nombre") or "").strip()
+    if "nombre" in p["celdas"] and nombre_antes:            # nada se borra: el nombre anterior queda en las notas
+        notas = personas_resolver.notas_de(p["fid"])
+        dato["otros"] = {"notas": personas_resolver.con_linea(notas, "nombre corregido en Google Contactos; antes: «%s»." % nombre_antes)}
     return recibir(dato, antes_de_escribir=sigue_igual).get("estado") == "aplicado"
 
 
@@ -919,6 +990,24 @@ def _enlazar_nueva(enlazar, fid, contacto_rn, ficha, contacto, otros=()):
     if otros:
         visto["o"] = sorted(otros)
     return enlazar(fid, contacto_rn, visto=_texto_de_visto(visto))
+
+
+def _anotar_lo_de_google(recibir, p):
+    """Antes de pisar en Google un nombre que una persona había puesto, se deja en las notas de la ficha. True si quedó."""
+    try:
+        notas = personas_resolver.notas_de(p["fid"])
+    except Exception:  # noqa: BLE001
+        return False
+    linea = "nombre corregido en Personas y pasado a Google Contactos; Google decía: «%s»." % p["google_decia"]
+    if linea in notas:
+        return True
+    dato = {"origen": ORIGEN, "pantalla": True, "ficha_id": p["fid"], "otros": {"notas": personas_resolver.con_linea(notas, linea)}}
+    return recibir(dato).get("estado") == "aplicado"
+
+
+def _orden(vista):
+    """La orden que el plan vio, para que `enlazar` no pise una dada después."""
+    return {} if vista is None else {"orden_vista": vista}
 
 
 def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRITURAS):
@@ -949,6 +1038,45 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
         if e.codigo != 400 or seguidos[0] >= ERRORES_SEGUIDOS_MAX:
             out["parada"] = "%s:%s" % (e.etapa, e.codigo)
 
+    def cambiar_contacto(p):
+        """El cambio del contacto de un par. True solo si Google lo confirmó."""
+        fuente = p["contacto"].get("fuente") or {}
+        if not fuente or out["parada"] not in (None, "tope") or not cupo():
+            return False
+        cuerpo = dict(p["google"], metadata={"sources": [{k: fuente[k] for k in ("type", "id", "etag")}]})
+        url = GOOGLE_ACTUALIZAR_URL.format(rn=p["rn"]) + "?" + urllib.parse.urlencode(
+            {"updatePersonFields": ",".join(sorted(p["google"])), "personFields": CAMPOS_ESCRITURA})
+        try:
+            r = _con_reintentos(lambda: pedir_json(url, cuerpo, "PATCH", cab), esperar)
+        except ErrorGoogle as e:
+            fallo_google(e)
+            return False
+        ok = isinstance(r, dict) and r.get("resourceName") == p["rn"]
+        out["contactos_cambiados"] += ok
+        seguidos[0] = 0
+        return ok
+
+    def cumplir_orden(p):
+        """La orden de «Por resolver»: con el candado de «Por resolver» (para que no se deshaga a la mitad), se mira que siga
+        vigente, se guarda en el caso lo que Google tenía y solo entonces se escribe."""
+        with personas._POR_RESOLVER_LOCK:
+            try:
+                if not personas_resolver.orden_vigente(p["fid"], p["orden"]):
+                    return False
+                llenado = {col: v for col, v in p["celdas"].items() if not str(p["antes_celdas"].get(col) or "").strip()}
+                if not personas_resolver.antes_de_google(p["orden"], p["contacto"], p["google"], llenado):
+                    return False
+            except Exception as e:  # noqa: BLE001
+                print(f"[warn] contactos de Google: no se pudo leer o guardar el caso ({type(e).__name__})")
+                return False
+            if p["google"] and not cambiar_contacto(p):
+                return False
+            try:
+                return personas_resolver.google_cumplido(p["orden"], p.get("no_se_toco", False))
+            except Exception as e:  # noqa: BLE001
+                print(f"[warn] contactos de Google: no se pudo apuntar en el caso ({type(e).__name__})")
+                return False
+
     for p in plan["pares"]:
         ok = all([aviso(t, p["fid"], None, p.get("contacto_del_aviso") or p["contacto"]) for t in dict.fromkeys(p["avisos"])])
         if p["celdas"]:
@@ -958,22 +1086,10 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
                 out["fichas_cambiadas"] += 1
             else:
                 ok = False
-        if p["google"] and ok:
-            fuente = p["contacto"].get("fuente") or {}
-            if not fuente or out["parada"] not in (None, "tope") or not cupo():
-                ok = False
-            else:
-                cuerpo = dict(p["google"], metadata={"sources": [{k: fuente[k] for k in ("type", "id", "etag")}]})
-                url = GOOGLE_ACTUALIZAR_URL.format(rn=p["rn"]) + "?" + urllib.parse.urlencode(
-                    {"updatePersonFields": ",".join(sorted(p["google"])), "personFields": CAMPOS_ESCRITURA})
-                try:
-                    r = _con_reintentos(lambda: pedir_json(url, cuerpo, "PATCH", cab), esperar)
-                    ok = isinstance(r, dict) and r.get("resourceName") == p["rn"]
-                    out["contactos_cambiados"] += ok
-                    seguidos[0] = 0
-                except ErrorGoogle as e:
-                    ok = False
-                    fallo_google(e)
+        if p.get("orden"):
+            ok = ok and cumplir_orden(p)
+        elif p["google"] and ok:
+            ok = (not p.get("google_decia") or _anotar_lo_de_google(recibir, p)) and cambiar_contacto(p)
         if not ok:
             out["sin_hacer"] += 1
         # El enlace se guarda aunque algo haya fallado (sin él, corregir después duplicaría); la huella, solo con todo hecho.
@@ -982,7 +1098,7 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
         texto = _texto_de_visto(visto) if visto is not None else None
         nuevo = p["rn"] if p["columna"] else None
         if nuevo is not None or texto is not None:
-            if enlazar(p["fid"], nuevo, visto=texto, reemplaza=p["reemplaza"]):
+            if enlazar(p["fid"], nuevo, visto=texto, reemplaza=p["reemplaza"], **_orden(p.get("orden_vista"))):
                 out["enlazadas"] += p["enlazar"]
             else:
                 out["sin_hacer"] += 1
@@ -990,7 +1106,8 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
     for tipo, fid, otra, contacto in plan["avisos"]:
         aviso(tipo, fid, otra, contacto)
     for fid, otros in plan["notas"].items():
-        enlazar(fid, None, visto=_texto_de_visto(dict(plan["vistos"].get(fid, {}), o=otros)))
+        previo = plan["vistos"].get(fid, {})
+        enlazar(fid, None, visto=_texto_de_visto(dict(previo, o=otros)), **_orden(previo.get("poner")))
 
     for x in plan["crear_fichas"]:
         if not cupo():

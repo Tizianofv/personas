@@ -11,11 +11,12 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        `unida_a` (número o null) y `quitada_el` (fecha o null). Sin el parámetro (o con `fuera=0`), la respuesta es la de siempre.
        Otro valor, o más de uno: 400 sin leer NocoDB (`fuera_de_la_consulta`).
   POST /api/servicio/personas/por-resolver/decisiones y /cerrar  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): las filas por_resolver para Lucy
+  POST /api/servicio/personas/por-resolver/casos, /resolver, /deshacer y /resueltas  misma llave (CONTRATO.md de fichas-por-resolver-lucy)
   (`personas_por_resolver.py`).
   POST /api/servicio/personas/lucy/buscar  {"q", "limite": 1 a 20}  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): la misma búsqueda
        que `/buscar` (`buscar_para_lucy`), tope 20; cada ficha trae todas las columnas de la tabla MENOS las de la marca de equipo, con `Id`.
   POST /api/servicio/personas/lucy/fichas-por-id  {"ids": [...]}  misma llave: la ficha con todas las columnas de la tabla MENOS las de equipo, y `estado` (`nombres_para_lucy`); «no_existe»
-       si el id no existe; 502 si no se pudo leer. Con esa llave se abren solo estas cuatro rutas de Lucy: estas dos y `por-resolver/decisiones` y `por-resolver/cerrar`.
+       si el id no existe; 502 si no se pudo leer. Con esa llave se abren solo las rutas de Lucy: estas dos, las cuatro de `por-resolver` de arriba y `por-resolver/decisiones` y `por-resolver/cerrar`.
   POST /api/servicio/personas/proyectos/buscar  cabecera X-Personas-Proyectos-Llave (PERSONAS_PROYECTOS_LLAVE). Es la búsqueda de la
        página de Proyectos: mismo pedido y misma regla que `/buscar`, pero la respuesta trae solo {id, nombre}. Variable vacía: 503.
        Ni la llave de Registro abre esta ruta ni la de Proyectos abre las de Registro.
@@ -146,6 +147,7 @@ import personas_pagina
 import personas_portal_escritura
 import personas_portal_lectura
 import personas_por_resolver
+import personas_resolver
 import personas_proveedores
 import personas_reconocimiento
 import personas_servicio_rutas
@@ -233,10 +235,14 @@ TEXTOS_RUTA = "/api/servicio/personas/textos"
 CABECERA_TEXTOS_LLAVE = "X-Personas-Portal-Llave"
 ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar en Personas"}
 # Las filas `por_resolver` para Lucy (pieza 1 de `disenos/fichas-por-resolver-lucy`, 10-dic-2026): llave PROPIA (`PERSONAS_LUCY_LLAVE`, cabecera
-# `X-Personas-Lucy-Llave`) que abre SOLO estas cuatro rutas: `por-resolver/decisiones`, `por-resolver/cerrar` (`personas_por_resolver.py`) y `lucy/buscar` y `lucy/fichas-por-id`; ninguna otra llave las abre ni ella abre otras. Variable
+# `X-Personas-Lucy-Llave`) que abre SOLO estas rutas: `por-resolver/{casos,resolver,deshacer,resueltas}` (`personas_resolver.py`), `por-resolver/decisiones`, `por-resolver/cerrar` (`personas_por_resolver.py`) y `lucy/buscar` y `lucy/fichas-por-id`; ninguna otra llave las abre ni ella abre otras. Variable
 # vacía: 503, y no se lee NocoDB. Llave mala o ausente: 401, y el cuerpo no se lee.
 LLAVE_PERSONAS_LUCY = os.environ.get("PERSONAS_LUCY_LLAVE", "").strip()
-POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR)
+POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR) + personas_resolver.RUTAS
+# Lo mismo para el panel (pieza 4), detrás de la cookie y no de la llave: decide la persona, con su nombre.
+UI_RESOLVER_LECTURAS = {"/ui/api/por-resolver/casos": personas_resolver.casos, "/ui/api/por-resolver/resueltas": personas_resolver.resueltas}
+UI_RESOLVER_ESCRITURAS = {"/ui/api/por-resolver/decidir": personas_resolver.resolver,
+                          "/ui/api/por-resolver/deshacer": personas_resolver.deshacer}
 ERROR_LUCY_SIN_LLAVE = {"ok": False, "error": "llave de Lucy sin configurar en Personas"}
 # Lo que Lucy pide a Personas (cierra NocoDB para Lucy): la búsqueda y la ficha por id. Las dos con `PERSONAS_LUCY_LLAVE`, nada más.
 LUCY_BUSCAR_RUTA = "/api/servicio/personas/lucy/buscar"
@@ -448,7 +454,12 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == personas_pagina.UI_YO and not escribe:
             return self._enviar(200, {"permisos": [p for p in personas_pagina.PERMISOS_CONOCIDOS if p in (yo.get("permisos") or [])]})
         interna = ruta[len(personas_pagina.UI_PREFIJO):]
-        if escribe:
+        resolver = (UI_RESOLVER_ESCRITURAS if escribe else UI_RESOLVER_LECTURAS).get(ruta)
+        if resolver is not None and not escribe:
+            return self._enviar(*resolver({}))
+        if resolver is not None:
+            entrada, permitidas = (None, (ruta, None, True), ()), (ruta,)
+        elif escribe:
             entrada = _portal_entrada(interna, PORTAL_ESCRITURA)
             permitidas = personas_pagina.UI_ESCRITURAS
         else:
@@ -471,6 +482,12 @@ class Manejador(BaseHTTPRequestHandler):
         if largo > UI_CUERPO_MAX:
             return self._enviar(413, {"error": "el pedido es demasiado grande"})
         crudo = self.rfile.read(largo) if largo else b""
+        if resolver is not None:
+            try:
+                pedido = json.loads(crudo.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                pedido = None
+            return self._enviar(*resolver(pedido, persona=quien))
         codigo, cuerpo = personas_portal_escritura.responder(nombre, interna, grupos, crudo, quien)
         return self._enviar(codigo, cuerpo)
 
@@ -543,10 +560,14 @@ class Manejador(BaseHTTPRequestHandler):
             codigo, cuerpo = 503, ERROR_LUCY_SIN_LLAVE
         elif not lucy_llave_valida(self.headers.get(personas_por_resolver.CABECERA_LLAVE), LLAVE_PERSONAS_LUCY):
             codigo, cuerpo = 401, ERROR_LLAVE
-        elif ruta == personas_por_resolver.RUTA_DECISIONES:
-            codigo, cuerpo = personas_por_resolver.decisiones(self._pedido())
         else:
-            codigo, cuerpo = personas_por_resolver.cerrar(self._pedido())
+            hacer = {personas_por_resolver.RUTA_DECISIONES: personas_por_resolver.decisiones,
+                     personas_por_resolver.RUTA_CERRAR: personas_por_resolver.cerrar,
+                     personas_resolver.RUTA_CASOS: personas_resolver.casos,
+                     personas_resolver.RUTA_RESOLVER: personas_resolver.resolver,
+                     personas_resolver.RUTA_DESHACER: personas_resolver.deshacer,
+                     personas_resolver.RUTA_RESUELTAS: personas_resolver.resueltas}[ruta]
+            codigo, cuerpo = hacer(self._pedido())
         ms = int((time.monotonic() - inicio) * 1000)
         print("[POR-RESOLVER] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)

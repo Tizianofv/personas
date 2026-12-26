@@ -18,6 +18,7 @@ sys.path.insert(0, str(RAIZ))
 import personas_equipo  # noqa: E402
 import personas_pagina  # noqa: E402
 import personas_por_resolver  # noqa: E402
+import personas_resolver  # noqa: E402
 import personas_proveedores  # noqa: E402
 import personas_reconocimiento  # noqa: E402
 import servidor  # noqa: E402
@@ -47,6 +48,7 @@ def rutas_con_llave():
     for ruta in (list(servidor.POR_RESOLVER_RUTAS) + list(servidor.LUCY_SERVICIO_RUTAS) + list(personas_reconocimiento.RUTAS)
                  + list(servidor.NATALIA_ESCRITURA_RUTAS)):
         rutas.add(("POST", ruta))
+    rutas |= {("GET", r) for r in servidor.UI_RESOLVER_LECTURAS} | {("POST", r) for r in servidor.UI_RESOLVER_ESCRITURAS}
     rutas.add(("GET", personas_proveedores.RUTA))
     rutas.add(("POST", fin._concreta(personas_proveedores.RUTA_PRECIO.replace(r"\d{1,9}", "1"))))
     rutas.add(("GET", personas_pagina.UI_YO))
@@ -73,7 +75,7 @@ class Recorrido(unittest.TestCase):
         declaradas = {n.value for n in ast.walk(ast.parse((RAIZ / "servidor.py").read_text(encoding="utf-8")))
                       if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith(("/", "r/"))
                       and " " not in n.value}
-        for modulo in (personas_equipo, personas_por_resolver, personas_proveedores, personas_reconocimiento, personas_pagina):
+        for modulo in (personas_equipo, personas_por_resolver, personas_resolver, personas_proveedores, personas_reconocimiento, personas_pagina):
             declaradas |= {v for k, v in vars(modulo).items() if k.startswith(("RUTA", "EQUIPO_", "UI_")) and isinstance(v, str)
                            and v.startswith("/")}
         self.assertGreaterEqual(len(declaradas), 30)

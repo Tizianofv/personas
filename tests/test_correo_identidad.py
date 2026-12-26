@@ -531,7 +531,7 @@ class CorreoComoIdentidad(unittest.TestCase):
                         llamadores.add((ruta.name, fn.name))
         # Sistema (sin `pantalla`): por ellos se busca por correo. Pantalla: las de la App y del portal, que NO cambian aquí.
         sistema = {("google_contactos.py", "_crear_ficha"), ("personas_entrada.py", "entrada_procesar")}
-        pantalla = {("google_contactos.py", "_escribir_ficha"), ("personas.py", "crear_persona_portal"), ("personas.py", "_guardar_edicion_de_persona"),
+        pantalla = {("google_contactos.py", "_escribir_ficha"), ("google_contactos.py", "_anotar_lo_de_google"), ("personas.py", "crear_persona_portal"), ("personas.py", "_guardar_edicion_de_persona"),
                     ("personas_escrituras.py", "crear_persona"), ("personas_escrituras.py", "editar_persona")}
         internos = {("personas.py", "recibir"), ("personas.py", "recibir_y_unir"),
                     ("personas.py", "_union_sola_unida"), ("personas.py", "_union_sola_sin_lo_ajeno")}

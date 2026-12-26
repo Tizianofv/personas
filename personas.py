@@ -2017,10 +2017,12 @@ def ids_por_resolver():
     return "ok", ids
 
 
-def enlazar_ficha_con_google(ficha_id, resource_name=None, visto=None, reemplaza=None):
+def enlazar_ficha_con_google(ficha_id, resource_name=None, visto=None, reemplaza=None, orden_vista=None):
     """Guarda en la ficha el contacto de Google (`resource_name`) y/o `visto` (texto). Bajo el candado de la ficha relee: solo
     escribe si la ficha sigue viva (ni unida ni quitada) y su enlace está vacío, ya es ese, o es `reemplaza` (el contacto
-    anterior, que ya no existe). Relee después. True solo si la base devuelve lo mandado."""
+    anterior, que ya no existe). Relee después. True solo si la base devuelve lo mandado.
+    `orden_vista`: la orden de «Por resolver» (`poner`, dentro de `visto`) que quien llama leyó al planear; si en la base hay ahora
+    otra, esa se conserva (una orden dada a mitad de una vuelta no se pierde)."""
     if resource_name is not None and not (isinstance(resource_name, str) and resource_name.startswith("people/")):
         return False
     cuerpo = {}
@@ -2038,10 +2040,30 @@ def enlazar_ficha_con_google(ficha_id, resource_name=None, visto=None, reemplaza
             return False
         if resource_name is not None and antes.get(CAMPO_GOOGLE_ID) not in (None, "", resource_name, reemplaza):
             return False
+        if visto is not None:
+            cuerpo[CAMPO_GOOGLE_VISTO] = _visto_con_la_orden_de_hoy(antes.get(CAMPO_GOOGLE_VISTO), visto, orden_vista)
         if any(antes.get(k) != v for k, v in cuerpo.items()):
             _base.escribir_columnas_de_ficha(dict(cuerpo, Id=fid))      # directo a Postgres
         despues = _base.nc("GET", f"{base}/{fid}", query={"fields": ",".join(["Id", *cuerpo])})
         return isinstance(despues, dict) and all(despues.get(k) == v for k, v in cuerpo.items())
+
+
+def _visto_con_la_orden_de_hoy(en_la_base, nuevo, orden_vista):
+    """`nuevo`, salvo su orden (`poner`): si la de la base ya no es `orden_vista`, se queda la de la base."""
+    def leer(t):
+        try:
+            d = json.loads(t or "{}")
+        except (TypeError, ValueError):
+            return {}
+        return d if isinstance(d, dict) else {}
+    hoy = leer(en_la_base).get("poner")
+    if hoy == orden_vista:
+        return nuevo
+    d = leer(nuevo)
+    d.pop("poner", None)
+    if hoy is not None:
+        d["poner"] = hoy
+    return json.dumps(d, sort_keys=True, separators=(",", ":"))
 
 
 class _PuertaIlegible(Exception):

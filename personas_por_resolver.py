@@ -37,6 +37,7 @@ import re
 import time
 
 import base as _base
+import nombres
 import personas
 
 RUTA_DECISIONES = "/api/servicio/personas/por-resolver/decisiones"
@@ -59,11 +60,6 @@ class _Incompleta(Exception):
 
 def _entero(v):
     return v if isinstance(v, int) and not isinstance(v, bool) else None
-
-
-def _palabras(celda):
-    k = personas.clave_nombre(celda)
-    return frozenset(k.split()) if k else frozenset()
 
 
 def _valor_de(v):
@@ -106,14 +102,16 @@ def _clase_por_nombre(fila, ficha, no_guardados):
     """La clase de un choque de nombre (`otro_valor`) de esta fila contra su ficha."""
     if no_guardados != {"nombre"}:
         return "otra"
-    dato, de_ficha = _palabras(fila.get("nombre")), _palabras(ficha.get("nombre"))
+    dato, de_ficha = nombres.palabras(fila.get("nombre")), nombres.palabras(ficha.get("nombre"))
     if not dato or not de_ficha:
         return "otra"
-    if dato <= de_ficha:
+    relacion = nombres.relacion(fila.get("nombre"), ficha.get("nombre"))
+    if relacion in ("igual", "cubierto"):
         return "cubierto"
-    if de_ficha <= dato:
+    if relacion == "completa":
         return "completar" if _telefono_de_la_ficha(fila, ficha) else "otra"
-    return "elegir_nombre"
+    # Contenido pero empezando por otra palabra («Mamá de Ana» sobre «Ana») no se completa solo.
+    return "otra" if de_ficha < dato else "elegir_nombre"
 
 
 def _choque_de_la_fila(fila):
@@ -245,10 +243,17 @@ def calcular():
         d = grupo(("sin_clasificar", None, "fila-%d" % f["Id"]))
         d["filas"].append(f)
         d["clases"].add("otra")
+    import personas_resolver                       # aquí y no arriba: ese módulo importa a este
+    try:
+        deshechas = personas_resolver.fichas_que_una_persona_deshizo()
+    except _base.SoloLectura:
+        raise
+    except Exception as e:                                     # noqa: BLE001
+        raise _Incompleta() from e
     salida = []
     for clave, d in por_choque.items():
         clase = next(iter(d["clases"])) if len(d["clases"]) == 1 else "otra"
-        if clave[0] in SIN_CHOQUE:
+        if clave[0] in SIN_CHOQUE or {clave[1], clave[2]} & deshechas:     # lo que una persona deshizo no se vuelve a cerrar solo
             clase = "otra"
         ids = [] if clave[0] in SIN_CHOQUE else [i for i in (clave[1], clave[2]) if i is not None]
         primera = (d["filas"] or d["avisos"])[0]
@@ -415,8 +420,8 @@ def _cerrar_completar(d, por, contar):
     """`completar`: escribe el nombre del dato en la ficha por la puerta de edición del portal (UNA escritura con el nombre y la línea en
     `Notas`), y luego cierra las filas y avisos. Con `contar`, la misma puerta dice qué escribiría y no escribe nada."""
     origen = d["_filas"] or d["_avisos"]          # sin fila de dato (los avisos de Google), el nombre que dio el cliente es el del aviso
-    nombres = {personas.clave_nombre(f.get("nombre")) for f in origen}
-    if len(nombres) != 1 or None in nombres:
+    distintos = {nombres.clave(f.get("nombre")) for f in origen}
+    if len(distintos) != 1 or "" in distintos:
         return 409, {"ok": False, "estado": "clase_no_permite", "error": "Las filas de esa decisión traen nombres distintos: no se completa nada."}
     ficha_id = d["_ficha"]
     fichas = _leer_ficha_filas(ficha_id, ["nombre", "notas"])
@@ -426,7 +431,7 @@ def _cerrar_completar(d, por, contar):
     antes = str(ficha.get("nombre") or "")
     notas = str(ficha.get("notas") or "")
     d["_antes"] = personas._celda_texto(antes)
-    d["_ahora"] = personas._celda_texto(origen[0].get("nombre"))
+    d["_ahora"] = nombres.visible(origen[0].get("nombre"))                # nunca un emoji en una ficha
     cuerpo_puerta = {"id": ficha_id, "cambios": {"nombre": d["_ahora"], "notas": _notas_con(notas, _linea_de_notas(d["_antes"], por))},
                      "base": {"nombre": antes, "notas": notas}}
     codigo, datos = personas._guardar_edicion_de_persona(cuerpo_puerta, "Lucy (por %s)" % por, COMPLETAR_EDITABLES,
