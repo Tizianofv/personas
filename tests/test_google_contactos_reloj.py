@@ -399,10 +399,18 @@ class Corregir(_Una):
     def test_P1_ficha_quitada_no_renace_y_su_contacto_queda(self):
         self.quitar(1)
         self.google.telefonos("people/a", "8095550002")
+        self.google.correos("people/a", "otro@ejemplo.test")        # ni el número ni el correo de la ficha: la reconoce el enlace
         self.correr()
         self.assertEqual([f[4] is not None for f in self.fichas()], [True])
         self.assertEqual(self.google.resumen()[0][1], ("18095550002",))
         self.estable()
+
+    def test_P10_quitada_antes_de_enlazarse_no_renace(self):
+        self.poner(1, google_id=None, google_visto=None)
+        self.quitar(1)
+        self.correr()
+        self.assertEqual(len(self.fichas()), 1)
+        self.assertEqual(self.google.altas, [])
 
     def quitar(self, fid):
         import json
@@ -488,6 +496,24 @@ class SinEnlazar(_Base):
         self.correr()
         self.assertEqual((len(self.fichas()), len(self.google.gente), len(self.google.altas)), (1, 2, 0))
         self.estable()
+
+    def test_D6_el_repetido_de_una_ficha_ya_enlazada_se_recuerda(self):
+        self.sembrar([{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001"}])
+        self.libreta(contacto("people/a", "Ana Prueba", ["8095550001"]), contacto("people/b", "Anita", ["8095550001"]))
+        self.correr()
+        self.google.telefonos("people/b", "8095550002")
+        self.correr()
+        self.assertEqual((len(self.fichas()), len(self.google.gente), len(self.google.altas)), (1, 2, 0))
+
+    def test_P11_union_y_el_numero_corregido_antes_de_la_corrida_siguiente(self):
+        self.sembrar([{"Id": 1, "nombre": "Ana"}, {"Id": 2, "nombre": "Beto", "telefono": "8095550002"}])
+        self.libreta(contacto("people/b", "Beto", ["8095550002"]))
+        self.correr()
+        self.poner(1, telefono="8095550002")
+        self.poner(2, nombre=None, telefono=None, unida_a=1)
+        self.google.telefonos("people/b", "8095550003")          # sin haber corrido desde la unión
+        self.correr()
+        self.assertEqual((len(self.fichas()), len(self.google.altas)), (2, 0))
 
     def test_D5_un_contacto_con_el_numero_de_dos_fichas(self):
         self.sembrar([{"Id": 1, "nombre": "A", "telefono": "8095550001"}, {"Id": 2, "nombre": "B", "telefono": "8095550001"}])
