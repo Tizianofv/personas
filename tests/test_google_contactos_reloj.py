@@ -637,10 +637,10 @@ class SinEnlazar(_Base):
 
     def test_F8_sin_poder_leer_por_resolver_o_el_historial_no_se_crea(self):
         import personas
-        self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}])
-        self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
         for funcion in ("ids_por_resolver", "historia_para_google"):
             with self.subTest(funcion=funcion):
+                self.sembrar([{"Id": 1, "nombre": "Ana", "telefono": "8095550001"}])
+                self.libreta(contacto("people/z", "Zeta", ["8095550099"]))
                 original = getattr(personas, funcion)
 
                 def caida():
@@ -655,6 +655,15 @@ class SinEnlazar(_Base):
                 self.assertEqual(self.google.altas, [])
                 if funcion == "historia_para_google":
                     self.assertEqual(self.volcado(), antes)
+
+    def test_F11_una_ficha_que_se_quito_o_se_unio_mientras_tanto_no_se_enlaza(self):
+        import personas
+        self.sembrar([{"Id": 1, "quitada_el": "2026-12-25"}, {"Id": 2, "unida_a": 1}, {"Id": 3, "google_id": None}])
+        for fid in (1, 2):
+            self.assertFalse(personas.enlazar_ficha_con_google(fid, "people/a", visto="{}"), fid)
+        self.assertEqual([f[3] for f in self.fichas()], [None, None, None])
+        self.assertTrue(personas.enlazar_ficha_con_google(3, "people/a"))
+        self.assertFalse(personas.enlazar_ficha_con_google(3, "people/b"))         # no pisa otro enlace
 
     def test_F9_el_tope_deja_lo_demas_para_la_siguiente(self):
         self.sembrar([{"Id": i, "nombre": "F%d" % i, "telefono": "809555%04d" % i} for i in (1, 2, 3)])
