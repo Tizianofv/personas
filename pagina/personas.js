@@ -91,6 +91,8 @@
     var op = Object.assign({ credentials: "same-origin", headers: {} }, opciones || {});
     var escribe = op.method === "POST";
     if (escribe) { op.headers["Content-Type"] = "application/json"; op.headers["X-Personas-Ui"] = "1"; }
+    // Sin respuesta, o cortada a mitad de leerla: el texto del navegador (en inglés) no se enseña nunca.
+    function sinRespuesta() { if (escribe) escrituraEnDuda = true; var err = new Error("sin respuesta"); err.status = 0; throw err; }
     return fetch(ruta, op).then(function (r) {
       return r.text().then(function (t) {
         var data = null;
@@ -99,8 +101,8 @@
         if (escribe && data && data.sin_confirmar === true) escrituraEnDuda = true;
         if (!r.ok) { var err = new Error("HTTP " + r.status); err.status = r.status; err.data = data; throw err; }
         return data;
-      });
-    }, function (e) { if (escribe) escrituraEnDuda = true; var err = new Error(e && e.message || "sin conexión"); err.status = 0; throw err; });
+      }, sinRespuesta);
+    }, sinRespuesta);
   }
   function textoDeError(err) {
     if (err && err.status === 401) return "Tu sesión se cerró.";
@@ -133,8 +135,19 @@
   function notaSinSesion(n) { return n > 0 ? " Ojo: " + n + " sesión(es) de estas fichas ya no existen: ese enlace no se pasó de ficha." : ""; }
 
   var NO_SE_SABE_SI_QUEDO = "No se sabe si quedó hecho. Abre la ficha otra vez y mira cómo está antes de repetirlo.";
+  // Un envío del que no llegó la confirmación: sin respuesta, o un 5xx sin frase del servidor. No se sabe si quedó, y el paso que
+  // se indica es uno que se puede dar desde donde está la persona (sin conexión no se puede abrir nada).
+  function sinConfirmacion(err) {
+    return !!err && (!err.status || (err.status >= 500 && !(err.data && typeof err.data.error === "string" && err.data.error.trim())));
+  }
+  function textoSinConfirmacion(que, paso) {
+    return "No se sabe si " + que + ". No llegó la confirmación del servidor. Revisa tu conexión a internet y, cuando vuelva, " + paso;
+  }
+  var SIGUE_AQUI = " Mientras tanto no cierres ni recargues esta página: lo que escribiste sigue aquí.";
+  var HECHO_SIN_CONFIRMAR = textoSinConfirmacion("quedó hecho", "recarga esta página y mira cómo quedó antes de repetirlo.");
   function quedaEnDuda(err) { return !!err && (err.status === 0 || !!(err.data && err.data.sin_confirmar === true)); }
   function textoDeEscritura(err) {
+    if (sinConfirmacion(err)) return HECHO_SIN_CONFIRMAR;
     if (quedaEnDuda(err)) return NO_SE_SABE_SI_QUEDO;
     return textoDeFallo(err);
   }
@@ -267,8 +280,9 @@
   function cuentaDe(n, uno, varios) { return typeof n === "number" ? n + " " + (n === 1 ? uno : varios) : "sin medir"; }
   function textoDeFallo(fallo, r) {
     var d = (fallo && fallo.data) || {};
-    if (fallo && fallo.status) return d.error || "No se pudo guardar.";
-    if (fallo) return "No se pudo confirmar si se guardó (" + (fallo.message || "sin respuesta") + "). Abre la ficha de nuevo y mira cómo quedó antes de repetirlo.";
+    // Repetir «Guardar» no escribe dos veces: el servidor reconoce el mismo envío, y lo que ya está como se pide no se vuelve a escribir.
+    if (sinConfirmacion(fallo)) return textoSinConfirmacion("quedó guardado", "toca «Guardar» otra vez: si ya había quedado, no se guarda dos veces.") + SIGUE_AQUI;
+    if (fallo) return d.error || "No se pudo guardar.";
     return "La respuesta del servidor no confirma que se guardó. Abre la ficha de nuevo y mira cómo quedó.";
   }
 
@@ -429,7 +443,7 @@
         if (merSabido(m)) { st.dato.mercadeo = m; mer.elige = null; quieto(texto); } else dudoso(texto, false);
         return pintar();
       }
-      if (status === 0) { dudoso("No se pudo confirmar si quedó anotado (sin respuesta del servidor). Mira cómo quedó antes de repetirlo.", true); return pintar(); }
+      if (sinConfirmacion(fallo)) { dudoso(textoSinConfirmacion("quedó anotado", "toca «Mirar cómo quedó» antes de repetirlo."), status === 0); return pintar(); }
       if (status >= 500) { dudoso(texto, est === "sin_confirmar"); return pintar(); }
       quieto(texto);
       pintar();
@@ -561,8 +575,9 @@
       var d = (err && err.data) || {};
       var propio = typeof d.error === "string" && d.error.trim() ? d.error.trim() + " " : "";
       if (d.sin_confirmar === true) return propio + "No se pudo confirmar si quedó creada. Busca a la persona por su nombre antes de repetirlo.";
-      // Sin respuesta (o un fallo del servidor sin frase): no se sabe si se creó.
-      if (!propio && err && (!err.status || err.status >= 500)) return "No se pudo confirmar si quedó creada: el servidor no contestó. No toques «Crear» otra vez todavía: abre la lista de Personas en otra pestaña y busca a la persona por su nombre. Créala solo si no aparece.";
+      // Sin respuesta (o un fallo del servidor sin frase): no se sabe si se creó. Aquí no se dice «toca Crear otra vez» sin mirar: una
+      // ficha sin teléfono ni correo se puede crear dos veces.
+      if (sinConfirmacion(err)) return textoSinConfirmacion("quedó creada", "busca a la persona por su nombre en la lista, en otra pestaña; toca «Crear» otra vez solo si no aparece.") + SIGUE_AQUI;
       return propio || textoDeFallo(err);
     }
     function avisosDe(r) {
@@ -1019,7 +1034,9 @@
         B.enviando = false;
         var d = (err && err.data) || {};
         if (err && err.status === 409 && Array.isArray(d.paradas)) { B.rev = { puede: false, paradas: d.paradas, cuelga: B.rev && B.rev.cuelga }; modo = "noSeBorra"; return pintar(); }
-        B.error = textoDeEscritura(err); B.puedeReintentar = err.status === 0 || d.puede_repetir === true; B.dudoso = B.dudoso || quedaEnDuda(err); pintar();
+        // Con la misma clave no se borra dos veces: sin confirmación, el paso es el botón que ya está en la caja.
+        B.error = sinConfirmacion(err) ? textoSinConfirmacion("quedó borrada", "toca «Volver a intentar»: no se borra dos veces.") : textoDeEscritura(err);
+        B.puedeReintentar = sinConfirmacion(err) || d.puede_repetir === true; B.dudoso = B.dudoso || quedaEnDuda(err); pintar();
       });
     }
     function devolverBorrado() {
@@ -1030,7 +1047,11 @@
         if (r && r.estado === "devuelta") { B.devuelta = true; return pintar(); }
         B.error = "La respuesta del servidor no confirma que se devolvió. Abre la ficha y mira cómo quedó.";
         pintar();
-      }, function (err) { B.enviando = false; B.error = textoDeEscritura(err); pintar(); });
+      }, function (err) {
+        B.enviando = false;
+        B.error = sinConfirmacion(err) ? textoSinConfirmacion("quedó devuelta", "abre «Borradas» desde la lista: si ya no sale ahí, quedó devuelta.") : textoDeEscritura(err);
+        pintar();
+      });
     }
 
     // Las vistas de borrar (la ficha misma sigue en `pintar`).
@@ -1082,7 +1103,9 @@
         caja.remove();
         avisos.replaceChildren(h("div", { class: "aviso-ok", role: "status", texto: "Devuelta «" + (texto(f.nombre).trim() || "(sin nombre)") + "». Vuelve a salir en la lista, con su mismo número de ficha." }));
       }, function (err) {
-        avisos.replaceChildren(h("div", { class: "error", role: "alert", texto: "No se pudo devolver (" + textoDeError(err) + ")." }));
+        var frase = sinConfirmacion(err) ? textoSinConfirmacion("quedó devuelta", "recarga esta página: si ya no sale en la lista, quedó devuelta.")
+          : quedaEnDuda(err) ? NO_SE_SABE_SI_QUEDO : "No se pudo devolver (" + textoDeError(err) + ").";
+        avisos.replaceChildren(h("div", { class: "error", role: "alert", texto: frase }));
       });
     }
     function pintarFilas(filas) {
@@ -1173,7 +1196,8 @@
     // La frase de un intento que no salió. `u` es quien la enseña.
     function fraseDeFallo(err) {
       var d = (err && err.data) || {};
-      if (!err || err.status === 0 || d.sin_confirmar === true || (err.status >= 500 && err.status !== 503)) return PR_NO_SE_SABE;
+      if (sinConfirmacion(err)) return HECHO_SIN_CONFIRMAR;
+      if (!err || d.sin_confirmar === true || (err.status >= 500 && err.status !== 503)) return PR_NO_SE_SABE;
       if (err.status === 401 || err.status === 403) return textoDeError(err);
       if (d.estado === "ficha_cambio_despues") return "Alguien cambió esta ficha después. No se deshizo nada para no pisar ese cambio. Abre la ficha y corrígela ahí.";
       if (d.estado === "ya_no_aplica" || d.estado === "cambio_entre_medio") return PR_CAMBIO;

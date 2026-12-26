@@ -120,7 +120,8 @@ class Unir(unittest.TestCase):
         for respuesta in ([502, {"sin_confirmar": True}], "caida"):
             e = correr(ELEGIR + "; await tocar('a@prueba.invalid'); await tocar('Sí, son la misma persona')",
                        rutas(**{REVISAR: [200, revision()], "POST " + UI + "/2/unir": respuesta}))
-            self.assertIn("No se sabe si quedó hecho. Abre la ficha otra vez y mira cómo está antes de repetirlo.", e["texto"])
+            self.assertIn("No se sabe si quedó hecho. No llegó la confirmación del servidor. Revisa tu conexión a internet y, cuando vuelva, "
+                          "recarga esta página y mira cómo quedó antes de repetirlo.", e["texto"])
             self.assertIsNone(e["navego"])
 
     def test_no_se_pueden_unir_y_no_se_pudo_revisar(self):

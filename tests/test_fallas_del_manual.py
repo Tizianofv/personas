@@ -97,6 +97,11 @@ class Cumple(tp.PruebaConMundo):
                 self.assertEqual((self._fila(i)["notas"], self._fila(i)["Cumpleanos"]), ("nota %d" % k, raro))
 
 
+SIN = "No se sabe si quedó %s. No llegó la confirmación del servidor. Revisa tu conexión a internet y, cuando vuelva, "
+SIGUE = " Mientras tanto no cierres ni recargues esta página: lo que escribiste sigue aquí."
+TECNICO = ("sin conexión", "fetch", "Failed", "Error", "HTTP", "sin respuesta", "No se pudo guardar")
+
+
 def _crear_sin(respuesta):
     nueva = ub.ficha(id=0, nombre="", nueva=True, edicion={"campos": {"nombre": {"tipo": "texto"}}, "base": {"nombre": ""}},
                      grupos=[{"titulo": "Contacto", "campos": [{"llave": "nombre", "etiqueta": "Nombre", "tipo": "texto", "valor": "", "forma": {"tipo": "texto"}}]}])
@@ -113,9 +118,8 @@ class Pantalla(unittest.TestCase):
     def test_j1_crear_sin_respuesta_no_dice_nada_tecnico_y_dice_que_hacer(self):
         for respuesta in ("caida", [502, {}], [504, {}]):
             t = _crear_sin(respuesta)["texto"]
-            self.assertIn("No se pudo confirmar si quedó creada: el servidor no contestó. No toques «Crear» otra vez todavía", t, respuesta)
-            self.assertIn("busca a la persona por su nombre. Créala solo si no aparece.", t)
-            for tecnico in ("sin conexión", "fetch", "Abre la ficha", "No se pudo guardar"):
+            self.assertIn(SIN % "creada" + "busca a la persona por su nombre en la lista, en otra pestaña; toca «Crear» otra vez solo si no aparece." + SIGUE, t, respuesta)
+            for tecnico in TECNICO + ("Abre la ficha",):
                 self.assertNotIn(tecnico, t, respuesta)
         self.assertIn("Frase del servidor.", _crear_sin([500, {"error": "Frase del servidor."}])["texto"])
 
