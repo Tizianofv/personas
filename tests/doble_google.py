@@ -39,7 +39,7 @@ def _contacto(rn, nombre, telefonos=(), correos=(), con_fuente=True):
     if correos:
         persona["emailAddresses"] = [{"value": c} for c in correos]
     if con_fuente:
-        persona["metadata"] = {"sources": [{"type": "CONTACT", "etag": "%Etag-" + rn.split("/")[-1]}]}
+        persona["metadata"] = {"sources": [{"type": "CONTACT", "id": rn.split("/")[-1], "etag": "%Etag-" + rn.split("/")[-1]}]}
     return persona
 
 

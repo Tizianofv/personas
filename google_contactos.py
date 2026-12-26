@@ -29,8 +29,8 @@ El reloj (al final) corre `sincronizar` cada hora dentro del proceso de Personas
 
 Forma de la respuesta de Google (de la documentación oficial, ver `tests/doble_google.py`): `connections[]`, `nextPageToken`; y
 dentro de cada persona `resourceName`, `names[].displayName`, `phoneNumbers[].value`, `emailAddresses[].value`, `metadata`
-(`sources[].etag`, `previousResourceNames`). Las escrituras (`createContact`, `updateContact`) no se han probado contra Google
-real: sus pruebas usan dobles.
+(`sources[].type`, `id` y `etag`; `previousResourceNames`). `updateContact` pide la fuente con su `id` además del `etag`: sin él
+contesta 400 (visto contra Google real, 26-dic-2026). `createContact` no se ha probado contra Google real. Las pruebas usan dobles.
 """
 
 import hashlib
@@ -120,11 +120,11 @@ def token_de_acceso(cfg, pedir=_pedir):
 
 
 def _fuente_de_contacto(p):
-    """La fuente de tipo CONTACT de una persona de Google (con su `etag`), tal como la dio Google; o `None`."""
+    """La fuente de tipo CONTACT de una persona de Google (con su `id` y su `etag`), tal como la dio Google; o `None`."""
     md = p.get("metadata") if isinstance(p, dict) else None
     fuentes = md.get("sources") if isinstance(md, dict) else None
     for s in (fuentes or []):
-        if isinstance(s, dict) and s.get("type") == "CONTACT" and isinstance(s.get("etag"), str) and s["etag"]:
+        if isinstance(s, dict) and s.get("type") == "CONTACT" and all(isinstance(s.get(k), str) and s[k] for k in ("id", "etag")):
             return s
     return None
 
@@ -133,7 +133,7 @@ def _persona(p):
     """Una persona de Google, reducida a lo que se cuenta: el nombre, los teléfonos normalizados (con
     `personas.normalizar_telefono`) y los correos validados (con `personas.clave_correo`, en minúsculas). Para P4 guarda
     además el `resourceName` (`rn`, o `None`), los que tuvo antes (`antes`, si Google unió contactos), la fuente CONTACT con su
-    etag (`fuente`) y los teléfonos y correos tal como vienen (`*_crudos`), porque `updateContact` reemplaza la lista entera."""
+    `id` y su etag (`fuente`) y los teléfonos y correos tal como vienen (`*_crudos`), porque `updateContact` reemplaza la lista entera."""
     if not isinstance(p, dict):
         p = {}
     rn = p.get("resourceName")
@@ -960,10 +960,10 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
                 ok = False
         if p["google"] and ok:
             fuente = p["contacto"].get("fuente") or {}
-            if not fuente.get("etag") or out["parada"] not in (None, "tope") or not cupo():
+            if not fuente or out["parada"] not in (None, "tope") or not cupo():
                 ok = False
             else:
-                cuerpo = dict(p["google"], metadata={"sources": [{"type": "CONTACT", "etag": fuente["etag"]}]})
+                cuerpo = dict(p["google"], metadata={"sources": [{k: fuente[k] for k in ("type", "id", "etag")}]})
                 url = GOOGLE_ACTUALIZAR_URL.format(rn=p["rn"]) + "?" + urllib.parse.urlencode(
                     {"updatePersonFields": ",".join(sorted(p["google"])), "personFields": CAMPOS_ESCRITURA})
                 try:

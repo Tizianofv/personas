@@ -96,7 +96,9 @@ class Google:
             self.al_cambiar()
         rn = url.split("/v1/")[1].split(":")[0]
         p = self.persona(rn)
-        if cuerpo["metadata"]["sources"][0]["etag"] != p["metadata"]["sources"][0]["etag"]:
+        # Como la People API: el `etag` cuenta para la fuente que se nombra por `type` e `id`; si no, 400.
+        mandada, suya = cuerpo["metadata"]["sources"][0], p["metadata"]["sources"][0]
+        if any(mandada.get(k) != suya.get(k) for k in ("type", "id", "etag")):
             raise google_contactos.ErrorGoogle("pedido", 400)
         campos = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["updatePersonFields"][0].split(",")
         for campo in campos:
@@ -397,6 +399,34 @@ class Corregir(_Una):
         self.correr()                                   # la huella no se guardó: se vuelve a intentar
         self.assertEqual(self.google.resumen()[0][1], ("18095550002",))
         self.una_sola_de_cada()
+
+    def test_F3_el_cambio_nombra_la_fuente_por_su_id(self):
+        cuerpos, original = [], self.google.pedir_json
+
+        def mirar(url, cuerpo, metodo, cabeceras=None, timeout=30):
+            cuerpos.append((metodo, copy.deepcopy(cuerpo)))
+            return original(url, cuerpo, metodo, cabeceras, timeout)
+
+        self.google.pedir_json = mirar
+        fuente = copy.deepcopy(self.google.persona("people/a")["metadata"]["sources"][0])
+        self.poner(1, telefono="18095550002")
+        self.correr()
+        self.assertEqual([c["metadata"]["sources"] for m, c in cuerpos if m == "PATCH"],
+                         [[{"type": "CONTACT", "id": fuente["id"], "etag": fuente["etag"]}]])
+        self.assertEqual(self.google.resumen()[0][1], ("18095550002",))
+
+    def test_F4_fuente_sin_id_no_se_manda_y_se_reintenta(self):
+        fuente = self.google.persona("people/a")["metadata"]["sources"][0]
+        suyo = fuente.pop("id")
+        self.poner(1, telefono="18095550002")
+        llamadas = []
+        original = self.google.pedir_json
+        self.google.pedir_json = lambda url, cuerpo, metodo, *a, **k: llamadas.append(metodo) or original(url, cuerpo, metodo, *a, **k)
+        self.assertEqual(self.sincronizar()["escrito"]["sin_hacer"], 1)
+        self.assertEqual(llamadas, [])
+        fuente["id"] = suyo                             # la huella no se guardó: se vuelve a intentar
+        self.correr()
+        self.assertEqual(self.google.resumen()[0][1], ("18095550002",))
 
     def test_P1_ficha_quitada_no_renace_y_su_contacto_queda(self):
         self.quitar(1)
