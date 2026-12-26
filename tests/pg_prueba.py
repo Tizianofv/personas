@@ -312,6 +312,9 @@ def puente():
             return [(int(a), int(b)) for a, b in cur.fetchall()]
 
 
+CON_CLAVE_UNICA = ("bandeja_personas", "uniones_personas")      # en la base real `clave` es única en estas dos
+
+
 class FichasPG:
     """La tabla `personas` de prueba, con la forma de una lista de dicts (la que usan los dobles y sus pruebas)."""
 
@@ -372,6 +375,8 @@ class FichasPG:
                 cur.execute(sql.SQL("CREATE TABLE {} (" + _BASE + "," + self._ddl + ")").format(self._tabla()))
                 if self._nombre == TABLA:
                     cur.execute(VISTA_CREDITO)
+                if self._nombre in CON_CLAVE_UNICA:
+                    cur.execute(sql.SQL("CREATE UNIQUE INDEX ON {} (clave)").format(self._tabla()))
                 cur.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = %s AND table_name = %s",
                             (ESQUEMA, self._nombre))
                 filas_meta = cur.fetchall()

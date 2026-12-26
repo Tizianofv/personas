@@ -5,6 +5,7 @@
       la última pasada de Lucy y la base caída.
   V*  Lo ya resuelto se reconoce por caso y versión: una tarjeta con dos preguntas, y una ficha que vuelve a salir.
       La tarjeta se cierra cuando todas sus preguntas están contestadas, cambien o no la ficha.
+  K*  La `clave` única de la bandeja: volver a decidir tras anular o deshacer, y deshacer sin tocar lo ajeno.
   J*  La pantalla ejecutada (`jsc` + `dom_falso.js`): solo ver, no carga, vacía, un toque, el toque repetido, otra persona, no se sabe.
 """
 import contextlib
@@ -35,6 +36,10 @@ class Gemelas(rl._Caso):
     """Dos fichas que se llaman igual y ningún aviso."""
     FILAS = [{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001", "email": "ana@ejemplo.test"},
              {"Id": 2, "nombre": "Ana Prueba", "telefono": "8095550002", "email": ""}]
+
+    def setUp(self):
+        super().setUp()
+        personas.invalidate_portal_personas()        # la lista de personas queda en memoria: otra clase del archivo deja la suya
 
     def pantalla(self):
         codigo, d = _callado(R.casos_de_pantalla)
@@ -262,8 +267,121 @@ class CerrarPorPartes(Versiones):
         self.assertEqual((self.una({"asunto": "nada"})["estado"], self.avisos()), ("resuelto", ["resuelto"]))
 
 
+class ClaveUnica(CerrarPorPartes):
+    """`clave` es única en la bandeja: un registro anulado o deshecho no puede dejar el caso sin salida."""
+    NUMERO = "8095550099"
+
+    def registros(self):
+        return self.sql("SELECT estado, clave FROM %s.bandeja_personas WHERE origen = 'lucy-resuelve' ORDER BY id" % E)
+
+    def test_K1_deshecho_se_vuelve_a_decidir_las_veces_que_haga_falta(self):
+        self.aviso(nombre="Carlos Prueba")
+        for vuelta, quien in enumerate(("Tere", "Rosi", "Tere")):
+            c = self.pantalla()[0]
+            codigo, d = self.pedir(c, [self.CAMBIA_NOMBRE], persona=quien)
+            self.assertEqual((codigo, d.get("estado"), self.nombre()), (200, "resuelto", "Carlos Prueba"), d)
+            codigo, r = self.pedir(c, [self.CAMBIA_NOMBRE], persona=quien)          # la respuesta se perdió: se repite
+            self.assertEqual((codigo, r.get("ya_estaba"), r.get("resolucion")), (200, True, d["resolucion"]), r)
+            self.assertEqual(len(self.registros()), vuelta + 1)
+            self.assertEqual(self.deshacer(d["resolucion"], persona=quien)[0], 200)
+        self.assertEqual(len({clave for _, clave in self.registros()}), 3, self.registros())
+
+    def test_K2_parciales_deshechas_se_contestan_otra_vez(self):
+        _, nombre, dato, _ = self.respuestas()
+        uno, dos = self.una(nombre), self.una(dato, "Rosi")
+        for x, quien in ((dos, "Rosi"), (uno, "Tere")):
+            self.assertEqual(self.deshacer(x["resolucion"], persona=quien)[0], 200)
+        self.assertEqual(self.una(nombre)["estado"], "parcial")
+        self.assertEqual(self.una(dato, "Rosi")["estado"], "resuelto")
+        self.assertEqual((self.abiertas(), self.avisos()), ([], ["resuelto"]))
+
+    def test_K3_ponerlo_en_lugar_de_pide_confirmar_y_confirmado_queda(self):
+        self.aviso(telefono_dicho=self.NUMERO)
+        c = self.pantalla()[0]
+        toca = {"asunto": c["asuntos"][0]["id"], "casilla": "telefono"}
+        codigo, d = self.pedir(c, [toca], persona="Tere")
+        self.assertEqual((codigo, d["estado"]), (409, "confirmar_cambio_telefono"), d)
+        confirma = dict(toca, confirmo_telefono={"de": d["de"], "a": d["a"]})
+        codigo, d = self.pedir(c, [confirma], persona="Tere")
+        self.assertEqual((codigo, d.get("estado"), self.abiertas()), (200, "resuelto", []), d)
+        codigo, r = self.pedir(c, [confirma], persona="Tere")
+        self.assertEqual((codigo, r.get("ya_estaba"), r.get("resolucion")), (200, True, d["resolucion"]), r)
+        self.assertEqual([e for e, _ in self.registros()], ["lucy_anulada", "lucy_hecha"])
+
+    def test_K4_a_lucy_un_intento_anulado_no_la_deja_sin_salida(self):
+        self.aviso(nombre="Carlos Prueba", telefono_dicho=self.NUMERO)
+        c = self.casos()[0]
+        guarda = [{"asunto": a["id"]} for a in c["asuntos"] if a["asunto"] == "dato"]
+        with mock.patch.object(R, "_editar", side_effect=R._Fallo(409, "cambio_entre_medio")):
+            for _ in range(2):
+                self.assertEqual(self.pedir(c, guarda)[0], 409)
+        codigo, d = self.pedir(self.casos()[0], guarda)
+        self.assertEqual((codigo, d.get("estado")), (200, "parcial"), d)
+        self.assertEqual([e for e, _ in self.registros()], ["lucy_anulada", "lucy_anulada", "lucy_hecha"])
+
+    def test_K5_tras_deshacer_diez_iguales_a_la_vez_deciden_una_vez(self):
+        c, nombre, dato, _ = self.respuestas()
+        self.deshacer(self.pedir(c, [nombre], persona="Tere")[1]["resolucion"], persona="Tere")
+        salidas = self.a_la_vez(c, [("Tere", [nombre])] * 10)
+        self.assertEqual([codigo for codigo, _ in salidas], [200] * 10, salidas)
+        self.assertEqual((len({d["resolucion"] for _, d in salidas}), [e for e, _ in self.registros()]),
+                         (1, ["lucy_deshecha", "lucy_hecha"]), salidas)
+
+    def test_K6_cortada_al_crear_el_registro_se_repite_sin_duplicar(self):
+        c, nombre, _, _ = self.respuestas()
+        self.deshacer(self.pedir(c, [nombre], persona="Tere")[1]["resolucion"], persona="Tere")
+        de_verdad = base.nc
+
+        def corta(metodo, ruta, *a, **k):
+            salida = de_verdad(metodo, ruta, *a, **k)
+            if metodo == "POST" and (k.get("body") or {}).get("origen") == R.ORIGEN:
+                raise RuntimeError("cortada después de guardar")
+            return salida
+        with mock.patch.object(base, "nc", corta):
+            self.assertEqual(self.pedir(c, [nombre], persona="Tere")[0], 502)
+        codigo, d = self.pedir(c, [nombre], persona="Tere")
+        self.assertEqual((codigo, d["estado"]), (200, "parcial"), d)
+        self.assertEqual([e for e, _ in self.registros()], ["lucy_deshecha", "lucy_hecha"])
+
+    def test_K7_dos_que_toman_la_misma_clave_no_deciden_dos_veces(self):
+        # Sin el candado (dos procesos): el segundo calculó la clave antes de que el primero la ocupara.
+        c, nombre, _, _ = self.respuestas()
+        self.deshacer(self.pedir(c, [self.CAMBIA_NOMBRE], persona="Tere")[1]["resolucion"], persona="Tere")
+        ocupada = self.registros()[0][1]
+        antes = (self.nombre(), self.registros())
+        with mock.patch.object(R, "_clave_libre", return_value=ocupada):
+            self.assertEqual(self.pedir(c, [self.CAMBIA_NOMBRE], persona="Rosi")[0], 502)
+        self.assertEqual((self.nombre(), self.registros()), antes)
+
+
+class Ajeno(rl._Caso):
+    """Deshacer no toca lo que cerró el registro de otra ficha."""
+    FILAS = rl.UNA + [{"Id": 2, "nombre": "Berta Muestra", "telefono": "8095550002", "email": ""}]
+
+    def test_K8_deshacer_reabre_solo_lo_suyo(self):
+        for fid, nombre, tel in ((1, "Carlos Prueba", "8095550091"), (2, "Diana Muestra", "8095550092")):
+            _callado(personas.apuntar_aviso_de_google, "otro_valor", fid, None, {"origen": "google", "nombre": nombre, "telefono_dicho": tel})
+        primeras = []
+        for fid in (1, 2):
+            for i in (0, 1):
+                c = next(x for x in self.casos() if x["fichas"][0]["id"] == fid)
+                a = c["asuntos"][0]
+                accion = {"asunto": a["id"], "accion": "no_cambiar"}
+                codigo, d = self.pedir(c, [accion], persona="Tere")
+                self.assertEqual(codigo, 200, d)
+                if not i:
+                    primeras.append(d["resolucion"])
+        estados = lambda: self.sql("SELECT ficha_id, estado FROM %s.bandeja_personas WHERE origen = 'google' ORDER BY ficha_id" % E)
+        self.assertEqual(estados(), [(1, "resuelto"), (2, "resuelto")])
+        self.assertEqual(self.deshacer(primeras[0], persona="Tere", contar=True)[1]["reabriria"], 1)
+        self.assertEqual(self.deshacer(primeras[0], persona="Tere")[0], 200)
+        self.assertEqual(estados(), [(1, "por_resolver"), (2, "resuelto")])
+
+
 for _n in [n for n in vars(Versiones) if n.startswith("test_")]:       # las V* no se corren otra vez en CerrarPorPartes
     setattr(CerrarPorPartes, _n, None)
+for _n in [n for n in vars(CerrarPorPartes) if n.startswith("test_C")]:       # ni las C* en ClaveUnica
+    setattr(ClaveUnica, _n, None)
 
 
 class Paso(unittest.TestCase):

@@ -209,6 +209,13 @@ class PuertaPropiaTests(_Base):
         self.assertEqual(base.escrituras_mandadas_en_este_pedido(), 0, "sin conexión no salió: se descuenta")
         self.assertEqual(base.marcar_fallo_tras_escribir(503, {"error": "x"}), {"error": "x"})
 
+    def test_T10_la_clave_es_unica_como_en_la_base_real(self):
+        for tabla in ("bandeja_personas", "uniones_personas"):
+            with self.subTest(tabla=tabla):
+                base.nc("POST", self.ruta(tabla), body={"clave": "igual"})
+                with self.assertRaises(base.ErrorDeNocodb):
+                    base.nc("POST", self.ruta(tabla), body={"clave": "igual"})
+
     def test_T9_dos_escrituras_a_la_vez(self):
         errores = []
 

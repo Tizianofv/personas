@@ -665,6 +665,16 @@ def _lo_hecho(plan, caso):
     return salida
 
 
+def _clave_libre(clave):
+    """`clave` es única en la bandeja: un registro anulado o deshecho la sigue ocupando, así que el siguiente lleva un número detrás.
+    Dos que calculen la misma a la vez chocan al crear, antes de tocar la ficha."""
+    libre, n = clave, 0
+    while _base.nc("GET", _tabla(), query={"where": "(clave,eq,%s)" % libre, "fields": "Id", "limit": 1}).get("list"):
+        n += 1
+        libre = "%s-%d" % (clave, n)
+    return libre
+
+
 def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros, huella):
     fids = sorted(caso["_fichas"])
     fid = fids[0] if fids else None
@@ -690,7 +700,7 @@ def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros, huell
     if len(fids) > 1:
         columnas["otra_ficha_id"] = fids[1]
     if previo is None:
-        columnas["clave"] = clave
+        columnas["clave"] = _clave_libre(clave)
     rid = _guardar_registro(previo["Id"] if previo else None, EN_CURSO, r, **columnas)
     escribio = False
     try:
