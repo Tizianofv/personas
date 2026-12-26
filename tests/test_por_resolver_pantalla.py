@@ -4,6 +4,7 @@
   S*  Lo que el programa le da a la pantalla: los grupos parecidos (solo aquí, nunca a Lucy), dos personas a la vez, el toque repetido,
       la última pasada de Lucy y la base caída.
   V*  Lo ya resuelto se reconoce por caso y versión: una tarjeta con dos preguntas, y una ficha que vuelve a salir.
+      La tarjeta se cierra cuando todas sus preguntas están contestadas, cambien o no la ficha.
   J*  La pantalla ejecutada (`jsc` + `dom_falso.js`): solo ver, no carga, vacía, un toque, el toque repetido, otra persona, no se sabe.
 """
 import contextlib
@@ -152,6 +153,117 @@ class Versiones(rl._Caso):
         c, nombre, _ = self.dos_preguntas()
         self.pedir(c, nombre, persona="Tere")
         self.assertEqual([x["caso"] for x in _callado(R.resueltas_de_pantalla)[1]["resueltas"]], [c["caso"]])
+
+
+class CerrarPorPartes(Versiones):
+    """Las respuestas llegan de una en una, como las manda la pantalla."""
+    IGUAL_NOMBRE = {"asunto": "nombre", "nombre": "Ana Prueba"}
+    CAMBIA_NOMBRE = {"asunto": "nombre", "nombre": "Carlos Prueba"}
+
+    def respuestas(self):
+        c, _, dato = self.dos_preguntas()
+        igual_dato = dict(dato[0], accion="no_cambiar")
+        return c, self.IGUAL_NOMBRE, igual_dato, dato[0]
+
+    def una(self, accion, quien="Tere"):
+        codigo, d = self.pedir(self.pantalla()[0], [accion], persona=quien)
+        self.assertEqual(codigo, 200, d)
+        return d
+
+    def abiertas(self):
+        return [a["asunto"] for c in self.pantalla() for a in c["asuntos"]]
+
+    def avisos(self):
+        return [e for e, _, _ in self.bandeja()]
+
+    def limpiar(self):
+        self.sql("DELETE FROM %s.bandeja_personas" % E)
+        self.sql("UPDATE %s.personas SET nombre = 'Ana Prueba', telefono_2 = NULL" % E)
+
+    def test_C1_se_cierra_en_cualquier_orden_y_mezclando(self):
+        for nom in ("igual", "cambia"):
+            for tel in ("igual", "cambia"):
+                for primero in (0, 1):
+                    for segunda in ("Tere", "Rosi"):
+                        with self.subTest(nombre=nom, telefono=tel, primero=primero, segunda=segunda):
+                            self.limpiar()
+                            _, igual_n, igual_d, guarda = self.respuestas()
+                            par = [igual_n if nom == "igual" else self.CAMBIA_NOMBRE, igual_d if tel == "igual" else guarda]
+                            if primero:
+                                par.reverse()
+                            a = self.una(par[0])
+                            self.assertEqual((a["estado"], len(a["quedan"]), len(self.abiertas())), ("parcial", 1, 1), a)
+                            b = self.una(par[1], segunda)
+                            self.assertEqual((b["estado"], b["quedan"], self.abiertas()), ("resuelto", [], []), b)
+                            self.assertEqual((self.avisos(), len(self.lista())), (["resuelto"], 2))
+                            self.assertEqual(self.nombre(), "Ana Prueba" if nom == "igual" else "Carlos Prueba")
+
+    def test_C2_dos_personas_a_la_vez_una_cada_una(self):
+        c, nombre, dato, _ = self.respuestas()
+        salidas = self.a_la_vez(c, [("Tere", [nombre]), ("Rosi", [dato])])
+        self.assertEqual(sorted((codigo, d["estado"]) for codigo, d in salidas), [(200, "parcial"), (409, "ya_no_aplica")], salidas)
+        perdio = ("Tere", nombre) if salidas[0][0] == 409 else ("Rosi", dato)
+        self.assertEqual(self.una(perdio[1], perdio[0])["estado"], "resuelto")
+        self.assertEqual((self.abiertas(), self.avisos(), len(self.lista())), ([], ["resuelto"], 2))
+
+    def test_C3_repetir_una_que_no_cambia_nada_no_la_anota_dos_veces(self):
+        c, nombre, _, _ = self.respuestas()
+        salidas = self.a_la_vez(c, [("Tere", [nombre])] * 10)
+        self.assertEqual([codigo for codigo, _ in salidas], [200] * 10, salidas)
+        self.assertEqual((len({d["resolucion"] for _, d in salidas}), len(self.lista()), self.abiertas()), (1, 1, ["dato"]), salidas)
+
+    def test_C4_cortada_antes_de_quedar_anotada_se_repite(self):
+        c, nombre, dato, _ = self.respuestas()
+        de_verdad = R._guardar_registro
+
+        def corta(rid, estado, r, **k):
+            if estado == R.HECHA:
+                raise RuntimeError("cortada")
+            return de_verdad(rid, estado, r, **k)
+        with mock.patch.object(R, "_guardar_registro", corta):
+            self.assertEqual(self.pedir(c, [nombre], persona="Tere")[0], 502)
+        self.assertEqual(self.abiertas(), ["nombre", "dato"])
+        self.assertEqual(self.una(nombre)["estado"], "parcial")
+        self.assertEqual((len(self.lista()), self.abiertas()), (1, ["dato"]))
+        self.assertEqual(self.una(dato)["estado"], "resuelto")
+
+    def test_C5_deshacer_una_devuelve_solo_su_pregunta_aunque_cerrara_la_otra(self):
+        _, nombre, dato, _ = self.respuestas()
+        primera, segunda = self.una(nombre), self.una(dato, "Rosi")
+        self.assertEqual(self.deshacer(primera["resolucion"], persona="Tere", contar=True)[1]["reabriria"], 1)
+        self.assertEqual(self.deshacer(primera["resolucion"], persona="Tere")[0], 200)
+        self.assertEqual((self.abiertas(), self.avisos()), (["nombre"], ["por_resolver"]))
+        tercera = self.una(nombre)
+        self.assertEqual((tercera["estado"], self.abiertas()), ("resuelto", []))
+        self.assertEqual(self.deshacer(segunda["resolucion"], persona="Rosi")[0], 200)
+        self.assertEqual((self.abiertas(), self.avisos()), (["dato"], ["por_resolver"]))
+        self.assertEqual(self.deshacer(tercera["resolucion"], persona="Tere")[0], 200)
+        self.assertEqual(self.abiertas(), ["nombre", "dato"])
+
+    def test_C6_tras_deshacer_la_misma_pantalla_vuelve_a_servir(self):
+        c, nombre, _, _ = self.respuestas()
+        uno = self.pedir(c, [nombre], persona="Tere")[1]
+        self.deshacer(uno["resolucion"], persona="Tere")
+        codigo, dos = self.pedir(c, [nombre], persona="Tere")
+        self.assertEqual((codigo, dos["estado"], dos["resolucion"] != uno["resolucion"]), (200, "parcial", True), dos)
+        codigo, tres = self.pedir(c, [nombre], persona="Tere")
+        self.assertEqual((codigo, tres["ya_estaba"], tres["resolucion"]), (200, True, dos["resolucion"]), tres)
+
+    def test_C7_un_aviso_nuevo_vuelve_a_preguntar_y_lo_ya_cuadrado_se_puede_cerrar(self):
+        _, nombre, dato, _ = self.respuestas()
+        self.una(nombre)
+        self.aviso(nombre="Luis Tercero")
+        self.assertEqual(sorted(self.abiertas()), ["dato", "nombre"])
+        self.limpiar()
+        _, nombre, dato, _ = self.respuestas()
+        self.una(dato)
+        self.sql("UPDATE %s.personas SET nombre = 'Carlos Prueba'" % E)          # alguien lo cambió a mano
+        self.assertEqual(self.abiertas(), ["nada"])
+        self.assertEqual((self.una({"asunto": "nada"})["estado"], self.avisos()), ("resuelto", ["resuelto"]))
+
+
+for _n in [n for n in vars(Versiones) if n.startswith("test_")]:       # las V* no se corren otra vez en CerrarPorPartes
+    setattr(CerrarPorPartes, _n, None)
 
 
 class Paso(unittest.TestCase):

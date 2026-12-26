@@ -273,6 +273,16 @@ def _casos_de_grupos(casos, fichas):
     return salida
 
 
+def _contestado(registros):
+    """`{fila: asuntos}` que ya se contestaron, cambiaran o no la ficha. Lo deshecho no cuenta."""
+    salida = {}
+    for x in registros:
+        if x.get("estado") == HECHA:
+            for fila, asuntos in (x["r"].get("contestado") or {}).items():
+                salida.setdefault(int(fila), set()).update(asuntos)
+    return salida
+
+
 def calcular_casos(de_pantalla=False):
     """Los casos abiertos, calculados ahora: `(casos, marcas, registros)`. Cada caso lleva `_items` para `resolver`. Con
     `de_pantalla` (una persona) entran además los grupos de fichas parecidas. Levanta `por._Incompleta` si algo no se pudo leer entero."""
@@ -302,6 +312,7 @@ def calcular_casos(de_pantalla=False):
     # Un corte pudo dejar el nombre ya escrito y las filas sin cerrar: ese asunto sigue pendiente hasta terminarlo.
     a_medias = {x["r"].get("caso") for x in registros
                 if x.get("estado") == EN_CURSO and any(h.get("asunto") == "nombre" for h in x["r"].get("hecho") or [])}
+    contestado = _contestado(registros)
     casos = []
     for clave, items in grupos.items():
         tipo = clave[0]
@@ -314,6 +325,8 @@ def calcular_casos(de_pantalla=False):
                 suyos = _asuntos_de_la_fila(f, fichas[ids[0]], es_aviso, _sha(*clave) in a_medias)
             else:
                 suyos = [("otro", {"asunto": "otro", "motivo": _texto(choque[0]) if choque else "sin_clasificar"})]
+            if f["Id"] in contestado:       # lo ya contestado no se vuelve a preguntar; la fila se cierra al contestar lo que le queda
+                suyos = [(i, a) for i, a in suyos if i not in contestado[f["Id"]]] or [("nada", {"asunto": "nada"})]
             for i, a in suyos:
                 asuntos.setdefault(i, dict(a, id=i))
             de_cada_fila.append((f, es_aviso, {i for i, _ in suyos}))
@@ -328,7 +341,9 @@ def calcular_casos(de_pantalla=False):
             por_que = "la_persona_lo_deshizo"
         elif all(a["asunto"] == "otro" for a in asuntos.values()):
             por_que = "sin_clasificar"
-        version = _sha(caso, _json([[f["Id"]] + [f.get(c) for c in ("estado", "resultado", "nombre", "telefono_meta", "telefono_dicho", "correo")]
+        dichos = [[f["Id"], sorted(contestado[f["Id"]])] for f, _, _ in items if f["Id"] in contestado]
+        # Una respuesta que no cambia la ficha cambia la versión: así repetirla se reconoce y no se anota dos veces.
+        version = _sha(caso, *([_json(dichos)] if dichos else []), _json([[f["Id"]] + [f.get(c) for c in ("estado", "resultado", "nombre", "telefono_meta", "telefono_dicho", "correo")]
                                     for f, _, _ in items]),
                        _json([[fichas[i].get(c) for c in ("nombre", "telefono", "telefono_2", "email", "email_2")] for i in ids]))
         casos.append({"caso": caso, "version": version, "tipo": tipo,
@@ -665,6 +680,7 @@ def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros, huell
         guardadas.setdefault(x["Id"], x)
     r = dict(previo["r"] if previo else {}, caso=caso["caso"], fichas=fids, por=por_quien, quien=quien_tipo, cuando=cuando, hecho=hecho,
              pedido=huella, version=caso["version"],
+             contestado={str(f["Id"]): sorted(s & hechos) for f, _, s in caso["_items"] if s & hechos},
              filas_antes=list(guardadas.values()), regla=next((p["regla"] for p in plan if p.get("regla")), None),
              prueba=next((p["prueba"] for p in plan if p.get("prueba")), None),
              google=(previo["r"].get("google") if previo else None) or "no_hace_falta")
@@ -845,7 +861,7 @@ def deshacer(pedido, persona=None):
                                  "error": "La ficha cambió después. No se deshizo nada: hay que mirarla."}
             if contar:
                 return 200, {"ok": True, "estado": "contado", "contar": True, "devolveria": r.get("hecho") or [],
-                             "reabriria": len(r.get("filas_antes") or [])}
+                             "reabriria": len(_por_reabrir(x["Id"], r))}
             return _deshacer(x, "Persona: %s" % quien)
         except _Fallo as e:
             return e.codigo, e.cuerpo
@@ -875,6 +891,17 @@ def _cambiado_despues(r):
             cambiado += [{"ficha": union["queda"], "casilla": c} for c, v in queda.items()
                          if not personas._union_mismo(c, ficha.get(c), v.get("despues"))]
     return cambiado
+
+
+def _por_reabrir(rid, r):
+    """Las filas y avisos que vuelven al deshacer: los que este registro cerró y los que cerró otro contando con lo que este contestó."""
+    filas = {f["Id"]: f for f in r.get("filas_antes") or []}
+    suyas = {int(i) for i in r.get("contestado") or {}} - set(filas)
+    if suyas:
+        for y in _registros((HECHA,)):
+            if y["Id"] != rid:
+                filas.update({f["Id"]: f for f in y["r"].get("filas_antes") or [] if f["Id"] in suyas})
+    return [dict(f) for f in filas.values()]
 
 
 def _deshacer(x, quien):
@@ -912,7 +939,7 @@ def _deshacer(x, quien):
             _editar(r["fichas"][0], col, actual, "", "deshecho por %s; lo había traído Google." % quien, quien)
     if r.get("fichas") and not r.get("union") and personas.columna_google_id_existe():
         google = _orden_de_deshacer(rid, r)
-    _escribir_filas([dict(f) for f in r.get("filas_antes") or []])
+    _escribir_filas(_por_reabrir(rid, r))
     r.update(deshecha_por=quien, deshecha_en=personas._ahora_utc(), no_devuelto=no_devuelto)
     if google == "pendiente":
         r["google_restaurado"] = "pendiente"
