@@ -3,10 +3,14 @@
 
   S*  Lo que el programa le da a la pantalla: los grupos parecidos (solo aquí, nunca a Lucy), dos personas a la vez, el toque repetido,
       la última pasada de Lucy y la base caída.
+  V*  Lo ya resuelto se reconoce por caso y versión: una tarjeta con dos preguntas, y una ficha que vuelve a salir.
   J*  La pantalla ejecutada (`jsc` + `dom_falso.js`): solo ver, no carga, vacía, un toque, el toque repetido, otra persona, no se sabe.
 """
+import contextlib
+import io
 import json
 import sys
+import threading
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -67,6 +71,87 @@ class Gemelas(rl._Caso):
         with mock.patch.object(R, "calcular_casos", side_effect=RuntimeError("caída")):
             codigo, d = _callado(R.casos_de_pantalla)
         self.assertEqual((codigo, d.get("sin_confirmar"), "casos" in d), (502, True, False), d)
+
+
+class Versiones(rl._Caso):
+    """Un aviso con otro nombre y otro teléfono: una tarjeta con dos preguntas, y su id de caso es el de la ficha."""
+
+    def aviso(self, **d):
+        _callado(personas.apuntar_aviso_de_google, "otro_valor", 1, None, dict({"origen": "google"}, **d))
+
+    def pantalla(self):
+        codigo, d = _callado(R.casos_de_pantalla)
+        self.assertEqual(codigo, 200, d)
+        return d["casos"]
+
+    def dos_preguntas(self):
+        self.aviso(nombre="Carlos Prueba", telefono_dicho="8095550099")
+        c = self.pantalla()[0]
+        nombre, dato = [a["id"] for a in c["asuntos"]]
+        return c, [{"asunto": nombre, "nombre": "Carlos Prueba"}], [{"asunto": dato}]
+
+    def a_la_vez(self, c, pedidos):
+        """`pedidos`: `(persona, acciones)`. Todos salen con la misma pantalla."""
+        salidas = [None] * len(pedidos)
+        def uno(i, persona, acciones):
+            salidas[i] = R.resolver({"caso": c["caso"], "version": c["version"], "acciones": acciones}, persona=persona)
+        hilos = [threading.Thread(target=uno, args=(i,) + p) for i, p in enumerate(pedidos)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(120)
+        return salidas
+
+    def test_V1_con_una_pregunta_abierta_no_se_dice_que_ya_lo_resolvieron(self):
+        c, nombre, dato = self.dos_preguntas()
+        self.assertEqual(self.pedir(c, nombre, persona="Tere")[1]["estado"], "parcial")
+        antes = self.todo()
+        for quien, acciones in (("Tere", dato), ("Rosi", dato), ("Rosi", nombre)):
+            with self.subTest(quien=quien, acciones=acciones):
+                codigo, d = self.pedir(c, acciones, persona=quien)
+                self.assertEqual((codigo, d["estado"]), (409, "ya_no_aplica"), d)
+        self.assertEqual((self.todo(), len(self.lista()), len(self.pantalla()[0]["asuntos"])), (antes, 1, 1))
+        self.assertEqual(self.pedir(self.pantalla()[0], dato, persona="Rosi")[1]["estado"], "resuelto")
+
+    def test_V2_la_ficha_que_vuelve_a_salir_no_contesta_con_lo_de_antes(self):
+        self.aviso(nombre="Carlos Prueba", telefono_dicho="8095550001")
+        viejo = self.pantalla()[0]
+        deja = [{"asunto": "nombre", "nombre": "Ana Prueba"}]
+        self.assertEqual(self.pedir(viejo, deja, persona="Rosi")[1]["estado"], "resuelto")
+        self.aviso(nombre="Pedro Otro", telefono_dicho="8095550001")
+        nuevo = self.pantalla()[0]
+        self.assertEqual(nuevo["caso"], viejo["caso"])
+        self.aviso(nombre="Luis Tercero", telefono_dicho="8095550001")        # cambia con la pantalla abierta
+        antes = self.todo()
+        for quien, acciones in (("Rosi", deja), ("Tere", [{"asunto": "nombre", "nombre": "Pedro Otro"}])):
+            with self.subTest(quien=quien):
+                codigo, d = self.pedir(nuevo, acciones, persona=quien)
+                self.assertEqual((codigo, d["estado"]), (409, "ya_no_aplica"), d)
+        self.assertEqual((self.todo(), len(self.lista()), len(self.pantalla())), (antes, 1, 1))
+        codigo, d = self.pedir(self.pantalla()[0], deja, persona="Rosi")       # recargada, su botón sí decide
+        self.assertEqual((codigo, d["estado"], d.get("ya_estaba"), len(self.lista())), (200, "resuelto", None, 2), d)
+
+    def test_V3_dos_personas_a_la_vez_una_sola_decide(self):
+        c, nombre, dato = self.dos_preguntas()
+        salidas = self.a_la_vez(c, [("Tere", nombre), ("Rosi", dato)])
+        self.assertEqual(sorted((codigo, d["estado"]) for codigo, d in salidas), [(200, "parcial"), (409, "ya_no_aplica")], salidas)
+        self.assertEqual((len(self.lista()), len(self.pantalla()[0]["asuntos"])), (1, 1))
+
+    def test_V4_el_mismo_boton_tras_cortarse_la_respuesta_no_decide_dos_veces(self):
+        c, nombre, _ = self.dos_preguntas()
+        salidas = self.a_la_vez(c, [("Tere", nombre)] * 10)                   # la primera respuesta «se perdió»; las demás repiten
+        self.assertEqual([codigo for codigo, _ in salidas], [200] * 10, salidas)
+        self.assertEqual(sum(1 for _, d in salidas if d.get("ya_estaba")), 9, salidas)
+        self.assertEqual(len({d["resolucion"] for _, d in salidas}), 1, salidas)
+        codigo, d = self.pedir(c, nombre, persona="Tere")
+        self.assertEqual((codigo, d["ya_estaba"]), (200, True), d)
+        self.assertEqual((len(self.lista()), self.notas().count("antes: «Ana Prueba»")), (1, 1))
+
+    def test_V5_lo_resuelto_dice_de_que_caso_es(self):
+        c, nombre, _ = self.dos_preguntas()
+        self.pedir(c, nombre, persona="Tere")
+        self.assertEqual([x["caso"] for x in _callado(R.resueltas_de_pantalla)[1]["resueltas"]], [c["caso"]])
 
 
 class Paso(unittest.TestCase):
@@ -176,6 +261,23 @@ class Js(unittest.TestCase):
                 e = correr("await tocar('Poner «Carlos Prueba»')", servidor(**{DECIDIR: respuesta}))
                 self.assertIn(frase, e["texto"])
                 self.assertNotIn("Quedó «", e["texto"])
+
+    def test_J7_la_linea_deshecha_dice_faltan_solo_si_el_caso_esta(self):
+        deshecha = {"resolucion": 3, "caso": "c1", "quien": "lucy", "estado": "deshecha", "puede_deshacer": False, "google": "no_hace_falta",
+                    "fichas": [9002], "nombres": {}, "cuando": "2026-12-26T13:00:00+00:00",
+                    "hecho": [{"asunto": "nombre", "ficha": 9002, "antes": "Marea Prueba", "ahora": "Carlos Prueba"}]}
+        for casos, esta in ((None, True), ([], False), ([caso(caso="otro")], False)):
+            with self.subTest(casos=casos):
+                e = correr("await tocar('Resueltas por Lucy')", servidor(casos=casos, resueltas=[deshecha]))
+                self.assertIn("Volvió «Marea Prueba».", e["texto"])
+                self.assertEqual("El caso está en «Faltan»." in e["texto"], esta, e["texto"])
+
+    def test_J8_la_pregunta_que_ya_no_esta_deja_dicho_que_no_se_cambio_nada(self):
+        queda = caso(version="v2", asuntos=[{"asunto": "nada", "id": "nada"}])
+        e = correr("RUTAS['GET %s/casos'][1].casos = [%s]; await tocar('Poner «Carlos Prueba»')" % (UI, json.dumps(queda)),
+                   servidor(**{DECIDIR: [409, {"ok": False, "estado": "ya_no_aplica"}]}))
+        self.assertIn("Este caso cambió desde que lo abriste. No se cambió nada.", e["texto"])
+        self.assertTrue([t for t, _ in e["botones"] if t.startswith("Cerrar el aviso")], e["botones"])
 
     def test_J6_lucy_no_paso_hoy(self):
         e = correr("", servidor(atraso={"fecha": "2026-12-25", "hora": "09:00", "ayer": True}))

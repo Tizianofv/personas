@@ -1208,7 +1208,9 @@
         u.err = fraseDeFallo(err); u.modo = "";
         if (d.estado === "ya_no_aplica" || d.estado === "cambio_entre_medio") {
           return cargar().then(function (bien) {
-            if (bien && !casoDe(c.caso)) st.lineas.push({ caso: c.caso, ajeno: true, texto: u.err });
+            // Si la pregunta que se tocó ya no está (aunque el caso siga con otra), la frase se deja en una línea: si no, se pierde.
+            var n = casoDe(c.caso);
+            if (bien && !(n && n.asuntos.some(function (x) { return x.id === a.id; }))) st.lineas.push({ caso: c.caso, ajeno: true, texto: u.err });
             pintar();
           });
         }
@@ -1322,7 +1324,7 @@
         if (p.casilla) return "El " + datoDe(p) + " se quitó de la ficha. Lucy no lo vuelve a poner.";
         return "";
       }).filter(Boolean);
-      if (!(x.hecho || []).some(function (p) { return p.casilla; })) partes.push("El caso está en «Faltan».");
+      if (!(x.hecho || []).some(function (p) { return p.casilla; }) && casoDe(x.caso)) partes.push("El caso está en «Faltan».");
       return partes.join(" ");
     }
 

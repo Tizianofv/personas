@@ -664,7 +664,7 @@ def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros, huell
     for x in antes:
         guardadas.setdefault(x["Id"], x)
     r = dict(previo["r"] if previo else {}, caso=caso["caso"], fichas=fids, por=por_quien, quien=quien_tipo, cuando=cuando, hecho=hecho,
-             pedido=huella,
+             pedido=huella, version=caso["version"],
              filas_antes=list(guardadas.values()), regla=next((p["regla"] for p in plan if p.get("regla")), None),
              prueba=next((p["prueba"] for p in plan if p.get("prueba")), None),
              google=(previo["r"].get("google") if previo else None) or "no_hace_falta")
@@ -752,13 +752,15 @@ def resolver(pedido, persona=None):
             lista, _, registros = calcular_casos(de_pantalla=bool(persona))
             caso = next((c for c in lista if c["caso"] == pedido["caso"]), None)
             if caso is None or caso["version"] != pedido["version"]:
-                # «Ya estaba» solo si lo que se hizo es ESTE pedido: el otro botón, o el de otra persona, no se da por hecho.
+                # Lo ya resuelto se busca por caso Y versión: el id de una ficha no cambia, la versión sí. «Ya estaba» solo si es ESTE
+                # pedido, y «ya resolvió» solo si el caso ya no está: con algo abierto, el caso cambió y se dice eso.
                 if "acciones" in pedido:
-                    ya = next((x for x in reversed(registros) if x.get("estado") == HECHA and x["r"].get("caso") == pedido["caso"]), None)
+                    ya = next((x for x in reversed(registros) if x.get("estado") == HECHA
+                               and (x["r"].get("caso"), x["r"].get("version")) == (pedido["caso"], pedido["version"])), None)
                     if ya is not None and ya["r"].get("pedido") == huella:
                         return 200, {"ok": True, "estado": "resuelto", "contar": contar, "ya_estaba": True, "resolucion": ya["Id"],
                                      "hecho": ya["r"].get("hecho"), "quedan": [], "google": ya["r"].get("google")}
-                    if ya is not None and persona:
+                    if ya is not None and persona and caso is None:
                         raise _Fallo(409, "ya_resuelto", por=str(ya["r"].get("por") or "").replace("Persona: ", "", 1))
                 raise _Fallo(409, "ya_no_aplica")
             if "dejar" in pedido:
@@ -1135,6 +1137,7 @@ def resueltas_de_pantalla(programas=None):
         nombres_de = {}
         for x in datos["resueltas"]:
             guardado = regs.get(x["resolucion"]) or {}
+            x["caso"] = guardado.get("caso")          # la pantalla dice que está en «Faltan» solo si de verdad está
             x["union"] = guardado.get("union")
             x["google_antes"] = (guardado.get("google_antes") or {}).get("nombre")
             for i in x.get("fichas") or []:
