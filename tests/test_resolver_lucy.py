@@ -306,8 +306,11 @@ class Resolver(_Caso):
 
     def test_R12_la_ruta_vieja_no_cierra_lo_que_una_persona_deshizo(self):
         d = self.pedir(self.caso(), [self.ACCION])[1]
+        self.assertTrue(_callado(personas.apuntar_aviso_de_google, "otro_valor", 1, None, {"origen": "google", "nombre": "Ana"}))
+        clases = lambda: [x["clase"] for x in personas_por_resolver.calcular()[0]]
+        self.assertEqual(clases(), ["cubierto"])
         self.deshacer(d["resolucion"])
-        self.assertEqual({x["clase"] for x in personas_por_resolver.calcular()[0]}, {"otra"})
+        self.assertEqual(set(clases()), {"otra"})
 
     def test_R13_la_base_caida_no_dice_resuelto(self):
         c = self.caso()
@@ -401,6 +404,9 @@ class Puertas(unittest.TestCase):
             self.assertEqual(m.pedir("POST", ruta, cuerpo={}, cookie=cookies["personas_ver"], ui=True)[0], 403, ruta)
             self.assertEqual(m.pedir("POST", ruta, cuerpo={}, cookie=cookies["personas"])[0], 403, ruta)
             self.assertEqual(m.pedir("POST", ruta, cuerpo={}, cookie=cookies["personas"], ui=True)[0], 400, ruta)
+        # Decide la persona de la cookie: sin `quien_pidio` ni prueba el pedido vale, y solo falta que el caso exista.
+        cuerpo = {"caso": "x", "version": "y", "acciones": []}
+        self.assertEqual(m.pedir("POST", "/ui/api/por-resolver/decidir", cuerpo=cuerpo, cookie=cookies["personas"], ui=True)[0], 409)
 
 A, B = 11, 12
 TEL = "18090001101"
