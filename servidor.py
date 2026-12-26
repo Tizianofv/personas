@@ -133,6 +133,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import base
+import google_contactos
 import personas_entrada
 import personas_equipo
 import personas_escritura_rutas
@@ -823,4 +824,6 @@ def arrancar(host=None, puerto=None):
 
 
 if __name__ == "__main__":
-    arrancar().serve_forever()
+    servidor = arrancar()
+    google_contactos.arrancar_reloj(os.environ)      # contactos de Google cada hora; apagado sin CONTACTOS_GOOGLE_RELOJ=encendido
+    servidor.serve_forever()

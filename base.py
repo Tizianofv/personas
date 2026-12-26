@@ -19,6 +19,7 @@ Dos funciones entran tarde con `import personas` dentro (no al cargar), porque `
 """
 import base64
 import hmac
+import contextlib
 import json
 import math
 import os
@@ -829,6 +830,24 @@ def escribir_columnas_de_ficha(cuerpo):
     if not isinstance(cuerpo, dict) or "Id" not in cuerpo:
         raise ErrorDeNocodb(400, "Personas: el PATCH de la ficha no trae Id")
     return _escribir_tabla_pg("PATCH", PG_TABLA_PERSONAS, None, cuerpo, permitidas=PG_FICHA_DIRECTO)
+
+
+@contextlib.contextmanager
+def candado_entre_procesos(nombre):
+    """Candado de Postgres que comparten TODOS los procesos conectados a la misma base. Entrega `True` si este lo tomó y `False` si
+    lo tiene otro; no espera. Vive en una conexión propia y se suelta al cerrarla (también si el proceso muere). Sin base, levanta."""
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url:
+        raise ErrorDeLecturaPg("falta DATABASE_URL: no se puede tomar el candado " + nombre)
+    import psycopg
+    con = psycopg.connect(url, connect_timeout=10, autocommit=True)
+    try:
+        with con.cursor() as cur:
+            cur.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (nombre,))
+            tomado = bool(cur.fetchone()[0])
+        yield tomado
+    finally:
+        con.close()
 
 
 def escribir_ficha_de_puerta(metodo, cuerpo):

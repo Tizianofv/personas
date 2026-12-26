@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 """SINCRONIZAR LOS CONTACTOS DE GOOGLE A LAS FICHAS (P3 de contactos de Google). Lo corre la sala, así:
 
-    railway run -s registro-cds python3 tools/sincronizar_contactos_google.py
+    railway run -s personas python3 tools/sincronizar_contactos_google.py
+
+`DATABASE_URL` del servicio es la dirección interna de Railway: desde esta Mac hay que darle la pública.
 
 QUÉ HACE, EN ORDEN:
   1. Lee la libreta de Google (solo lectura) con las tres credenciales de Railway.
@@ -10,7 +12,7 @@ QUÉ HACE, EN ORDEN:
      nunca une dos fichas sola). Primero SOLO CUENTA: lo que haría, sin escribir nada.
   3. SOLO CUENTA, siempre. Este guion NO escribe, aunque `CONTACTOS_GOOGLE_MODO` valga `escribir`: fuerza `contar` en
      su copia del entorno (decisión de la sala). No escribe en NocoDB (la puerta solo recibe el conteo) ni en Google
-     (P4 solo arma el plan). Lo que sí escribe es el reloj de la App (P6, `google_contactos.reloj`), y solo si
+     (P4 solo arma el plan). Lo que sí escribe es el reloj de Personas (P6, `google_contactos.reloj`), y solo si
      `CONTACTOS_GOOGLE_RELOJ` vale `encendido` y `CONTACTOS_GOOGLE_MODO` vale `escribir`. Este guion no lee el reloj.
      Lo que el reloj escribiría en NocoDB y en Google se ve aquí solo como cifras (`contar`, `desde_fichas`, `p4.cuentas`).
 

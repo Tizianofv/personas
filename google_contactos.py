@@ -37,9 +37,10 @@ P4 (NocoDB → Google, al final del archivo): crea contactos en Google para las 
 ficha creada en la columna `google_id`. No borra, no pisa, no toca fichas unidas, quitadas, con aviso abierto ni con
 un choque de nombre. Solo escribe con `CONTACTOS_GOOGLE_MODO` = `escribir` (la misma compuerta de P3).
 
-P6 (el reloj, al final del archivo): un hilo dentro de la App que corre `sincronizar` cada hora. Apagado por defecto:
-solo arranca si `CONTACTOS_GOOGLE_RELOJ` vale `encendido`. Escribe solo si ADEMÁS `CONTACTOS_GOOGLE_MODO` vale `escribir`.
-Una corrida a la vez dentro del proceso; cada corrida deja una línea `[CONTACTOS-RELOJ]` con cifras y códigos.
+P6 (el reloj, al final del archivo): un hilo del programa Personas (lo arranca `servidor.py`) que corre `sincronizar` cada
+hora. Apagado por defecto: solo arranca si `CONTACTOS_GOOGLE_RELOJ` vale `encendido`. Escribe solo si ADEMÁS
+`CONTACTOS_GOOGLE_MODO` vale `escribir` y existe la columna `google_id`. Una corrida a la vez, también entre procesos;
+cada corrida deja una línea `[CONTACTOS-RELOJ]` con cifras y códigos.
 """
 
 import itertools
@@ -50,11 +51,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import base
 import personas
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_CONTACTOS_URL = "https://people.googleapis.com/v1/people/me/connections"
-# Las tres variables de Railway (`registro-cds`). Los valores nunca se imprimen ni se devuelven.
+# Las tres variables de Railway (servicio `personas`). Los valores nunca se imprimen ni se devuelven.
 VARIABLE_ID = "GOOGLE_CONTACTOS_CLIENT_ID"
 VARIABLE_SECRETO = "GOOGLE_CONTACTOS_CLIENT_SECRET"
 VARIABLE_REFRESCO = "GOOGLE_CONTACTOS_REFRESH_TOKEN"
@@ -795,11 +797,11 @@ def desde_personas_a_google(token, contactos, escribir, pedir_json, enlazar, esp
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# P6: el reloj. Un hilo dentro de la App (`registro-cds`) que corre `sincronizar` cada hora: lo mismo que
-# `tools/sincronizar_contactos_google.py` corre a mano. Apagado por defecto: sin `CONTACTOS_GOOGLE_RELOJ` = `encendido`,
-# no arranca ningún hilo y ninguna corrida toca Google ni NocoDB. Encendido, `sincronizar` decide la escritura igual que
-# a mano: solo escribe si `CONTACTOS_GOOGLE_MODO` = `escribir`. El reloj no tiene compuerta de escritura propia.
-# Los candados de la puerta son del proceso: el hilo corre DENTRO del proceso de la App, así que los comparte.
+# P6: el reloj. Un hilo del programa Personas que corre `sincronizar` cada hora. Apagado por defecto: sin
+# `CONTACTOS_GOOGLE_RELOJ` = `encendido`, no arranca ningún hilo y ninguna corrida toca Google ni la base. Encendido,
+# `sincronizar` decide la escritura: solo escribe si `CONTACTOS_GOOGLE_MODO` = `escribir`. El reloj no tiene compuerta propia.
+# Los candados de la puerta son del proceso: el hilo corre DENTRO del proceso de Personas, así que los comparte. Para que
+# dos procesos (un despliegue que se solapa) no corran a la vez, cada corrida toma además un candado de Postgres.
 # ---------------------------------------------------------------------------------------------------------------
 
 VARIABLE_RELOJ = "CONTACTOS_GOOGLE_RELOJ"
@@ -807,6 +809,7 @@ RELOJ_ENCENDIDO = "encendido"     # el valor EXACTO, como `modo` con `escribir`
 INTERVALO_SEG = 3600              # cada hora. Fijo: no hay variable de frecuencia (Tiziano, 2-nov-2026: «Bueno pues dale»)
 ETIQUETA_LINEA = "[CONTACTOS-RELOJ]"
 _CANDADO_CORRIDA = threading.Lock()   # una corrida a la vez dentro del proceso (`correr_una_vez`)
+CANDADO_DE_BASE = "contactos-google"   # y una sola entre todos los procesos (`base.candado_entre_procesos`)
 _CORRIDAS = itertools.count(1)        # número de cada intento, para leerlos en el registro
 
 
@@ -858,12 +861,12 @@ def _escribir_linea(numero, estado, resultado=None, motivo=None, segundos=None):
 
 
 def correr_una_vez(env, recibir=None, **dobles):
-    """Una corrida del reloj: `sincronizar` (P3 + P4) con `personas.recibir` (la puerta) y `personas.enlazar_ficha_con_google`,
-    los de la App. `recibir` y `dobles` (`pedir`, `leer_fichas`, `pedir_json`, `enlazar`, `esperar`) existen para las
+    """Una corrida del reloj: `sincronizar` (P3 + P4) con `personas.recibir` (la puerta) y `personas.enlazar_ficha_con_google`.
+    `recibir` y `dobles` (`pedir`, `leer_fichas`, `pedir_json`, `enlazar`, `esperar`) existen para las
     pruebas; el reloj no los pasa.
 
-    Apagado: no hace nada y devuelve `None` (no toca Google ni NocoDB). Si la corrida anterior sigue, esta no arranca:
-    deja su línea con `estado=ya_corriendo` y devuelve `ya_corriendo`. Si no, devuelve el estado de la corrida:
+    Apagado: no hace nada y devuelve `None` (no toca Google ni la base). Si otra corrida sigue (en este proceso o en otro),
+    esta no arranca: deja su línea con `estado=ya_corriendo` y devuelve `ya_corriendo`. Si no, devuelve el estado de la corrida:
     `ok`, `sin_credencial`, `error_google` o `error`. NUNCA levanta una excepción: un fallo queda en su línea y el hilo sigue."""
     if not reloj_encendido(env):
         return None
@@ -876,8 +879,12 @@ def correr_una_vez(env, recibir=None, **dobles):
     try:
         personas.SILENCIO_PUERTA_REGISTRO.activo = True    # solo este hilo: la puerta calla su línea por contacto
         try:
-            resultado = sincronizar(env, recibir or personas.recibir, **dobles)
-            estado = "ok"
+            with base.candado_entre_procesos(CANDADO_DE_BASE) as tomado:   # sin base, levanta antes de tocar Google
+                if tomado:
+                    resultado = sincronizar(env, recibir or personas.recibir, **dobles)
+                    estado = "ok"
+                else:
+                    estado, motivo = "ya_corriendo", "otro proceso esta corriendo"
         except SinCredencial as e:
             estado, motivo = "sin_credencial", ",".join(e.faltan)      # solo los NOMBRES de las variables
         except ErrorGoogle as e:
@@ -904,7 +911,7 @@ def reloj(env, recibir=None, pausa=None, intervalo=INTERVALO_SEG, vueltas=None, 
 
 
 def arrancar_reloj(env):
-    """Lo llama `server.main()` al arrancar el servidor (NO al importar `server`). Apagado: una línea de aviso y ningún hilo.
+    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Apagado: una línea de aviso y ningún hilo.
     Encendido: un hilo daemon con `reloj`. Devuelve el hilo, o `None`."""
     if not reloj_encendido(env):
         print(ETIQUETA_LINEA + " apagado: %s no vale '%s'. No corre nada." % (VARIABLE_RELOJ, RELOJ_ENCENDIDO), flush=True)

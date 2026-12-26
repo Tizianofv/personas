@@ -1941,9 +1941,10 @@ CAMPO_GOOGLE_ID = "google_id"
 
 
 def columna_google_id_existe():
-    """¿Existe la columna `google_id` en `personas`? Usa la ÚNICA lectura del esquema que tiene la App (`_opciones_select`).
-    Un error de NocoDB sale como excepción: quien llama no escribe nada."""
-    return _base._opciones_select(_base.T_PERSONAS, None, columnas=(CAMPO_GOOGLE_ID,)).get(CAMPO_GOOGLE_ID) is not None
+    """¿Existe la columna `google_id` en la tabla `personas` de Postgres? Se mira la tabla (`base._pg_columnas`, la misma lectura con
+    la que la puerta lee y escribe), no `esquema_personas.json`: ese archivo no trae el enlace con Google, que no es una casilla de la
+    ficha. La columna la crea `tools/columna_google_id.sql`. Un error de la base sale como excepción: quien llama no escribe nada."""
+    return CAMPO_GOOGLE_ID in _base._pg_columnas()
 
 
 def leer_fichas_para_google(con_enlace):
