@@ -720,6 +720,14 @@ class NombreDeOtraPersona(_Base):
             with self.subTest(ficha=ficha, google=google):
                 self.corregir_cada_lado({"nombre": ficha, "telefono": "8095550001"}, google)
 
+    def test_N1b_cambiarle_el_correo_al_contacto_ajeno_no_deja_otro_aviso(self):
+        self.poner_uno({"nombre": "Rosa Diaz", "telefono": "8095550001"}, ("Pedrito Diaz", ["8095550001"], ["a@ejemplo.test"]))
+        self.correr()
+        self.sql("UPDATE %s.bandeja_personas SET estado = 'resuelto'" % E)
+        self.google.correos("people/a", "b@ejemplo.test")      # el número sigue en común
+        self.correr()
+        self.assertEqual(self.sql("SELECT count(*) FROM %s.bandeja_personas" % E), [(1,)])
+
     def test_N2_solo_el_correo_en_comun_tampoco(self):
         self.poner_uno({"nombre": "Rosa Diaz", "email": "casa@ejemplo.test"},
                        ("Pedro Gil", ["8095550001"], ["casa@ejemplo.test"]))
