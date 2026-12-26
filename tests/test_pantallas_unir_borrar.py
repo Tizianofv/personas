@@ -199,8 +199,10 @@ class Borrar(unittest.TestCase):
         e = correr("await tocar('Borrar')", rutas(**{BORRAR: "caida"}))
         self.assertIn("No se pudo revisar la ficha. No se cambió nada.", e["texto"])
         self.assertTrue({"Volver a intentar", "Cancelar"} <= set(nombres(e)))
-        e = correr(SI, rutas(**{BORRAR: PUEDE, "POST " + UI + "/2/borrar": [502, {"sin_confirmar": True, "puede_repetir": True}]}))
+        e = correr(SI, rutas(**{BORRAR: PUEDE, "POST " + UI + "/2/borrar": [502, {"sin_confirmar": True, "puede_repetir": True,
+                                                                                "error": personas._QUITAR_TEXTO_SIN_CONFIRMAR}]}))
         self.assertIn("No se sabe si quedó hecho.", e["texto"])
+        self.assertIn("Volver a intentar", nombres(e))
         self.assertIn("Cerrar", nombres(e))
         self.assertNotIn("No, dejarla", nombres(e))
 
