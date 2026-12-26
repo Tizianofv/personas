@@ -264,6 +264,7 @@
     return "Vas a cambiar el teléfono de " + d.de + " a " + d.a + ".\n\n" + cabeza + "\n" + lineas.join("\n")
       + "\nEsta pantalla no mueve nada de eso.\n\n¿Cambiarlo de todos modos?";
   }
+  function cuentaDe(n, uno, varios) { return typeof n === "number" ? n + " " + (n === 1 ? uno : varios) : "sin medir"; }
   function textoDeFallo(fallo, r) {
     var d = (fallo && fallo.data) || {};
     if (fallo && fallo.status) return d.error || "No se pudo guardar.";
@@ -310,7 +311,11 @@
       estado.textContent = e.texto;
       btnDeshacer.hidden = n === 0 || st.enviando;
       btnGuardar.hidden = n === 0 || st.enviando;
+      pidenLimpia.forEach(function (b) { b.disabled = n > 0 || st.enviando; });
     }
+    // Los botones que solo sirven sin cambios pendientes: se encienden y apagan también al escribir, sin repintar la ficha.
+    var pidenLimpia = [];
+    function soloLimpia(b) { b.disabled = cambiados().length > 0 || st.enviando; pidenLimpia.push(b); return b; }
     function escribir(llave, valor, caja) {
       if (!st.ed || st.enviando || !Object.prototype.hasOwnProperty.call(st.ed.actual, llave)) return;
       st.ed.actual[llave] = norm(valor);
@@ -519,18 +524,18 @@
       var nombre = texto(d.nombre).trim();
       var hay = st.ed !== null;
       refrescarBarra();
+      pidenLimpia = [];
       var avisos = [];
       if (!SOLO_VER && !hay && d.edicion && d.edicion.disponible === false && d.edicion.error) avisos.push(h("div", { class: "aviso", texto: d.edicion.error }));
       if (d.actividad_vieja === true) avisos.push(h("div", { class: "aviso", role: "status", texto: AVISO_ACTIVIDAD }));
       if (mensajeHecho) avisos.push(h("div", { class: "aviso-ok", role: "status", texto: mensajeHecho }));
       if (modo === "ficha") avisos = avisos.concat(bannerDeUnion(d));
       if (st.telefono) avisos.push(telefonoPendiente());
-      var sucia = cambiados().length > 0 || st.enviando;
       var ocupada = !!((B && B.enviando) || (U && U.enviando));      // borrando o uniendo: no se toca nada más
       var botones = [];                                              // con una caja abierta, ni Borrar, ni Unir, ni Cerrar
       if (modo === "ficha") {
-        if (puedeBorrar) botones.push(h("button", { type: "button", class: "btn peligro", disabled: sucia, texto: "Borrar", onclick: irBorrar }));
-        if (!SOLO_VER) botones.push(h("button", { type: "button", class: "btn", disabled: sucia, texto: "Unir con otra…", onclick: irUnir }));
+        if (puedeBorrar) botones.push(soloLimpia(h("button", { type: "button", class: "btn peligro", texto: "Borrar", onclick: irBorrar })));
+        if (!SOLO_VER) botones.push(soloLimpia(h("button", { type: "button", class: "btn", texto: "Unir con otra…", onclick: irUnir })));
         botones.push(cerrar);
       }
       var izq = [], der = [];
@@ -556,6 +561,8 @@
       var d = (err && err.data) || {};
       var propio = typeof d.error === "string" && d.error.trim() ? d.error.trim() + " " : "";
       if (d.sin_confirmar === true) return propio + "No se pudo confirmar si quedó creada. Busca a la persona por su nombre antes de repetirlo.";
+      // Sin respuesta (o un fallo del servidor sin frase): no se sabe si se creó.
+      if (!propio && err && (!err.status || err.status >= 500)) return "No se pudo confirmar si quedó creada: el servidor no contestó. No toques «Crear» otra vez todavía: abre la lista de Personas en otra pestaña y busca a la persona por su nombre. Créala solo si no aparece.";
       return propio || textoDeFallo(err);
     }
     function avisosDe(r) {
@@ -691,7 +698,6 @@
     function etiquetaDe(casilla) { return ETIQUETAS_SIN_GRUPO[casilla] || etiquetas[casilla] || "Otro dato"; }
     function volverFicha() { modo = "ficha"; mensajeHecho = ""; pintar(); }
     function nombreDe(d) { return texto(d && d.nombre).trim() || "(sin nombre)"; }
-    function cuentaDe(n, uno, varios) { return typeof n === "number" ? n + " " + (n === 1 ? uno : varios) : "sin medir"; }
 
     // Las razones de no borrar: las mismas frases de hoy (`PER_BORR_FRASES` de la App). Las que se arreglan uniendo: 1, 2 y 6.
     var BORR_FRASES = {
@@ -713,7 +719,6 @@
       if (!u || typeof u !== "object") return [];
       var yo = d.id, otra = u.queda === yo ? u.sobra : u.queda;
       var ruta = API + "/" + encodeURIComponent(yo);
-      var sucia = cambiados().length > 0 || st.enviando;
       var error = errorUnion ? h("div", { class: "error", role: "alert", texto: errorUnion }) : null;
       function deshacer() { preguntaDeshacer = true; errorUnion = ""; pintar(); }
       if (preguntaDeshacer) {
@@ -737,11 +742,11 @@
       var botones = [];
       if (u.estado === "en_curso") {
         frase += " Termínala o deshazla.";
-        botones.push(h("button", { type: "button", class: "btn prim", disabled: sucia, texto: st.enviando ? "Terminando…" : "Terminar la unión",
-          onclick: function () { accion(ruta + "/unir/continuar", {}, "continuar", yo); } }));
+        botones.push(soloLimpia(h("button", { type: "button", class: "btn prim", texto: st.enviando ? "Terminando…" : "Terminar la unión",
+          onclick: function () { accion(ruta + "/unir/continuar", {}, "continuar", yo); } })));
       }
       if (u.estado === "deshaciendo") frase += " Repite «Deshacer la unión» para terminarla.";
-      botones.push(h("button", { type: "button", class: "btn", disabled: sucia, texto: "Deshacer la unión", onclick: deshacer }));
+      botones.push(soloLimpia(h("button", { type: "button", class: "btn", texto: "Deshacer la unión", onclick: deshacer })));
       return cajaUnida([h("div", { class: "bot" }, [h("span", { class: "frase", role: "status", texto: frase })].concat(botones)), error]);
     }
 
@@ -1117,7 +1122,7 @@
     function boton(texto_, fn) { return h("button", { type: "button", class: "btn", disabled: st.enviando, texto: texto_, onclick: fn }); }
     function fichaDe(f) {
       var nombre = texto(f.nombre).trim();
-      var lineas = [texto(f.telefono), texto(f.correo), f.visitas == null ? "" : f.visitas + " visitas"].filter(function (x) { return x !== ""; });
+      var lineas = [texto(f.telefono), texto(f.correo), f.visitas == null || f.visitas === "" ? "" : cuentaDe(Number(f.visitas), "visita", "visitas")].filter(function (x) { return x !== ""; });
       return h("div", { class: "mer-fila" }, [h("b", { texto: nombre || "(sin nombre)" }), h("span", { class: "mudo", texto: lineas.join(" · ") }),
         Number.isInteger(f.id) ? enlace("Abrir ficha", "/personas/" + encodeURIComponent(f.id)) : null]);
     }

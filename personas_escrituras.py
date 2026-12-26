@@ -21,6 +21,7 @@ respuesta_de_rechazo = personas.respuesta_de_rechazo
 avisos_para_la_pantalla = personas.avisos_para_la_pantalla
 puerta_sin_confirmar = personas.puerta_sin_confirmar
 sonda_de_tabla = personas.sonda_de_tabla
+revisar_cumple = personas.revisar_cumple
 
 
 def campos_persona(datos, body):
@@ -62,8 +63,8 @@ def campos_persona(datos, body):
     if "cumpleanos" in datos:
         # Cumpleanos es texto día/mes (DD/MM); sin año (no aporta para felicitar).
         v = (datos.get("cumpleanos") or "").strip()
-        if v and not re.fullmatch(r"\d{2}/\d{2}", v):
-            raise ValueError("Cumpleaños inválido (formato DD/MM)")
+        if v:
+            revisar_cumple(v)
         body["Cumpleanos"] = v or None
     return body
 
@@ -126,6 +127,25 @@ def _dato_del_checkin(body, ficha_id):
     return dato
 
 
+def _sin_cumple_repetido(persona_id, datos):
+    """El check-in manda el cumpleaños en cada edición, también el que la ficha ya tenía. Si ese es raro (no pasa
+    `revisar_cumple`) y llega igual, se saca del pedido: no se reescribe ni frena los otros datos. La App lo pinta partido
+    por «/» en dos casillas (`06-checkin.js`, `setCumple`/`getCumple`), así que «igual» es también así partido."""
+    v = str(datos.get("cumpleanos") or "").strip()
+    try:
+        if v:
+            revisar_cumple(v)
+        return datos
+    except ValueError:
+        pass
+    fila = personas._base.nc("GET", f"/api/v2/tables/{personas._base.T_PERSONAS}/records/{int(persona_id)}", query={"fields": "Id,Cumpleanos"})
+    hoy = str((fila or {}).get("Cumpleanos") or "").strip()
+    dd, mm = (hoy.split("/") + [""])[:2]
+    if v not in (hoy, "%s/%s" % (dd.strip(), mm.strip())):
+        return datos
+    return {k: x for k, x in datos.items() if k != "cumpleanos"}
+
+
 def editar_persona(persona_id, datos):
     body = {"Id": persona_id}
     if "nombre" in datos:
@@ -133,7 +153,7 @@ def editar_persona(persona_id, datos):
         if not nombre:
             raise ValueError("El nombre no puede quedar vacío")
         body["nombre"] = nombre
-    campos_persona(datos, body)
+    campos_persona(_sin_cumple_repetido(persona_id, datos), body)
     # 🔴 Desde el 8-oct-2026 el check-in escribe por la PUERTA (`recibir`), la misma que el portal y la ficha del Aprendizaje: ella compara un
     # teléfono o un correo NUEVO con TODAS las fichas, con el MISMO candado desde la comprobación hasta el `PATCH` (Tiziano, 7-oct-2026:
     # «9)Si»), y es quien escribe. Vaciar el teléfono o el correo no se comprueba (no se decidió). FRONTERA: el candado es del proceso (un

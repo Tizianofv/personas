@@ -1250,6 +1250,17 @@ def _ficha_canon(forma, v):
     return t
 
 
+def revisar_cumple(texto):
+    """El cumpleaños que se ESCRIBE: DD/MM y una fecha que exista en algún año (29/02 vale). Levanta `ValueError` con la frase
+    para la persona. La usan la ficha (`_ficha_valor_para_nocodb`) y el check-in (`campos_persona`)."""
+    if not re.fullmatch(r"\d{2}/\d{2}", texto):
+        raise ValueError("Cumpleaños inválido (formato DD/MM)")
+    try:
+        date(2000, int(texto[3:]), int(texto[:2]))          # 2000 es bisiesto
+    except ValueError:
+        raise ValueError("Cumpleaños inválido: esa fecha no existe")
+
+
 def _ficha_valor_para_nocodb(campo, forma, texto, correo_estricto):
     """El texto que escribió la persona → el valor que se manda a NocoDB (`None` = vaciar).
     Levanta `ValueError` con la frase para la persona. `correo_estricto` (solo el portal «Personas»): el correo
@@ -1297,8 +1308,8 @@ def _ficha_valor_para_nocodb(campo, forma, texto, correo_estricto):
         raise ValueError("%s es demasiado largo (máximo %d caracteres)" % (etiqueta, FICHA_TEXTO_MAX))
     if correo_estricto and campo == "email" and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+", c):
         raise ValueError("«%s» no parece un correo (falta el @ o el dominio)" % c)
-    if campo == "Cumpleanos" and not re.fullmatch(r"\d{2}/\d{2}", c):
-        raise ValueError("Cumpleaños inválido (formato DD/MM)")      # la misma regla de `campos_persona`
+    if campo == "Cumpleanos":
+        revisar_cumple(c)
     return c
 
 
@@ -1624,6 +1635,9 @@ def _guardar_edicion_de_persona(cuerpo, quien, editables, leer_filas, rastro, po
         if c in ("nombre", "telefono") and _ficha_canon(formas[c], cambios[c]) is None \
                 and _ficha_canon(formas[c], fila.get(c)) is None:
             nuevos[c] = None      # ya estaba vacío y sigue vacío: no se le obliga a nadie a llenarlo
+            continue
+        if c == "Cumpleanos" and _ficha_canon(formas[c], cambios[c]) == _ficha_canon(formas[c], fila.get(c)):
+            nuevos[c] = fila.get(c)      # el mismo que ya tiene guardado, aunque sea raro: no se revisa ni frena lo demás
             continue
         try:
             nuevos[c] = _ficha_valor_para_nocodb(c, formas[c], cambios[c], portal)
