@@ -2918,7 +2918,8 @@ RE_CLAVE_AVISO = re.compile(r"aviso-[0-9a-f]{40}")
 PUERTA_AVISO_ESTADOS = ("informativo", "por_resolver")
 POR_RESOLVER_AVISOS_CAIDOS = "No se pudieron leer los avisos de la entrada. Lo demás de esta lista sí se ve."
 POR_RESOLVER_AVISOS_TOPE_FRASE = "Hay más avisos de la entrada de los que se muestran aquí."
-POR_RESOLVER_AVISOS_TOPE = 100
+POR_RESOLVER_AVISOS_TOPE = 100          # páginas, no avisos
+POR_RESOLVER_AVISOS_PAGINA = 200
 POR_RESOLVER_AVISOS_CAMPOS = "Id,clave,estado,origen,tipo_aviso,ficha_id,otra_ficha_id,CreatedAt"
 
 
@@ -2943,13 +2944,29 @@ def _por_resolver_leer_avisos():
         if _es_aviso_abierto(f):
             por_clave[f["clave"]] = f
     try:
-        completo = _base._bandeja_leer(PUERTA_AVISO_ESTADOS, POR_RESOLVER_AVISOS_CAMPOS, visitar, 200, POR_RESOLVER_AVISOS_TOPE)
+        completo = _base._bandeja_leer(PUERTA_AVISO_ESTADOS, POR_RESOLVER_AVISOS_CAMPOS, visitar,
+                                       POR_RESOLVER_AVISOS_PAGINA, POR_RESOLVER_AVISOS_TOPE)
     except _base.SoloLectura:
         raise
     except Exception as e:                           # noqa: BLE001
         print(f"[warn] por resolver: los avisos de la entrada no se pudieron leer ({type(e).__name__})")
         return "no_contesto", []
     return ("ok" if completo else "incompleto"), sorted(por_clave.values(), key=lambda f: f["Id"])
+
+
+def filas_en_por_resolver():
+    """`(estado, filas, tope)`: cuántas filas de la bandeja cuentan contra el tope con que «Por resolver» lee sus avisos (todas
+    las de los estados de un aviso, sean aviso o no) y cuál es ese tope. `estado` como en `_por_resolver_leer_avisos`."""
+    tope = POR_RESOLVER_AVISOS_PAGINA * POR_RESOLVER_AVISOS_TOPE
+    if not _por_resolver_tabla():
+        return "sin_configurar", 0, tope
+    filas = [0]
+
+    def visitar(_estado, _f):
+        filas[0] += 1
+    completo = _base._bandeja_leer(PUERTA_AVISO_ESTADOS, POR_RESOLVER_AVISOS_CAMPOS, visitar,
+                                   POR_RESOLVER_AVISOS_PAGINA, POR_RESOLVER_AVISOS_TOPE)
+    return ("ok" if completo else "incompleto"), filas[0], tope
 
 
 def _entero_o_nada(v):

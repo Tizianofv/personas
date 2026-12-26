@@ -11,7 +11,8 @@ libreta de Google y las fichas, y arma el mismo plan que ejecutaría el reloj (`
 escribe es el reloj de Personas, y solo con `CONTACTOS_GOOGLE_RELOJ` = `encendido` y `CONTACTOS_GOOGLE_MODO` = `escribir`.
 
 SALIDA: un JSON de cifras (sin nombres, teléfonos ni correos): `cuentas.leidos`, `cuentas.enlazar`, `cuentas.en_personas`
-(`crear`, `cambiar`), `cuentas.en_google` (`crear`, `cambiar`), `cuentas.para_una_persona` (por motivo) y `cuentas.sin_tocar`.
+(`crear`, `cambiar`), `cuentas.en_google` (`crear`, `cambiar`), `cuentas.para_una_persona` (por motivo) y `cuentas.sin_tocar`; y `por_resolver`: los avisos que dejaría
+(`de_esta_corrida`), las filas que ya hay, el tope de filas con que «Por resolver» las lee y `pasa_el_tope`.
 """
 
 import json

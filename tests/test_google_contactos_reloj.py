@@ -11,6 +11,8 @@
   C*  Corregir en un lado cambia el otro, sin fichas ni contactos de más.
   P*  Fichas quitadas, unidas y contactos borrados: nada renace y nada se borra.
   D*  Lo que decide una persona.
+  N*  Mismo número o correo y nombre de otra persona: nada se pisa ni se borra, un solo aviso. El mismo nombre escrito
+      distinto sigue solo.
   F*  Fallos a mitad y el conteo sin escribir.
 """
 import copy
@@ -572,10 +574,12 @@ class SinEnlazar(_Base):
         self.assertIsNone(r["escrito"])
         c = r["cuentas"]
         self.assertEqual((c["enlazar"], c["en_personas"], c["en_google"], c["para_una_persona"]),
-                         (2, {"crear": 1, "cambiar": 1}, {"crear": 1, "cambiar": 0}, {"nombre_distinto": 1}))
+                         (1, {"crear": 1, "cambiar": 1}, {"crear": 1, "cambiar": 0}, {"nombre_distinto": 1}))
+        self.assertEqual((r["por_resolver"]["de_esta_corrida"], r["por_resolver"]["filas_hoy"], r["por_resolver"]["pasa_el_tope"]),
+                         (1, 0, False))
         e = self.sincronizar()["escrito"]
         self.assertEqual((e["enlazadas"], e["fichas_creadas"], e["fichas_cambiadas"], e["contactos_creados"],
-                          e["contactos_cambiados"], e["sin_hacer"]), (4, 1, 1, 1, 0, 0))
+                          e["contactos_cambiados"], e["sin_hacer"]), (3, 1, 1, 1, 0, 0))
         self.estable()
 
     def test_F4_libreta_vacia_o_a_medias_no_escribe(self):
@@ -672,6 +676,143 @@ class SinEnlazar(_Base):
         self.assertEqual((len(self.fichas()), len(self.google.altas)), (4, 1))
         self.correr()
         self.assertEqual((len(self.fichas()), len(self.google.altas)), (4, 3))
+
+
+class NombreDeOtraPersona(_Base):
+    FILAS = []
+
+    def poner_uno(self, ficha, *gente):
+        self.sembrar([dict(ficha, Id=1)])
+        self.google = Google()
+        self.google.gente = [contacto("people/%s" % "abc"[i], *g) for i, g in enumerate(gente)]
+
+    def no_toca_nada(self, ficha_antes, gente_antes):
+        self.assertEqual(self.ficha_de(1), ficha_antes)
+        self.assertEqual(self.google.resumen(), gente_antes)
+        self.assertEqual((self.google.altas, self.google.cambios), ([], []))
+
+    def corregir_cada_lado(self, ficha, nombre_google):
+        """Lo del testigo: número y correo corregidos en cada lado; ninguno pasa al otro y hay un solo aviso."""
+        self.poner_uno(ficha, (nombre_google, ["8095550001"], ["otra@ejemplo.test"]))
+        correo_ficha = self.ficha_de(1)["email"]
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], None)
+        self.assertEqual(self.ficha_de(1)["email"], correo_ficha)
+        self.assertEqual(self.avisos(), [("google_distinto", 1)])
+        self.estable()
+        self.sql("UPDATE %s.bandeja_personas SET estado = 'resuelto'" % E)
+        for lado in ("personas", "google"):
+            if lado == "personas":
+                self.poner(1, telefono="18095550222", email="nuevo@ejemplo.test")
+            else:
+                self.google.telefonos("people/a", "8095550999")
+                self.google.correos("people/a", "mas@ejemplo.test")
+            ficha_antes, gente_antes = self.ficha_de(1), self.google.resumen()
+            for _ in range(3):
+                self.assertEqual(self.correr(), "ok")
+            self.no_toca_nada(ficha_antes, gente_antes)
+            self.assertEqual(len(self.fichas()), 1)
+            self.assertEqual(self.sql("SELECT count(*) FROM %s.bandeja_personas" % E), [(1,)])     # el de la primera vez, y ya
+
+    def test_N1_nombre_de_otra_persona_no_se_pisa_nada(self):
+        for ficha, google in (("Carlos Perez", "Maria Gomez (mama de Carlos)"), ("Carlos", "Mama de Carlos"),
+                              ("Rosa Diaz", "Pedrito Diaz"), ("Rosa Diaz", "Diaz"), ("Ana Maria", "Maria")):
+            with self.subTest(ficha=ficha, google=google):
+                self.corregir_cada_lado({"nombre": ficha, "telefono": "8095550001"}, google)
+
+    def test_N2_solo_el_correo_en_comun_tampoco(self):
+        self.poner_uno({"nombre": "Rosa Diaz", "email": "casa@ejemplo.test"},
+                       ("Pedro Gil", ["8095550001"], ["casa@ejemplo.test"]))
+        ficha_antes, gente_antes = self.ficha_de(1), self.google.resumen()
+        self.correr()
+        self.no_toca_nada(ficha_antes, gente_antes)
+        self.assertEqual(self.avisos(), [("google_distinto", 1)])
+        self.estable()
+
+    def test_N3_el_mismo_nombre_escrito_distinto_sigue_solo(self):
+        for ficha, google in (("José Peña", "JOSE   PENA"), ("Ana", "Ana Maria Lopez"), ("Ana Maria Lopez", "Ana Maria"),
+                              ("Perez Carlos", "Carlos Perez")):
+            with self.subTest(ficha=ficha, google=google):
+                self.poner_uno({"nombre": ficha, "telefono": "8095550001"}, (google, ["8095550001"], []))
+                self.correr()
+                self.assertEqual(self.ficha_de(1)["google_id"], "people/a")
+                self.google.telefonos("people/a", "8095550002")
+                self.correr()
+                self.assertEqual(self.ficha_de(1)["telefono"], "18095550002")
+                self.poner(1, telefono="18095550003")
+                self.correr()
+                self.assertEqual(self.google.resumen()[0][1], ("18095550003",))
+                self.assertEqual((self.ficha_de(1)["nombre"], self.google.resumen()[0][0]), (ficha, google))
+                self.assertEqual(self.avisos(), [])
+                self.estable()
+
+    def test_N4_ya_enlazados_y_un_lado_pasa_a_llamarse_otra_persona(self):
+        for lado in ("google", "personas"):
+            with self.subTest(lado=lado):
+                self.poner_uno({"nombre": "Ana Prueba", "telefono": "8095550001"}, ("Ana Prueba", ["8095550001"], []))
+                self.correr()
+                visto = self.sql("SELECT google_visto FROM %s.personas" % E)
+                if lado == "google":
+                    self.google.persona("people/a")["names"] = [{"displayName": "Beto Gil"}]
+                    self.google.telefonos("people/a", "8095550002")
+                else:
+                    self.poner(1, nombre="Beto Gil", telefono="18095550002")
+                ficha_antes, gente_antes = self.ficha_de(1), self.google.resumen()
+                self.correr()
+                self.no_toca_nada(ficha_antes, gente_antes)
+                self.assertEqual(self.sql("SELECT google_visto FROM %s.personas" % E), visto)
+                self.assertEqual(self.avisos(), [("google_distinto", 1)])
+                self.estable()
+                # Una persona deja el mismo nombre en los dos: la corrección pasa sola.
+                self.poner(1, nombre="Beto Gil")
+                self.google.persona("people/a")["names"] = [{"displayName": "Beto Gil"}]
+                self.correr()
+                esperado = "18095550002"
+                self.assertEqual((self.ficha_de(1)["telefono"], self.google.resumen()[0][1]), (esperado, (esperado,)))
+
+    def test_N5_al_dejar_el_mismo_nombre_se_enlaza(self):
+        self.poner_uno({"nombre": "Ana", "telefono": "8095550001"}, ("Anita", ["8095550001"], []))
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], None)
+        self.google.persona("people/a")["names"] = [{"displayName": "Ana"}]
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/a")
+        self.assertEqual((len(self.fichas()), len(self.google.gente)), (1, 1))
+
+    def test_N6_entre_dos_contactos_se_enlaza_el_de_la_misma_persona(self):
+        self.poner_uno({"nombre": "Rosa Diaz", "telefono": "8095550001"},
+                       ("Pedrito Diaz", ["8095550001"], []), ("Rosa", ["8095550001"], []))
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/b")
+        self.assertEqual(self.avisos(), [])
+        self.estable()
+
+    def test_N7_el_nombre_que_junto_una_union_es_de_la_ficha(self):
+        import json
+        self.sembrar([{"Id": 1, "nombre": "Ana Prueba", "telefono": "8095550001"}, {"Id": 2, "unida_a": 1}])
+        antes = {"queda": {}, "sobra": {"nombre": {"antes": "Mimi"}, "telefono": {"antes": "8095550002"}}}
+        self.sql("INSERT INTO %s.uniones_personas (clave, estado, queda_id, sobra_id, antes) VALUES ('u', 'unida', 1, 2, %%s)" % E,
+                 json.dumps(antes))
+        self.google.gente = [contacto("people/b", "Mimi", ["8095550001"])]
+        self.correr()
+        self.assertEqual(self.ficha_de(1)["google_id"], "people/b")
+        self.assertEqual(self.avisos(), [])
+
+    def test_N8_el_conteo_dice_si_pasa_el_tope(self):
+        import personas
+        self.poner_uno({"nombre": "Carlos", "telefono": "8095550001"}, ("Maria", ["8095550001"], []))
+        for n in range(3):
+            self.sql("INSERT INTO %s.bandeja_personas (clave, origen, estado, tipo_aviso, ficha_id) "
+                     "VALUES ('x%d', 'mensaje', 'por_resolver', 'otro_valor', 1)" % (E, n))
+        contar = dict(ENV, CONTACTOS_GOOGLE_MODO="contar")
+        self.assertEqual(self.sincronizar(contar)["por_resolver"],
+                         {"de_esta_corrida": 1, "filas_hoy": 3, "tope_de_filas": 20000, "pasa_el_tope": False})
+        antes = (personas.POR_RESOLVER_AVISOS_PAGINA, personas.POR_RESOLVER_AVISOS_TOPE)
+        self.addCleanup(lambda: (setattr(personas, "POR_RESOLVER_AVISOS_PAGINA", antes[0]),
+                                 setattr(personas, "POR_RESOLVER_AVISOS_TOPE", antes[1])))
+        personas.POR_RESOLVER_AVISOS_PAGINA, personas.POR_RESOLVER_AVISOS_TOPE = 1, 3        # no caben las 3
+        r = self.sincronizar(contar)["por_resolver"]
+        self.assertEqual((r["filas_hoy"], r["tope_de_filas"], r["pasa_el_tope"]), (2, 3, True))     # al tope, lo que alcanzó a leer
 
 
 def _puerto():

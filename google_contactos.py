@@ -14,7 +14,10 @@ casan o nacen, también si no hay nada que cambiar. `personas.google_visto` guar
 tenía la última vez: así se sabe CUÁL lado se corrigió.
   · Teléfono y correo: el lado que se corrigió o sumó un valor lo pasa al otro. Si los dos cambiaron distinto, si se quitó un
     valor sin poner otro, si no cabe o si es de otra ficha, no se cambia nada y lo decide una persona.
-  · Nombre: no se cambia solo (solo se llena el que está vacío); un nombre distinto lo decide una persona.
+  · Nombre: no se cambia solo (solo se llena el que está vacío). Si los dos nombres pueden ser de PERSONAS DISTINTAS
+    (`_otra_persona`), aunque compartan el número o el correo, no se enlazan y, si ya lo estaban, nada pasa de un lado al otro:
+    lo decide una persona en «Por resolver», con un solo aviso. El mismo nombre escrito distinto (acentos, mayúsculas, corto y
+    completo) sigue solo.
   · La primera vez (sin huella) solo se llenan casillas vacías y se agregan a Google los correos que le faltan.
   · Una ficha quitada no renace y una unida lleva a la que quedó. No se borra nada: ni un contacto por una ficha quitada, ni una
     ficha por un contacto borrado.
@@ -41,6 +44,7 @@ import urllib.request
 
 import base
 import personas
+import personas_por_resolver
 
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_CONTACTOS_URL = "https://people.googleapis.com/v1/people/me/connections"
@@ -234,6 +238,31 @@ def _nombre_distinto(nombre_google, ficha):
     a = personas.clave_nombre(nombre_google)
     b = personas.clave_nombre(ficha.get("nombre"))
     return bool(a and b and a != b)
+
+
+def _otra_persona(a, b):
+    """¿Estos dos nombres pueden ser de personas distintas? Con uno vacío no hay dos nombres que comparar. La regla es la que
+    Personas ya usa en «Por resolver» (`personas_por_resolver._palabras`: sin tildes ni mayúsculas, y todas las palabras de uno
+    están en el otro). Más estricta en la duda: el corto y el completo tienen además que empezar por la misma palabra, así
+    «Carlos» no es «Mamá de Carlos» ni «Díaz» es «Rosa Díaz». No reconoce un parentesco escrito DESPUÉS del nombre."""
+    pa, pb = personas_por_resolver._palabras(a), personas_por_resolver._palabras(b)
+    if not pa or not pb or pa == pb:
+        return False
+    empiezan_igual = personas.clave_nombre(a).split()[0] == personas.clave_nombre(b).split()[0]
+    return not ((pa <= pb or pb <= pa) and empiezan_igual)
+
+
+def _de_otra_persona(nombre_google, nombres_de_la_ficha):
+    """`nombres_de_la_ficha`: el que tiene y los que juntó una unión. De otra persona solo si es distinto de TODOS; sin
+    ningún nombre en la ficha no hay con qué compararlo."""
+    nombres = [n for n in nombres_de_la_ficha if personas.clave_nombre(n)]
+    return bool(nombres) and all(_otra_persona(nombre_google, n) for n in nombres)
+
+
+def _solo_nombre(c):
+    """El contacto de otra persona, como va al aviso: solo su nombre. Así el aviso es uno por ficha y nombre, y que después le
+    cambien el número o el correo a cualquiera de los dos no deja otro."""
+    return dict(c, telefonos=[], correos=[])
 
 
 def _tiene_dato(f):
@@ -442,9 +471,9 @@ def _cambiar_lista(crudos, clase, quitar, agregar):
     return [e for e in crudos if norma(e.get("value")) not in quitar] + [{"value": v} for v in agregar]
 
 
-def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas):
+def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nombres):
     """Lo que hay que hacer con una ficha viva `f` y su contacto `c`. `viejas` = claves que la ficha tuvo y una persona quitó
-    (no se le vuelven a poner). `por_clave_g` = `{(clase, clave): {rn}}` de la libreta."""
+    (no se le vuelven a poner). `por_clave_g` = `{(clase, clave): {rn}}` de la libreta. `nombres` = los de la ficha."""
     fuerte, cruda, correo = indices
     fid, F, G = f["Id"], contacto_de_ficha(f), c
     primera = visto.get("id") not in [c["rn"], *c["antes"]]          # Google pudo cambiarle el id al unir contactos
@@ -462,17 +491,23 @@ def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas):
         return bool(duenas - {fid})
 
     nf, ng = personas.clave_nombre(F["nombre"]), personas.clave_nombre(G["nombre"])
-    hf, hg = _huella(nf), _huella(ng)
     bf, bg = (visto.get("f") or {}), (visto.get("g") or {})
-    nombre_distinto = bool(nf and ng and nf != ng)
+    if _de_otra_persona(G["nombre"], nombres):
+        # Ya estaban enlazados y ahora los nombres son de personas distintas: nada pasa de un lado al otro. `visto` no se
+        # toca: cuando una persona los deje con el mismo nombre, se compara con lo que había antes.
+        motivos.append("nombre_distinto")
+        accion["avisos"].append("google_distinto")
+        accion["visto"] = dict(visto)
+        accion["contacto_del_aviso"] = _solo_nombre(c)
+        return accion
     if nf != ng:
         if not nf and (primera or not bf.get("n")):
             celdas["nombre"] = G["nombre"]
         elif not ng and (primera or not bg.get("n")):
             accion["google"]["names"] = [{"givenName": F["nombre"]}]
-        elif primera or hf != bf.get("n") or hg != bg.get("n"):
+        elif (not nf or not ng) and (_huella(nf) != bf.get("n") or _huella(ng) != bg.get("n")):
             motivos.append("nombre_distinto")
-            accion["avisos"].append("otro_valor" if primera else "google_distinto")
+            accion["avisos"].append("google_distinto")
 
     for clase, texto, columnas in _CLASES:
         lf, lg = _lado(F, clase), _lado(G, clase)
@@ -487,7 +522,7 @@ def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas):
             elif lf and nuevos and not set(lf) & set(lg):
                 motivos.append(texto + "_distinto")
                 accion["avisos"].append("otro_valor")
-            if clase == "c" and not nombre_distinto:
+            if clase == "c":
                 faltan = [v for v in lf if v not in lg and not (por_clave_g.get(("c", v), set()) - {c["rn"]})]
                 if en_por_resolver:
                     accion["en_espera"] = faltan
@@ -580,11 +615,12 @@ def planificar(contactos, fichas, historia, ids_aviso):
             por_clave_g.setdefault(k, set()).add(c["rn"])
 
     # Claves que las fichas tuvieron: de las borradas, y de las uniones (hacia la que quedó).
-    de_quitadas, de_unidas, viejas = set(), {}, {}
+    de_quitadas, de_unidas, viejas, nombres_juntados = set(), {}, {}, {}
     for _fid, antes in hist["quitadas"]:
         de_quitadas.update(claves(contacto_de_ficha(antes)))
     for queda, a_queda, a_sobra in hist["uniones"]:
         for antes in (a_queda, a_sobra):
+            nombres_juntados.setdefault(raiz(queda), []).append(contacto_de_ficha(antes)["nombre"])
             for k in claves(contacto_de_ficha(antes)):
                 de_unidas.setdefault(k, raiz(queda))
                 viejas.setdefault(raiz(queda), set()).add(k)
@@ -677,12 +713,22 @@ def planificar(contactos, fichas, historia, ids_aviso):
         else:
             nuevos.append(c)
 
+    def nombres_de(fid):
+        return [vivas[fid].get("nombre")] + nombres_juntados.get(fid, [])
+
     ganados = {}
     for fid, lista in pretendientes.items():
         nf = personas.clave_nombre(vivas[fid].get("nombre"))
         lista.sort(key=lambda c: (personas.clave_nombre(c["nombre"]) != nf, c["rn"]))
-        ganados[fid] = lista[0]["rn"]
-        for c in lista[1:]:
+        mios = [c for c in lista if not _de_otra_persona(c["nombre"], nombres_de(fid))]
+        if not mios:                               # comparten número o correo y el nombre es de otra persona: no se enlaza
+            contar_en(personas_dec, "nombre_distinto")
+            avisos_sueltos.append(("google_distinto", fid, None, _solo_nombre(lista[0])))
+            for c in lista:
+                anotar_visto(fid, c["rn"])
+            continue
+        ganados[fid] = mios[0]["rn"]
+        for c in [c for c in lista if c is not mios[0]]:
             anotar_visto(fid, c["rn"])
             contar_en(nada, "contacto_repetido")
 
@@ -693,7 +739,7 @@ def planificar(contactos, fichas, historia, ids_aviso):
     for fid in sorted(todos):
         f, c = vivas[fid], por_rn[todos[fid]]
         visto = leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO))
-        p = _par(f, c, visto, fid in ganados, indices, por_clave_g, ids_aviso, viejas.get(fid, set()))
+        p = _par(f, c, visto, fid in ganados, indices, por_clave_g, ids_aviso, viejas.get(fid, set()), nombres_de(fid))
         p["reemplaza"] = str(f.get(personas.CAMPO_GOOGLE_ID) or "") or None
         # El enlace heredado de una unida no se escribe en la columna de la que quedó: si la unión se deshace, vuelve solo.
         p["columna"] = fid in ganados or fid in propio
@@ -904,7 +950,7 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
             out["parada"] = "%s:%s" % (e.etapa, e.codigo)
 
     for p in plan["pares"]:
-        ok = all([aviso(t, p["fid"], None, p["contacto"]) for t in dict.fromkeys(p["avisos"])])
+        ok = all([aviso(t, p["fid"], None, p.get("contacto_del_aviso") or p["contacto"]) for t in dict.fromkeys(p["avisos"])])
         if p["celdas"]:
             if not cupo():
                 ok = False
@@ -995,6 +1041,20 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
     return out
 
 
+def _lugar_en_por_resolver(plan):
+    """¿Caben en «Por resolver» los avisos de esta corrida? Solo cifras. `de_esta_corrida` son los que el plan pide dejar: uno
+    igual que ya esté no se repite, así que después de la primera corrida puede sobrar. Sin poder contar, `None`."""
+    pedidos = len(plan["avisos"]) + sum(len(dict.fromkeys(p["avisos"])) for p in plan["pares"])
+    try:
+        estado, hay, tope = personas.filas_en_por_resolver()
+    except Exception:  # noqa: BLE001
+        estado, hay, tope = "no_se_pudo_leer", None, None
+    if estado not in ("ok", "incompleto"):
+        hay = None
+    pasa = None if hay is None else (estado == "incompleto" or hay + pedidos > tope)
+    return {"de_esta_corrida": pedidos, "filas_hoy": hay, "tope_de_filas": tope, "pasa_el_tope": pasa}
+
+
 def sincronizar(env, recibir, pedir=_pedir, pedir_json=None, enlazar=None, esperar=None, tope=TOPE_ESCRITURAS):
     """Una sincronización: lee, planea y, solo si `modo(env)` es `escribir`, ejecuta. `recibir` es `personas.recibir` (la
     puerta real). Devuelve `{"modo", "estado", "cuentas", "escrito"}` (y `aviso` si no se pudo escribir): solo cifras.
@@ -1022,6 +1082,7 @@ def sincronizar(env, recibir, pedir=_pedir, pedir_json=None, enlazar=None, esper
         ids_av = None
     plan = planificar(contactos, fichas, historia, ids_av)
     out["cuentas"] = plan["cuentas"]
+    out["por_resolver"] = _lugar_en_por_resolver(plan)
     if libreta_sospechosa(contactos, fichas):
         return dict(out, estado="libreta_incompleta", aviso=NADA_SE_ESCRIBIO_LIBRETA)
     if out["modo"] != MODO_ESCRIBIR:
