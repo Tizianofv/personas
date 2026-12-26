@@ -212,13 +212,12 @@ class TestPostgresCaido(unittest.TestCase):
 
 class TestCaches(unittest.TestCase):
     def test_U10_continuar_borrar_devolver_y_deshacer_tiran_las_caches(self):
-        """La lista y las caras no se quedan con lo de antes de la escritura."""
+        """La lista no se queda con lo de antes de la escritura."""
         def tira(accion, estado):
-            with mock.patch.object(personas, "invalidate_portal_personas") as lista, mock.patch.object(base, "invalidate_caras") as caras:
+            with mock.patch.object(personas, "invalidate_portal_personas") as lista:
                 codigo, datos = accion()
             self.assertEqual((codigo, datos.get("estado")), (200, estado), datos)
             self.assertTrue(lista.called, "no tiró la lista")
-            self.assertTrue(caras.called, "no tiró las caras")
         with corrida():
             tira(borrar, "quitada")
             tira(devolver, "devuelta")

@@ -42,7 +42,7 @@ def asistencias(*pares):
     return [dict(ASISTENCIA, Id=i, persona_id=p, sesion_id=s) for i, p, s in pares]
 
 # Las funciones de invalidar, guardadas al cargar el módulo: la prueba de cachés las parchea, y limpiar antes de cada corrida no debe contar.
-_INVALIDAR = (personas.invalidate_personas, personas.invalidate_portal_personas, base.invalidate_caras)
+_INVALIDAR = (personas.invalidate_personas, personas.invalidate_portal_personas)
 
 
 def _limpiar_caches():

@@ -755,17 +755,10 @@ CARA_COLUMNA = "caras"
 
 CARA_SEPARADOR = "|"
 
-_caras_cache = {"data": None}
-
-_caras_lock = threading.Lock()
-
 def _cara_desde_base64(texto):
     """Los 128 `float32` de una cara, o `None` si eso no es una cara.
 
-    `None` es el único «no»: quien llame decide qué contesta. Se rechaza lo que no mida 512
-    bytes y lo que traiga un número que no sea finito — un `NaN` en un vector envenena toda
-    comparación posterior, porque cualquier cuenta con él vuelve a dar `NaN` y el orden por
-    distancia deja de significar nada.
+    Se rechaza lo que no mida 512 bytes y lo que traiga un número que no sea finito.
     """
     if not isinstance(texto, str) or len(texto) != CARA_B64_CHARS:
         return None
@@ -775,21 +768,14 @@ def _cara_desde_base64(texto):
         return None
     if len(crudo) != CARA_BYTES:
         return None
-    # `<` = little-endian, DICHO. El navegador lo escribe con un `DataView` en little-endian
-    # explícito (ver `vectorABase64` en `app.js`), así que acá no se supone la endianidad de
-    # ninguna máquina: las dos puntas dicen lo mismo en voz alta.
+    # `<` = little-endian, dicho: así están guardadas, y acá no se supone la endianidad de ninguna máquina.
     vec = struct.unpack("<%df" % CARA_DIMS, crudo)
     if not all(math.isfinite(x) for x in vec):
         return None
     return vec
 
 def _caras_de_celda(texto):
-    """Los vectores guardados en una celda, descartando en silencio lo que no lo sea.
-
-    Lo ilegible se tira en vez de reventar: una celda que alguien tocó a mano en NocoDB no
-    puede dejar sin cámara a todo el estudio. Lo que se pierde es un reconocimiento; lo que se
-    ganaría rompiendo es nada.
-    """
+    """Los vectores guardados en una celda, descartando en silencio lo que no lo sea."""
     salida = []
     for trozo in str(texto or "").split(CARA_SEPARADOR):
         trozo = trozo.strip()
@@ -799,10 +785,6 @@ def _caras_de_celda(texto):
         if vec is not None:
             salida.append(vec)
     return salida[-CARA_RANURAS:]
-
-def invalidate_caras():
-    with _caras_lock:
-        _caras_cache["data"] = None
 
 # P4a (`disenos/cerrar-nocodb`): las columnas chicas de la ficha que Personas escribe DIRECTO a Postgres. Las demás escrituras de
 # `personas` van por `escribir_ficha_de_puerta` (el alta y la edición). `google_id` y `google_visto` son `personas.CAMPO_GOOGLE_*`.
@@ -819,7 +801,7 @@ PG_FICHA_DE_UNION = frozenset({
     "quitada_el", "unida_a",
     "antes_total_rd", "antes_total_hojas_rd", "antes_fechas_visita", "antes_servicios", "antes_otros",
 })
-PG_FICHA_DIRECTO = frozenset({CARA_COLUMNA, "google_id", "google_visto"} | set(EQUIPO_COLUMNAS.values())) | PG_FICHA_DE_UNION
+PG_FICHA_DIRECTO = frozenset({"google_id", "google_visto"} | set(EQUIPO_COLUMNAS.values())) | PG_FICHA_DE_UNION
 
 
 def escribir_columnas_de_ficha(cuerpo):

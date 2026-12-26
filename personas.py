@@ -1463,7 +1463,7 @@ def edicion_de_ficha(datos, identidad):
 
 
 _FICHA_TELEFONO_LOCK = threading.Lock()
-# Un candado por ficha, que toma cada escritura por su `Id` (la puerta al editar, la cámara y la unión al marcarla): entre leer si la ficha
+# Un candado por ficha, que toma cada escritura por su `Id` (la puerta al editar y la unión al marcarla): entre leer si la ficha
 # está unida y escribir en ella, la unión no puede marcarla. Va aparte del de teléfono para que guardar sin teléfono no espere a ese,
 # y es por ficha para que editar una no espere a editar otra.
 _FICHA_CANDADOS = {}
@@ -1705,7 +1705,7 @@ def _guardar_edicion_de_persona(cuerpo, quien, editables, leer_filas, rastro, po
         # la puerta vio que lo pedido ya estaba (p. ej. el mismo correo con otras mayúsculas): nada que escribir
         return 200, {"ok": True, "estado": "sin_cambios", "base": {c: _ficha_a_texto(fila.get(c)) for c in campos}}
     # 🔑 LA HUELLA: quién (firma del servidor) cambió qué (nombres de campo, NUNCA los valores: los registros no llevan datos de
-    # clientes) en qué ficha (el número de fila). Es lo que dejan las escrituras hermanas de la ficha (la línea `[CAMARA]`).
+    # clientes) en qué ficha (el número de fila).
     print(f"[{rastro}] persona_id={pedida} quien={quien} campos={','.join(sorted(a_escribir))}")
     releida = res["releida"]
     if puerta_sin_confirmar(res) or not isinstance(releida, dict):
@@ -3946,7 +3946,7 @@ def quitar_ficha(ficha_id, clave, quien):
                 return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer la base para borrar. No se hizo nada. Inténtalo en un momento."}
             return 502, _quitar_sin_confirmar(rid, "no_termino")
         finally:
-            _union_tirar_caches()      # la cámara y las listas leen cachés: tienen que ver la ficha como quedó
+            _union_tirar_caches()      # las listas leen cachés: tienen que ver la ficha como quedó
 
 
 def continuar_quitar(ficha_id):
@@ -4109,7 +4109,7 @@ def devolver_ficha(ficha_id, quien):
                 return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer la base para devolver. No se hizo nada. Inténtalo en un momento."}
             return 502, _devolver_sin_confirmar(rid, "no_termino")
         finally:
-            _union_tirar_caches()      # la cámara y las listas leen cachés: tienen que ver la ficha como quedó
+            _union_tirar_caches()      # las listas leen cachés: tienen que ver la ficha como quedó
 
 
 # ---------- LA LISTA «BORRADAS» (P6: lo que se puede devolver; no escribe) ----------
@@ -4368,7 +4368,6 @@ def _union_escribir_ficha(ficha_id, cuerpo):
 def _union_tirar_caches():
     invalidate_personas()
     invalidate_portal_personas()
-    _base.invalidate_caras()
 
 
 # --- los pasos 2 a 5: mover lo que cuelga de la ficha que sobra ---
@@ -4510,7 +4509,7 @@ def _union_marcar(antes, qid, sid):
             if cuerpo_s:
                 _union_escribir_ficha(sid, cuerpo_s)
         finally:
-            _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
+            _union_tirar_caches()      # las listas leen cachés: tienen que ver las fichas como quedaron
 
 
 # --- el paso 8: volver a leer y cerrar ---
@@ -4969,7 +4968,7 @@ def _deshacer_correr(u, quien):
                 no, rechazadas, contactos = _deshacer_queda(antes, qid)
                 no += _deshacer_sobra(antes, qid, sid, rechazadas, contactos)
             finally:
-                _union_tirar_caches()      # la cámara lee las caras de una caché: tiene que verlas como quedaron
+                _union_tirar_caches()      # las listas leen cachés: tienen que ver las fichas como quedaron
         with _candado_de_ficha(min(qid, sid)), _candado_de_ficha(max(qid, sid)):
             _deshacer_asistencias(plan, qid, sid)
             sin_sesion = _deshacer_sesiones(plan["sesiones"], qid, sid)
