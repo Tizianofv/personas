@@ -3,9 +3,10 @@
 `test_pantallas_unir_borrar`). Ningún aviso lleva el texto del navegador, ninguno afirma que no se guardó, y el paso que indica se
 puede dar desde donde está la persona.
 
-  S1  cada pedido `POST` de la pantalla, sin respuesta, cortado a mitad de la respuesta y con un 500 sin cuerpo: su frase.
+  S1  cada pedido `POST` de la pantalla, sin respuesta, cortado a mitad de la respuesta y con un 500 o 503 sin cuerpo: su frase y su botón.
   S2  los `POST` del archivo son los de S1 (uno nuevo sin escenario pone esto en rojo).
   S3  con la conexión de vuelta, «Guardar» repite el mismo envío (mismo cuerpo) y sale «Guardado ✓».
+  S4  una respuesta cortada deja la escritura en duda: un 401 después no dice «no se guardó nada».
 """
 import json
 import re
@@ -139,6 +140,9 @@ class SinRespuesta(unittest.TestCase):
                     for malo in fm.TECNICO + ("network", "No se guardó", "No se pudo devolver"):
                         self.assertNotIn(malo, e["texto"])
                     self.assertIsNone(e["navego"])
+                    # El botón que la frase manda tocar está ahí.
+                    for boton in re.findall("toca «([^»]+)»", frase):
+                        self.assertIn(boton, ub.nombres(e))
 
     def test_s2_no_hay_un_post_sin_escenario(self):
         # La cuenta sale del archivo: cada `method: "POST"` es un sitio que escribe. `accion()` sirve a terminar y a deshacer, y el
@@ -156,6 +160,12 @@ class SinRespuesta(unittest.TestCase):
         self.assertEqual(envios[0], envios[1])
         self.assertIn("Guardado ✓ (ya estaba guardado: no se escribió otra vez)", e["texto"])
         self.assertNotIn("No se sabe", e["texto"])
+
+    def test_s4_tras_una_respuesta_cortada_no_se_dice_que_no_se_guardo_nada(self):
+        guion = ("await escribir('input', 'Ana B'); await tocar('Guardar'); RUTAS['POST %s/2/editar'] = [401, {}]; await tocar('Guardar')" % UI)
+        for respuesta in ("caida", "cortada"):
+            e = ub.correr(guion, _ficha("POST " + UI + "/2/editar", respuesta, edicion=fm.EDITABLE, grupos=fm.GRUPO_NOMBRE), antes=CORTADA)
+            self.assertEqual([a[0] for a in e["avisos"]], ["Tu sesión se cerró"], respuesta)
 
 
 if __name__ == "__main__":
