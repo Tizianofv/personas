@@ -309,6 +309,8 @@ class Resolver(_Caso):
         self.deshacer(d["resolucion"])
         # «Ana» está dentro de «Ana Prueba»: sin lo deshecho, la regla de hoy lo cerraría sola.
         self.assertTrue(_callado(personas.apuntar_aviso_de_google, "otro_valor", 1, None, {"origen": "google", "nombre": "Ana"}))
+        self.sql("UPDATE %s.bandeja_personas SET resultado = %%s WHERE nombre = 'Ana'" % E,
+                 json.dumps({"estado": "por_resolver", "accion": "sin_cambios", "valores": {"nombre": "no_guardado"}}))
         self.assertEqual([x["clase"] for x in personas_por_resolver.calcular()[0]], ["otra", "otra"])
 
     def test_R13_la_base_caida_no_dice_resuelto(self):
