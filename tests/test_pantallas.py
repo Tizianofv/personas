@@ -530,8 +530,9 @@ class Pagina(unittest.TestCase):
         for ll in llamadas:
             if ll.strip().startswith("ruta"):          # la definición de `api(ruta, ...)`
                 continue
-            self.assertTrue(ll.strip().startswith("API") or ll.strip() == '"/ui/api/yo"', ll)     # `yo` es la de permisos (pieza 2)
+            self.assertTrue(ll.strip().startswith("API") or ll.strip().startswith("PR ") or ll.strip() == '"/ui/api/yo"', ll)     # `yo` es la de permisos (pieza 2)
         self.assertIn('var API = "/ui/api/portal-personas"', self.JS)
+        self.assertIn('var PR = "/ui/api/por-resolver";', self.JS)
         self.assertEqual(re.findall(r'fetch\(([^,)]*)', self.JS), ["ruta"])             # el único `fetch` es el de `api`
 
     def test_los_estaticos_se_sirven_sin_cookie_y_sin_datos(self):

@@ -140,7 +140,8 @@ class JavascriptDeshacer(unittest.TestCase):
         self.assertIn('API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer"', self.js)
 
     def test_j5_boton_solo_en_los_amarillos(self):
-        self.assertIn('if (amarillo && Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union))', self.js)
+        self.assertIn('return a.color === "amarillo";', self.js)      # solo se pintan los amarillos
+        self.assertIn('var puede = Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union);', self.js)
 
 if __name__ == "__main__":
     unittest.main()

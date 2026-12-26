@@ -240,10 +240,9 @@ class SoloVer(unittest.TestCase):
         for trozo in ('SOLO_VER ? null : h("a", { class: "btn prim", href: "/personas/nueva"',
                       "if (nueva && SOLO_VER)", "if (SOLO_VER || !e ||", 'if (!SOLO_VER) botones.push(soloLimpia(h("button"',
                       "merSabido(m) && !SOLO_VER", "if (SOLO_VER) return cajaUnida(", '!nueva && !SOLO_VER && qp.has("unir")',
-                      "if (SOLO_VER) acciones = [];\n      return", "if (SOLO_VER) acciones = [];\n      return h"):
+                      "if (!SOLO_VER) {\n        var puede", "if (SOLO_VER || !st.casos.natalia"):
             self.assertIn(trozo, js)
-        self.assertEqual(js.count("if (SOLO_VER) acciones = [];"), 2)          # el renglón de grupo y el de aviso
-
+        # «Por resolver» para quien solo ve se prueba ejecutándola: `test_por_resolver_pantalla.Js`.
 
 if __name__ == "__main__":
     unittest.main()

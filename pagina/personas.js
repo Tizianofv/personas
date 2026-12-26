@@ -3,6 +3,7 @@
 (function () {
   "use strict";
   var API = "/ui/api/portal-personas";
+  var PR = "/ui/api/por-resolver";                  // «Por resolver»
   var MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   var MER_PERMISO_TEXTO = { sin_preguntar: "Sin preguntar", si: "Sí, se le puede escribir", no: "No (dijo que no)", baja: "BAJA: pidió que no se le escriba más" };
   var MER_CANALES = { whatsapp: "WhatsApp", instagram: "Instagram", correo: "Correo", telefono: "Teléfono", en_persona: "En persona", formulario: "Formulario", web: "Web", otro: "Otro" };
@@ -162,10 +163,9 @@
       avisos,
       h("div", { class: "tabla" }, [h("div", { class: "tabla-in" }, [cab, cuerpo, centinela])]));
 
-    // El número de «Por resolver» (lo que falta decidir), como la pantalla de hoy: sin número si la bandeja no contestó.
-    api(API + "/por-resolver").then(function (r) {
-      if (!r || r.bandeja !== "ok" || !Array.isArray(r.abiertos) || !Array.isArray(r.avisos_puerta)) return;
-      var n = r.abiertos.length + r.avisos_puerta.length;
+    // El número de «Por resolver»: los casos que faltan, el mismo de su pestaña «Faltan». Sin número si no se pudieron leer.
+    api(PR + "/casos").then(function (r) {
+      var n = r && r.total && r.total.casos;
       if (n > 0) prLink.replaceChildren("Por resolver", h("span", { class: "numero", texto: String(n) }));
     }, function () { /* sin número: la lista sigue */ });
 
@@ -1108,104 +1108,495 @@
   }
 
   /* ───────────────────────────── POR RESOLVER ───────────────────────────── */
-  // Lo que falta decidir (`GET …/por-resolver`). Resolver y reabrir son `POST …/por-resolver/resolver|reabrir` con `{clave}`.
-  // «Unir» de un grupo o de un aviso abre la ficha con la unión empezada (`?unir=<otra>&aviso=<clave>`, ver `ficha`).
+  // `disenos/personas-interfaz/por-resolver`. Se arma con tres lecturas: los casos (`GET /ui/api/por-resolver/casos`), lo resuelto
+  // (`…/resueltas`) y lo de siempre (`GET …/portal-personas/por-resolver`: los avisos «Lo hizo sola» y los renglones marcados antes).
+  // Decidir y deshacer son `POST /ui/api/por-resolver/decidir|deshacer`. Lo que se dice que quedó sale de releer lo resuelto, no del
+  // botón que se tocó. Con «Solo ver» no se pinta ningún botón de cambiar (quien lo niega es el servidor).
+  var PR_NO_SE_SABE = "No se sabe si quedó hecho. Abre la ficha y mira cómo está antes de repetirlo.";
+  var PR_CAMBIO = "Este caso cambió desde que lo abriste. No se cambió nada.";
+  var PR_PREGUNTA_UNION = "¿Deshacer la unión? La otra ficha vuelve con lo que tenía. Cada una vuelve con su crédito; si la que quedó gastó más de lo suyo, eso se descuenta de la otra.";
+  var PR_CASILLAS = { telefonos: "Teléfono", correos: "Email", igsid: "ID de Instagram", bsuid: "ID de WhatsApp" };
+  var PR_DATO = { telefono: "Teléfono", telefono_2: "Teléfono 2", email: "Email", email_2: "Email 2" };
+  var PR_ORIGEN = { mensaje: "Así llegó por WhatsApp", recuperado: "Así llegó por WhatsApp", dictado: "Así se dictó", reserva: "Así está en una reserva",
+                    correo: "Así llegó por correo", formulario: "Así llegó en un formulario", web: "Así llegó por la web", google: "Así está en Google" };
+  var PR_DONDE = { correo: "En un correo", mensaje: "En un mensaje", perfil: "En su perfil" };
+  var PR_MOTIVOS = { nombre_no_sirve: "Ese nombre no sirve. No se cambió nada.", casilla_ocupada: "Las dos casillas ya están ocupadas. No se cambió nada.",
+                     de_otra_ficha: "Ese dato es de otra ficha. No se guardó nada.", asunto_no_esta_en_el_caso: PR_CAMBIO };
+
+  // «26 dic», en hora de Santo Domingo.
+  function diaCorto(v) {
+    var v2 = typeof v === "string" ? v : "";
+    var t = Date.parse(v2);
+    if (isNaN(t)) return "";
+    // Un día suelto («2026-12-11») ya es un día; solo una hora se pasa a la de Santo Domingo.
+    var d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v2) ? t : t - 4 * 3600000);
+    return d.getUTCDate() + " " + MESES[d.getUTCMonth()];
+  }
+  function prComillas(x) { return "«" + x + "»"; }
+  // Un número dominicano se lee «809-555-0117»; lo demás, como está guardado.
+  function prTelefono(v) { var m = /^1?(8[024]9)(\d{3})(\d{4})$/.exec(String(v == null ? "" : v)); return m ? m[1] + "-" + m[2] + "-" + m[3] : texto(v); }
+
   function porResolver() {
     document.title = "Por resolver · Personas";
-    raiz.className = "raiz";
-    var st = { datos: null, error: "", mensaje: "", enviando: false, pregunta: null };
-    var cuerpo = h("div", { class: "col" });
-    raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("div", { class: "fila-cab" }, [h("h1", { texto: "Por resolver" })]),
-      h("p", { class: "mudo", texto: "Fichas que parecen ser de la misma persona." + (SOLO_VER ? "" : " Marcar un renglón como resuelto no cambia ninguna ficha: solo hace que deje de salir aquí.") }),
-      cuerpo);
-    function enlace(texto_, href, prim) { return h("a", { class: "btn" + (prim ? " prim" : ""), href: href, texto: texto_ }); }
-    function boton(texto_, fn) { return h("button", { type: "button", class: "btn", disabled: st.enviando, texto: texto_, onclick: fn }); }
-    function fichaDe(f) {
-      var nombre = texto(f.nombre).trim();
-      var lineas = [texto(f.telefono), texto(f.correo), f.visitas == null || f.visitas === "" ? "" : cuentaDe(Number(f.visitas), "visita", "visitas")].filter(function (x) { return x !== ""; });
-      return h("div", { class: "mer-fila" }, [h("b", { texto: nombre || "(sin nombre)" }), h("span", { class: "mudo", texto: lineas.join(" · ") }),
-        Number.isInteger(f.id) ? enlace("Abrir ficha", "/personas/" + encodeURIComponent(f.id)) : null]);
-    }
-    function renglonGrupo(g, resuelto) {
-      var fs = Array.isArray(g.fichas) ? g.fichas : [];
-      var acciones = [];
-      if (resuelto) acciones.push(boton("Volver a poner en la lista", function () { marcar(g.clave, true); }));
-      else {
-        if (fs.length >= 2 && Number.isInteger(fs[0].id) && Number.isInteger(fs[1].id)) acciones.push(enlace("Unir", "/personas/" + fs[0].id + "?unir=" + fs[1].id));
-        acciones.push(boton("Marcar como resuelto", function () { marcar(g.clave, false); }));
-      }
-      var pie = resuelto ? h("span", { class: "mudo", texto: "Resuelto" + (g.resuelto_por ? " por " + texto(g.resuelto_por) : "") }) : null;
-      if (SOLO_VER) acciones = [];
-      return h("section", { class: "caja" }, [h("h2", { texto: texto(g.titulo) + (g.valor ? " · " + texto(g.valor) : "") })]
-        .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, [pie].concat(acciones))]));
-    }
-    function renglonAviso(a) {
-      var amarillo = a.color === "amarillo";
-      var fs = Array.isArray(a.fichas) ? a.fichas : [];
-      var acciones = [];
-      if (!amarillo && a.unir === true && fs.length && Number.isInteger(fs[0].id)) {
-        acciones.push(enlace("Unir", "/personas/" + fs[0].id + "?unir=" + (fs[1] && Number.isInteger(fs[1].id) ? fs[1].id : "") + "&aviso=" + encodeURIComponent(a.clave)));
-      }
-      if (amarillo && Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union)) {
-        // Como la pantalla de hoy: primero la pregunta «¿Deshacer la unión?», y solo después se escribe.
-        if (st.pregunta === a.clave) {
-          acciones.push(h("span", { class: "mudo", texto: "¿Deshacer la unión? " + CREDITO_AL_DESHACER }));
-          acciones.push(boton("Sí, deshacer la unión", function () { st.pregunta = null; deshacerAviso(a); }));
-          acciones.push(boton("No", function () { st.pregunta = null; pintar(); }));
-        } else acciones.push(boton("Deshacer la unión", function () { st.pregunta = a.clave; pintar(); }));
-      }
-      acciones.push(boton(amarillo ? "Visto" : "Resuelto", function () { marcar(a.clave, false); }));
-      if (SOLO_VER) acciones = [];
-      return h("section", { class: "caja" }, [h("h2", { texto: (amarillo ? "Lo hizo sola" : (SOLO_VER ? "Sin resolver" : "Espera por ti")) + " · " + texto(a.frase) })]
-        .concat(fs.map(fichaDe), [h("div", { class: "fila-cab" }, acciones)]));
-    }
-    function pintar() {
-      var d = st.datos, nodos = [];
-      if (st.error) nodos.push(h("div", { class: "error", role: "alert", texto: st.error }));
-      if (st.mensaje) nodos.push(h("div", { class: "aviso-ok", role: "status", texto: st.mensaje }));
-      if (d) {
-        if (d.aviso) nodos.push(h("div", { class: "aviso", role: "status", texto: d.aviso }));
-        if (d.avisos_puerta_aviso) nodos.push(h("div", { class: "aviso", role: "status", texto: d.avisos_puerta_aviso }));
-        (d.avisos_puerta || []).forEach(function (a) { nodos.push(renglonAviso(a)); });
-        (d.abiertos || []).forEach(function (g) { nodos.push(renglonGrupo(g, false)); });
-        if (!(d.abiertos || []).length && !(d.avisos_puerta || []).length) nodos.push(h("p", { class: "mudo", texto: "No hay nada por resolver." }));
-        if ((d.resueltos || []).length) {
-          nodos.push(h("h2", { texto: "Ya resueltos (" + d.resueltos.length + ")" }));
-          d.resueltos.forEach(function (g) { nodos.push(renglonGrupo(g, true)); });
-        }
-      }
-      cuerpo.replaceChildren.apply(cuerpo, nodos);
-    }
+    raiz.className = "raiz pr";
+    // casos / hechas / viejo: lo leído. orden: los casos en el sitio donde salieron. lineas: lo decidido o ajeno, que se queda en su
+    // sitio. ui: lo que cada caso o línea tiene a medias (guardando, error, lo escrito).
+    var st = { tab: "faltan", cargando: true, falla: false, casos: null, hechas: [], viejo: null, orden: [], lineas: [], ui: {}, viejas: false, ver: 20 };
+    var cuerpo = h("div", { class: "lista" });
+    var pestanas = h("div", { class: "tabs", role: "tablist", "aria-label": "Por resolver" });
+    var arriba = h("div", { class: "lista" });
+    raiz.replaceChildren(h("a", { class: "volver", href: "/personas", texto: "‹ Personas" }), h("h1", { texto: "Por resolver" }), pestanas, arriba, cuerpo);
+
+    function U(k) { return st.ui[k] || (st.ui[k] = {}); }
+    function boton(clase, txt, fn, quieto) { return h("button", { type: "button", class: clase, texto: txt, disabled: !!quieto, onclick: fn }); }
+    function girando(t) { return h("span", { class: "girando", role: "status" }, [h("span", { class: "gira" }), t]); }
+    function alerta(t) { return t ? h("div", { class: "mal", role: "alert", texto: t }) : null; }
+    function enlaceFicha(id) { return h("a", { href: "/personas/" + encodeURIComponent(id), texto: "Ficha " + id }); }
+    function casoDe(id) { return ((st.casos && st.casos.casos) || []).filter(function (c) { return c.caso === id; })[0] || null; }
+    function hechaDe(rid) { return st.hechas.filter(function (x) { return x.resolucion === rid; })[0] || null; }
+    function nombreEn(x, id) { return ((x && x.nombres) || {})[String(id)] || "ficha " + id; }
+
+    // ---------- leer ----------
     function cargar() {
-      api(API + "/por-resolver").then(function (r) {
-        if (!r || !Array.isArray(r.abiertos)) { st.error = "La respuesta del servidor no se entendió."; st.datos = null; }
-        else { st.datos = r; st.error = ""; }
+      return Promise.all([api(PR + "/casos"), api(PR + "/resueltas"), api(API + "/por-resolver")]).then(function (r) {
+        if (!r[0] || !Array.isArray(r[0].casos) || !r[1] || !Array.isArray(r[1].resueltas) || !r[2] || !Array.isArray(r[2].resueltos)) return fallo();
+        st.casos = r[0]; st.hechas = r[1].resueltas; st.viejo = r[2]; st.cargando = false; st.falla = false;
+        st.casos.casos.forEach(function (c) { if (st.orden.indexOf(c.caso) === -1) st.orden.push(c.caso); });
         pintar();
-      }, function (err) { st.error = "No se pudo cargar «Por resolver» (" + textoDeError(err) + ")."; st.datos = null; pintar(); });
+        return true;
+      }, function () { return fallo(); });
     }
-    // «Deshacer la unión» de un aviso amarillo: `POST …/<la que quedó>/unir/deshacer` con la unión y la sobrante que dio la lista.
-    // Lo que se dice es lo que contesta el servidor: «deshecha» es terminado; otra respuesta OK queda a medias.
-    function deshacerAviso(a) {
-      if (st.enviando) return;
-      st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
-      api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra, aviso: a.clave }) }).then(function (r) {
-        st.enviando = false;
-        if (r && r.ok === true && r.estado === "deshecha") st.mensaje = "Unión deshecha: cada ficha volvió a estar sola." + notaSinSesion((r.sesiones_que_no_existen || []).length) + notaCredito(r);
-        else if (r && r.ok === true) st.error = "La unión quedó a medias. Abre la ficha y repite «Deshacer la unión» para terminarla.";
-        else st.error = "La respuesta del servidor no confirma que se deshizo: no des por hecho que quedó así.";
-        cargar();
-      }, function (err) { st.enviando = false; st.error = textoDeEscritura(err); cargar(); });
+    function fallo() { st.cargando = false; st.falla = true; st.casos = null; pintar(); return false; }
+    function reintentar() { st.cargando = true; st.falla = false; st.lineas = []; st.orden = []; st.ui = {}; pintar(); cargar(); }
+
+    // ---------- escribir ----------
+    // La frase de un intento que no salió. `u` es quien la enseña.
+    function fraseDeFallo(err) {
+      var d = (err && err.data) || {};
+      if (!err || err.status === 0 || d.sin_confirmar === true || (err.status >= 500 && err.status !== 503)) return PR_NO_SE_SABE;
+      if (err.status === 401 || err.status === 403) return textoDeError(err);
+      if (d.estado === "ficha_cambio_despues") return "Alguien cambió esta ficha después. No se deshizo nada para no pisar ese cambio. Abre la ficha y corrígela ahí.";
+      if (d.estado === "ya_no_aplica" || d.estado === "cambio_entre_medio") return PR_CAMBIO;
+      if (d.estado === "no_cumple") {
+        if (d.motivo === "no_se_puede_unir") return "No se pueden unir: " + (d.detalle || "la unión no se puede hacer ahora") + ". No se cambió nada.";
+        if (d.motivo === "la_ficha_no_lo_acepta" && d.detalle) return d.detalle + " No se cambió nada.";
+        return PR_MOTIVOS[d.motivo] || "No se guardó y no cambió nada. Inténtalo otra vez.";
+      }
+      return (typeof d.error === "string" && d.error) || "No se guardó y no cambió nada. Inténtalo otra vez.";
     }
-    // Resolver o reabrir un renglón. Lo que se dice es lo que contesta el servidor: si no confirma, no se da por hecho.
-    function marcar(clave, reabrir) {
-      if (st.enviando || !clave) return;
-      st.enviando = true; st.error = ""; st.mensaje = ""; pintar();
+
+    function decidir(c, a, accion) {
+      var k = c.caso + "|" + a.id, u = U(k);
+      if (u.oc) return;
+      u.oc = true; u.err = ""; pintar();
+      api(PR + "/decidir", { method: "POST", body: JSON.stringify({ caso: c.caso, version: c.version, acciones: [Object.assign({ asunto: a.id }, accion)] }) }).then(function (r) {
+        if (!r || r.ok !== true || !Number.isInteger(r.resolucion)) { u.oc = false; u.err = PR_NO_SE_SABE; return pintar(); }
+        cargar().then(function () {
+          delete st.ui[k];
+          st.lineas.push({ caso: c.caso, rid: r.resolucion, hecho: r.hecho, google: r.google });
+          pintar();
+        });
+      }, function (err) {
+        var d = (err && err.data) || {};
+        u.oc = false;
+        if (d.estado === "confirmar_cambio_telefono") { u.modo = "tel"; u.tel = d; u.accion = accion; return pintar(); }
+        if (d.estado === "no_cumple" && d.motivo === "hay_que_escoger") return pedirUnion(c, a, d.casillas);
+        if (d.estado === "ya_resuelto") {
+          st.lineas.push({ caso: c.caso, ajeno: true, texto: (d.por || "Alguien") + " ya resolvió este caso. No se cambió nada." });
+          return cargar();
+        }
+        u.err = fraseDeFallo(err); u.modo = "";
+        if (d.estado === "ya_no_aplica" || d.estado === "cambio_entre_medio") {
+          return cargar().then(function (bien) {
+            if (bien && !casoDe(c.caso)) st.lineas.push({ caso: c.caso, ajeno: true, texto: u.err });
+            pintar();
+          });
+        }
+        pintar();
+      });
+    }
+
+    // Antes de unir hay algo que escoger y no vino con el caso: se pide lo que pasaría al unir (no escribe).
+    function pedirUnion(c, a, casillas) {
+      var k = c.caso + "|" + a.id, u = U(k);
+      u.oc = true; u.err = ""; pintar();
+      api(API + "/" + encodeURIComponent(a.fichas[0]) + "/unir/revisar?otra=" + encodeURIComponent(a.fichas[1])).then(function (r) {
+        u.oc = false;
+        if (!r || !r.unible || !Array.isArray(r.casillas)) { u.err = "No se pudieron revisar las fichas. No se cambió nada."; return pintar(); }
+        u.union = { queda: r.queda, sobra: r.sobra, choques: r.casillas.filter(function (x) { return (casillas || []).indexOf(x.casilla) !== -1; }) };
+        u.modo = "une"; u.escoge = {}; pintar();
+      }, function () { u.oc = false; u.err = "No se pudieron revisar las fichas. No se cambió nada."; pintar(); });
+    }
+
+    function deshacer(rid, u, alSalir) {
+      if (u.oc) return;
+      u.oc = true; u.err = ""; u.preg = false; pintar();
+      api(PR + "/deshacer", { method: "POST", body: JSON.stringify({ resolucion: rid }) }).then(function (r) {
+        if (!r || r.ok !== true || r.estado !== "deshecha") { u.oc = false; u.err = PR_NO_SE_SABE; return pintar(); }
+        cargar().then(function () { u.oc = false; if (alSalir) alSalir(); pintar(); });
+      }, function (err) {
+        u.oc = false; u.err = fraseDeFallo(err);
+        if (err && err.data && err.data.estado === "ficha_cambio_despues") u.no = true;
+        pintar();
+      });
+    }
+
+    // Lo de siempre: «Visto» de un aviso, «Volver a poner» de un renglón marcado antes, «No son la misma» de más de dos fichas.
+    function marcar(clave, reabrir, u) {
+      if (u.oc) return;
+      u.oc = true; u.err = ""; pintar();
       api(API + "/por-resolver/" + (reabrir ? "reabrir" : "resolver"), { method: "POST", body: JSON.stringify({ clave: clave }) }).then(function (r) {
-        st.enviando = false;
-        if (r && r.ok === true && r.estado === (reabrir ? "abierto" : "resuelto")) st.mensaje = reabrir ? "Volvió a la lista." : "Marcado como resuelto.";
-        else st.error = "La respuesta del servidor no se entendió: no des por hecho que quedó marcado.";
-        cargar();
-      }, function (err) { st.enviando = false; st.error = textoDeEscritura(err); cargar(); });
+        if (!r || r.ok !== true || r.estado !== (reabrir ? "abierto" : "resuelto")) { u.oc = false; u.err = PR_NO_SE_SABE; return pintar(); }
+        cargar().then(function () { u.oc = false; pintar(); });
+      }, function (err) { u.oc = false; u.err = fraseDeFallo(err); pintar(); });
+    }
+    function deshacerAviso(a, u) {
+      if (u.oc) return;
+      u.oc = true; u.err = ""; u.preg = false; pintar();
+      api(API + "/" + encodeURIComponent(a.deshacer) + "/unir/deshacer", { method: "POST", body: JSON.stringify({ union: a.deshacer_union.union, sobra: a.deshacer_union.sobra, aviso: a.clave }) }).then(function (r) {
+        if (!r || r.ok !== true || r.estado !== "deshecha") {
+          u.oc = false; u.err = r && r.ok === true ? "La unión quedó a medias. Abre la ficha y repite «Deshacer la unión» para terminarla." : PR_NO_SE_SABE; return pintar();
+        }
+        cargar().then(function () { u.oc = false; pintar(); });
+      }, function (err) { u.oc = false; u.err = textoDeEscritura(err); pintar(); });
+    }
+
+    // ---------- frases de lo resuelto ----------
+    function quedo(x, hecho, google) {
+      var frases = (hecho || []).map(function (p) {
+        if (p.asunto === "nombre") return "Quedó " + prComillas(p.ahora) + " en la ficha" + (google === "hecho" ? " y en Google." : ".");
+        if (p.asunto === "unir") return "Quedó una sola ficha, " + prComillas(nombreEn(x, x && x.union ? x.union.queda : p.fichas[0])) + ".";
+        if (p.asunto === "no_es_la_misma") return "Son personas distintas. No se cambió ninguna ficha.";
+        if (p.asunto === "no_cambiar") return "La ficha se quedó como estaba.";
+        return p.antes ? "Quedó " + p.ahora + " en lugar de " + p.antes + "." : "Quedó " + p.ahora + " en la ficha.";
+      });
+      return frases.length ? frases.join(" ") : "Se cerró el aviso. No se cambió ninguna ficha.";
+    }
+    function esUnion(hecho) { return (hecho || []).some(function (p) { return p.asunto === "unir"; }); }
+    function datoDe(p) { return p.casilla && p.casilla.indexOf("email") === 0 ? "correo" : "teléfono"; }
+    function tituloHecho(x, deLucy) {
+      var partes = (x.hecho || []).map(function (p) {
+        var cambio = p.antes !== p.ahora;
+        if (p.asunto === "nombre") return (deLucy ? (cambio ? "Puso " : "Dejó ") : (cambio ? "Se puso " : "Se dejó ")) + prComillas(p.ahora);
+        if (p.asunto === "unir") {
+          var n = prComillas(nombreEn(x, x.union ? x.union.queda : p.fichas[0]));
+          return (deLucy ? "Unió dos fichas en " : "Se unieron en ") + n;
+        }
+        if (p.asunto === "no_es_la_misma") {
+          var par = nombreEn(x, p.fichas[0]) + " y " + nombreEn(x, p.fichas[1]);
+          return deLucy ? "Dejó separadas a " + par : par + " son personas distintas";
+        }
+        if (p.asunto === "no_cambiar") return (deLucy ? "Dejó" : "Se dejó") + " como estaba la ficha de " + nombreEn(x, (x.fichas || [])[0]);
+        var segundo = /_2$/.test(p.casilla || "");
+        return (deLucy ? "Guardó " : "Se guardó ") + (segundo ? "un segundo " : "el ") + datoDe(p) + ": " + p.ahora;
+      });
+      return partes.length ? partes.join(" · ") : (deLucy ? "Cerró un aviso" : "Se cerró un aviso");
+    }
+    function antesHecho(x) {
+      var partes = (x.hecho || []).map(function (p) {
+        if (p.asunto === "nombre") {
+          if (p.antes !== p.ahora) return "antes " + prComillas(p.antes);
+          return x.google_antes && x.google_antes !== p.ahora ? "en Google decía " + prComillas(x.google_antes) : "";
+        }
+        if (p.asunto === "unir" && x.union) return "la otra era la " + x.union.sobra + ", " + prComillas(nombreEn(x, x.union.sobra));
+        return p.antes ? "antes " + p.antes : "";
+      });
+      return partes.filter(Boolean).join(" · ");
+    }
+    function porQue(x) {
+      var p = x.prueba;
+      if (p && p.texto) return (PR_DONDE[p.donde] || "Encontró") + (diaCorto(p.cuando) ? " del " + diaCorto(p.cuando) : "") + ": " + prComillas(p.texto);
+      if (x.regla === "1") return "Es el mismo nombre escrito de otra forma.";
+      return (x.hecho || []).length ? "" : "Ya cuadraba con la ficha.";
+    }
+    function volvio(x) {
+      var partes = (x.hecho || []).map(function (p) {
+        if (p.asunto === "unir") return "Las dos fichas volvieron a estar separadas.";
+        if (p.asunto === "nombre") return p.antes !== p.ahora ? "Volvió " + prComillas(p.antes) + "." : "";
+        if (p.casilla) return "El " + datoDe(p) + " se quitó de la ficha. Lucy no lo vuelve a poner.";
+        return "";
+      }).filter(Boolean);
+      if (!(x.hecho || []).some(function (p) { return p.casilla; })) partes.push("El caso está en «Faltan».");
+      return partes.join(" ");
+    }
+
+    // ---------- pintar un caso ----------
+    function lineaDeCaso(l) {
+      if (l.ajeno) return h("div", { class: "caja ren" }, [h("div", { role: "status", texto: l.texto })]);
+      var x = hechaDe(l.rid), k = "linea|" + l.rid, u = U(k);
+      if (x && x.estado === "deshecha") return null;
+      var google = x ? x.google : l.google, une = esUnion(l.hecho);
+      var dentro = [h("div", { role: "status" }, [quedo(x, l.hecho, google), google === "pendiente" ? " " : null,
+        google === "pendiente" ? h("span", { class: "chip falta", texto: "Falta pasarlo a Google" }) : null,
+        google === "pendiente" ? h("span", { class: "av", texto: "Se pasa solo en la vuelta de cada hora." }) : null])];
+      if (u.preg) dentro.push(h("div", { texto: PR_PREGUNTA_UNION }));
+      dentro.push(alerta(u.err));
+      function quitar() { st.lineas.splice(st.lineas.indexOf(l), 1); delete st.ui[k]; }
+      if (u.preg) dentro.push(h("div", { class: "bot" }, [boton("pri", "Sí, deshacer la unión", function () { deshacer(l.rid, u, quitar); }, u.oc),
+        boton("sec g", "Cancelar", function () { u.preg = false; u.err = ""; pintar(); }, u.oc)]));
+      if (!SOLO_VER && !u.preg && !u.no) dentro.push(boton("sec", u.oc ? "Deshaciendo…" : une ? "Deshacer la unión" : "Deshacer", function () {
+        if (une) { u.preg = true; u.err = ""; pintar(); } else deshacer(l.rid, u, quitar);
+      }, u.oc));
+      return h("div", { class: "caja ren" + (u.preg || u.err ? " col" : "") }, dentro);
+    }
+
+    function opcion(principal, detalle, deLucy, fn) {
+      var sub = (detalle || "") + (deLucy ? (detalle ? " · " : "") + "Lucy pondría " + deLucy : "");
+      return h("button", { type: "button", class: deLucy ? "op si" : "op", onclick: fn }, [principal, sub ? h("small", { texto: sub }) : null]);
+    }
+    function titulo(c, a) {
+      if (a.asunto === "nombre") return "¿Cómo se llama?";
+      if (a.asunto === "unir") return "¿Son la misma persona?";
+      if (a.asunto === "dato") {
+        var que = a.campo === "correo" ? "correo" : "teléfono";
+        return a.casilla_libre ? "¿Se guarda el " + que + " " + a.valor + "?" : "¿Cuál " + que + " se cambia por " + a.valor + "?";
+      }
+      if (a.asunto === "nada") return "Ya cuadra. ¿Se cierra el aviso?";
+      if (c.grupo) return "¿Son la misma persona?";
+      return "¿Qué se hace con este aviso?";
+    }
+    function sugerido(c) { return (c.dejado && c.dejado.sugerido) || ""; }
+    function loDeLucy(c, a) {
+      var nada = "";
+      if (c.lucy.por_que === "grupo") nada = c.grupo.titulo + (c.grupo.valor ? ": " + c.grupo.valor : "") + ".";
+      else if (c.lucy.por_que === "la_persona_lo_deshizo") {
+        nada = c.lucy.de === "lucy" ? "Lucy lo había resuelto y se deshizo. Ya no lo vuelve a tocar." : "Esto ya se había cambiado o deshecho a mano. Lucy no lo toca.";
+      } else if (c.lucy.por_que) nada = "";
+      else if (!c.dejado) nada = "Lucy todavía no lo ha mirado. Pasa todos los días a las 9:00 a. m.";
+      else if (!c.dejado.sugerido && a.asunto === "nombre") nada = "Ninguno la convence.";
+      var sabe = c.dejado && c.dejado.averiguado;
+      return [sabe ? h("p", {}, [h("span", { class: "av", texto: "Lo que averiguó Lucy" }), sabe]) : null, nada ? h("p", { class: "gris", texto: nada }) : null];
+    }
+    function conversacion(c, a) {
+      if (SOLO_VER || !st.casos.natalia || !(a.asunto === "dato" || (c.dejado && c.dejado.preguntar_cliente))) return null;
+      var tel = String((c.fichas[0] && c.fichas[0].telefono) || "").replace(/\D/g, "");
+      if (tel.length === 10) tel = "1" + tel;
+      if (!tel) return null;
+      // El teléfono va después del «#»: esa parte de la dirección no llega a ningún servidor ni queda en sus registros.
+      var sep = st.casos.natalia.indexOf("?") === -1 ? "?" : "&";
+      return h("div", { class: "bot" }, [h("a", { class: "sec g", href: st.casos.natalia + sep + "a=conversaciones#cliente=" + tel, target: "_blank", rel: "noopener", texto: "Abrir la conversación" }),
+        h("span", { class: "gris", texto: "Para preguntarle. Cuando conteste, escoge aquí." })]);
+    }
+    function opciones(c, a, u) {
+      var cree = sugerido(c);
+      if (a.asunto === "nombre") {
+        var actual = a.actual;
+        var elige = function (n) { return function () { decidir(c, a, { nombre: n }); }; };
+        var parecido = function (n) { return !!cree && n.trim().toLowerCase() === cree.trim().toLowerCase(); };
+        var otros = a.nombres.filter(function (n) { return n.nombre !== actual; }).map(function (n) {
+          var de = (a.de_lucy || []).indexOf(n.nombre) !== -1 ? "Es el que había puesto Lucy" : PR_ORIGEN[n.fuentes.indexOf("google") !== -1 ? "google" : n.fuentes[0]] || "Así llegó";
+          return opcion("Poner " + prComillas(n.nombre), de, parecido(n.nombre) ? "este" : "", elige(n.nombre));
+        });
+        var queda = actual ? [opcion("Dejar " + prComillas(actual), "Así está en la ficha", parecido(actual) ? "este" : "", elige(actual))] : [];
+        var lista = parecido(actual) ? queda.concat(otros) : otros.concat(queda);
+        return lista.concat([opcion("Escribir otro", "", "", function () { u.modo = "otro"; u.txt = ""; u.err = ""; pintar(); })]);
+      }
+      if (a.asunto === "unir") {
+        return [opcion("Es la misma persona", "", cree === "Es la misma persona" ? "esto" : "", function () {
+          var un = a.union;
+          if (un && un.unible && (un.hay_que_escoger || []).length) {
+            u.union = { queda: un.queda, sobra: un.sobra, choques: un.choques.filter(function (x) { return un.hay_que_escoger.indexOf(x.casilla) !== -1; }) };
+            u.modo = "une"; u.escoge = {}; u.err = ""; return pintar();
+          }
+          decidir(c, a, {});
+        }), opcion("No es la misma", "", cree === "No es la misma" ? "esto" : "", function () { decidir(c, a, { accion: "no_es_la_misma" }); })];
+      }
+      var nada = opcion("No cambiar nada", "", "", function () { decidir(c, a, { accion: "no_cambiar" }); });
+      if (a.asunto === "dato") {
+        if (a.casilla_libre) return [opcion("Guardarlo", PR_DATO[a.casilla_libre], "", function () { decidir(c, a, {}); }), nada];
+        return Object.keys(a.actuales).map(function (casilla) {
+          return opcion("Ponerlo en lugar de " + a.actuales[casilla], PR_DATO[casilla], "", function () { decidir(c, a, { casilla: casilla }); });
+        }).concat([nada]);
+      }
+      if (a.asunto === "nada") return [opcion("Cerrar el aviso", "No cambia ninguna ficha", "", function () { decidir(c, a, {}); })];
+      if (c.grupo) return [opcion("No son la misma", "", "", function () { marcar(c.grupo.clave, false, u); })];
+      return [nada];
+    }
+    // Lo que se escoge antes de unir: nada sale escogido de antemano.
+    function escoger(c, a, u) {
+      var un = u.union, nodos = [], falta = false, envia = {};
+      un.choques.forEach(function (ch) {
+        var grupo = ch.casilla === "telefonos" || ch.casilla === "correos";
+        var etiqueta = (st.casos.etiquetas || {})[ch.casilla] || PR_CASILLAS[ch.casilla] || "Otro dato";
+        var marcados = u.escoge[ch.casilla] || (u.escoge[ch.casilla] = []);
+        var ops = (ch.opciones || []).map(function (o, i) {
+          var id = de_(o.de), valor = o.valor != null ? texto(o.valor) : "", principal = ch.casilla === "Ultima_visita" ? fecha(valor) : valor, detalle = id ? "Ficha " + id : "";
+          if (!grupo && !o.de) { principal = o.id === "sumar" ? "Sumar los dos" : "Juntar los dos"; detalle = valor; }
+          else if (!valor) { principal = "La de la ficha " + id; detalle = ""; }
+          var puesta = marcados.indexOf(i) !== -1;
+          return h("button", { type: "button", class: "op", role: grupo ? "checkbox" : "radio", "aria-checked": puesta ? "true" : "false", disabled: !!u.oc, onclick: function () {
+            if (!grupo) u.escoge[ch.casilla] = [i];
+            else if (puesta) marcados.splice(marcados.indexOf(i), 1);
+            else if (marcados.length < 2) marcados.push(i);
+            pintar();
+          } }, [principal, detalle ? h("small", { texto: detalle }) : null]);
+        });
+        if (marcados.length !== (grupo ? 2 : 1)) falta = true;
+        else envia[ch.casilla] = grupo ? marcados.map(function (i) { return ch.opciones[i].valor; }) : ch.opciones[marcados[0]].id;
+        nodos.push(h("b", { texto: grupo ? "¿Cuáles " + etiqueta.toLowerCase() + " se quedan? (escoge 2)" : "¿Cuál " + etiqueta + " se queda?" }),
+          h("div", { class: "ops", role: grupo ? "group" : "radiogroup", "aria-label": etiqueta }, ops));
+      });
+      function de_(de) {
+        var lado = Array.isArray(de) ? (de.length === 1 ? de[0] : "") : de;
+        return lado === "queda" ? un.queda.id : lado === "sobra" ? un.sobra.id : "";
+      }
+      nodos.push(h("div", { class: "bot" }, [boton("pri", "Unir las dos", function () { decidir(c, a, { escoger: envia }); }, falta || u.oc),
+        boton("sec g", "Cancelar", function () { u.modo = ""; u.err = ""; pintar(); }, u.oc)]));
+      return h("div", { class: "col" }, nodos);
+    }
+    function asunto(c, a, primero) {
+      var k = c.caso + "|" + a.id, u = U(k), nodos = [];
+      var conFicha = c.tipo === "ficha" && c.fichas.length;
+      nodos.push(primero ? h("div", { class: "top" }, [h("h2", { texto: titulo(c, a) }), conFicha ? enlaceFicha(c.fichas[0].id) : null]) : h("h2", { texto: titulo(c, a) }));
+      if (primero && c.tipo === "fichas") {
+        nodos.push(h("div", { class: "dos" }, c.fichas.map(function (f) {
+          var v = f.visitas === "" || f.visitas == null ? "" : cuentaDe(Number(f.visitas), "visita", "visitas") + (f.ultima_visita ? " · última " + fecha(f.ultima_visita) : "");
+          return h("div", { class: "fi" }, [h("b", { texto: f.nombre || "(sin nombre)" }), h("span", { texto: [prTelefono(f.telefono), f.email].filter(Boolean).join(" · ") }),
+            h("span", { class: "gris", texto: v }), enlaceFicha(f.id)]);
+        })));
+      }
+      if (a.asunto === "otro" && a.frase) nodos.push(h("p", { texto: a.frase }));
+      nodos = nodos.concat(loDeLucy(c, a));
+      if (!u.oc) nodos.push(conversacion(c, a));
+      nodos.push(alerta(u.err));
+      if (SOLO_VER) {
+        var leer = a.asunto === "nombre" ? a.nombres.map(function (n) { return [n.fuentes[0] === "ficha" ? "En la ficha" : n.fuentes.indexOf("google") !== -1 ? "En Google" : "Llegó", n.nombre]; })
+          : a.asunto === "dato" ? Object.keys(a.actuales).filter(function (x) { return a.actuales[x]; }).map(function (x) { return [PR_DATO[x], a.actuales[x]]; }) : [];
+        if (leer.length) nodos.push(h("div", { class: "dos" }, leer.map(function (x) { return h("div", { class: "fi" }, [h("span", { class: "av", texto: x[0] }), h("b", { texto: x[1] })]); })));
+      } else if (u.oc) nodos.push(girando("Guardando…"));
+      else if (u.modo === "otro") {
+        var guarda = boton("pri", "Guardar", function () { decidir(c, a, { nombre: u.txt.trim() }); }, !(u.txt || "").trim());
+        var ent = h("input", { class: "ent", autocomplete: "off", value: u.txt || "" });
+        ent.addEventListener("input", function () { u.txt = ent.value; guarda.disabled = !ent.value.trim(); });
+        nodos.push(h("div", { class: "otro" }, [h("label", { class: "lbl" }, ["Nombre", ent]), guarda,
+          boton("sec g", "Cancelar", function () { u.modo = ""; u.err = ""; pintar(); })]));
+      } else if (u.modo === "une") nodos.push(escoger(c, a, u));
+      else if (u.modo === "tel") {
+        var d = u.tel;
+        nodos.push(h("div", { class: "avi pregunta", texto: cambioDeTelefono(d) }), h("div", { class: "bot" }, [
+          boton("pri", "Sí, cambiarlo", function () { u.modo = ""; decidir(c, a, Object.assign({}, u.accion, { confirmo_telefono: { de: d.de, a: d.a } })); }),
+          boton("sec g", "No, dejarlo como está", function () { u.modo = ""; pintar(); })]));
+      } else {
+        nodos.push(h("div", { class: "ops" }, opciones(c, a, u)));
+        if (c.grupo && a.asunto === "otro") nodos.push(h("div", { class: "bot" }, [h("a", { class: "sec g", href: "/personas/" + c.fichas[0].id + "?unir=" + c.fichas[1].id, texto: "Unir dos de ellas…" })]));
+      }
+      return nodos;
+    }
+    function caso(c) {
+      var voz = c.tipo === "fichas" ? "Dos fichas que se parecen" : c.asuntos[0].asunto === "nombre" ? "Nombre distinto, ficha " + c.fichas[0].id : "Por resolver";
+      var nodos = [];
+      c.asuntos.forEach(function (a, i) { nodos = nodos.concat(asunto(c, a, i === 0)); });
+      return h("section", { class: "caja caso", "aria-label": voz }, nodos);
+    }
+    function avisoHecho(a) {
+      var u = U("aviso|" + a.clave), nodos = [h("div", { class: "top" }, [h("h2", { texto: "Lo hizo sola" })]), h("p", { texto: a.frase })];
+      if (Array.isArray(a.fichas) && a.fichas.length) nodos.push(h("div", { class: "dos" }, a.fichas.map(function (f) {
+        return h("div", { class: "fi" }, [h("b", { texto: f.nombre || "(sin nombre)" }), h("span", { texto: [prTelefono(f.telefono), f.correo].filter(Boolean).join(" · ") }), enlaceFicha(f.id)]);
+      })));
+      nodos.push(alerta(u.err));
+      if (!SOLO_VER) {
+        var puede = Number.isInteger(a.deshacer) && a.deshacer_union && Number.isInteger(a.deshacer_union.union);
+        if (u.oc) nodos.push(girando("Guardando…"));
+        else if (u.preg) nodos.push(h("p", { texto: PR_PREGUNTA_UNION }), h("div", { class: "bot" }, [boton("pri", "Sí, deshacer la unión", function () { deshacerAviso(a, u); }),
+          boton("sec g", "Cancelar", function () { u.preg = false; pintar(); })]));
+        else nodos.push(h("div", { class: "bot" }, [puede ? boton("sec g", "Deshacer la unión", function () { u.preg = true; pintar(); }) : null,
+          boton("sec g", "Visto", function () { marcar(a.clave, false, u); })]));
+      }
+      return h("section", { class: "caja caso", "aria-label": "Lo hizo sola" }, nodos);
+    }
+
+    // «Resueltas por una persona»: lo decidido aquí y los renglones marcados antes.
+    function deUnaPersona() {
+      var aqui = {};
+      st.lineas.forEach(function (l) { if (l.rid) aqui[l.rid] = true; });       // todavía sale como línea en su sitio
+      var nuevas = st.hechas.filter(function (x) { return x.quien === "persona" && x.estado !== "deshecha" && !aqui[x.resolucion]; }).map(function (x) {
+        var k = "linea|" + x.resolucion, u = U(k), une = esUnion(x.hecho);
+        return { t: tituloHecho(x, false), q: [String(x.por || "").replace(/^Persona: /, ""), diaCorto(x.cuando), x.estado === "a_medias" ? "quedó a medias" : ""].filter(Boolean).join(" · "), u: u,
+                 une: une, abre: function () { deshacer(x.resolucion, u); } };
+      });
+      var viejas = ((st.viejo && st.viejo.resueltos) || []).map(function (g) {
+        var u = U("vieja|" + g.clave);
+        return { t: g.titulo + (g.valor ? " · " + g.valor : "") + ": " + (g.fichas || []).map(function (f) { return f.nombre || "ficha " + f.id; }).join(" y "),
+                 q: [g.resuelto_por, diaCorto(g.resuelto_en)].filter(Boolean).join(" · "), u: u, abre: function () { marcar(g.clave, true, u); } };
+      });
+      return nuevas.concat(viejas);
+    }
+    function renglonViejo(v) {
+      var u = v.u, dentro = [h("div", {}, [v.t, h("span", { class: "av", texto: v.q })])];
+      if (u.preg) dentro.push(h("div", { texto: PR_PREGUNTA_UNION }));
+      dentro.push(alerta(u.err));
+      if (u.preg) dentro.push(h("div", { class: "bot" }, [boton("pri", "Sí, deshacer la unión", v.abre, u.oc), boton("sec g", "Cancelar", function () { u.preg = false; pintar(); }, u.oc)]));
+      else if (!SOLO_VER && !u.no) dentro.push(boton("sec", u.oc ? "Deshaciendo…" : "Volver a poner", function () {
+        if (v.une) { u.preg = true; u.err = ""; pintar(); } else v.abre();
+      }, u.oc));
+      return h("div", { class: "ren" + (u.preg || u.err ? " col" : "") }, dentro);
+    }
+    function faltan() {
+      var nodos = [];
+      st.orden.forEach(function (id) {
+        st.lineas.forEach(function (l) { if (l.caso === id) nodos.push(h("div", {}, [lineaDeCaso(l)])); });
+        var c = casoDe(id);
+        if (c) nodos.push(h("div", {}, [caso(c)]));
+      });
+      var avisos = ((st.viejo && st.viejo.avisos_puerta) || []).filter(function (a) { return a.color === "amarillo"; });
+      avisos.forEach(function (a) { nodos.push(avisoHecho(a)); });
+      if (st.viejo && st.viejo.avisos_puerta_aviso) nodos.push(h("div", { class: "avi", role: "status", texto: st.viejo.avisos_puerta_aviso }));
+      if (!st.casos.casos.length && !avisos.length) nodos.push(h("div", { class: "caja caso", texto: "No hay nada por resolver." }));
+      var viejas = deUnaPersona();
+      if (viejas.length) {
+        nodos.push(h("button", { type: "button", class: "plie", "aria-expanded": st.viejas ? "true" : "false", texto: "Resueltas por una persona (" + viejas.length + ") " + (st.viejas ? "▴" : "▾"),
+          onclick: function () { st.viejas = !st.viejas; pintar(); } }));
+        if (st.viejas) nodos.push(h("div", { class: "caja" }, viejas.map(renglonViejo)));
+      }
+      return nodos;
+    }
+
+    // ---------- «Resueltas por Lucy» ----------
+    function filaDeLucy(x) {
+      var k = "lucy|" + x.resolucion, u = U(k), deshecha = x.estado === "deshecha", une = esUnion(x.hecho), fid = (x.fichas || [])[0];
+      var chip = deshecha ? (x.google === "pendiente" ? "Falta devolverlo a Google" : "") : x.estado === "a_medias" ? "Quedó a medias" : x.google === "pendiente" ? "Resuelto, falta pasarlo a Google" : "";
+      var antes = deshecha ? "" : antesHecho(x), porque = deshecha ? volvio(x) : porQue(x), t = deshecha ? "Deshecho" : tituloHecho(x, true);
+      var dentro = [h("div", {}, [h("b", { texto: t }), antes ? " " : null, antes ? h("span", { class: "gris", texto: antes }) : null, chip ? " " : null,
+        chip ? h("span", { class: "chip falta", texto: chip }) : null, porque ? h("span", { class: "por", texto: porque }) : null,
+        h("span", { class: "av" }, [diaCorto(x.cuando), fid ? " · " : null, fid ? enlaceFicha(fid) : null])])];
+      if (u.preg) dentro.push(h("div", { texto: PR_PREGUNTA_UNION }));
+      dentro.push(alerta(u.err));
+      if (u.preg) dentro.push(h("div", { class: "bot" }, [boton("pri", "Sí, deshacer la unión", function () { deshacer(x.resolucion, u); }, u.oc),
+        boton("sec g", "Cancelar", function () { u.preg = false; pintar(); }, u.oc)]));
+      if (!SOLO_VER && !deshecha && !u.preg && !u.no && x.puede_deshacer) {
+        var b = boton("sec", u.oc ? "Deshaciendo…" : "Deshacer", function () { if (une) { u.preg = true; u.err = ""; pintar(); } else deshacer(x.resolucion, u); }, u.oc);
+        b.setAttribute("aria-label", "Deshacer: " + t);
+        dentro.push(b);
+      }
+      return h("div", { class: "ren" + (u.preg || u.err ? " col" : "") }, dentro);
+    }
+    function deLucy() {
+      var suyas = st.hechas.filter(function (x) { return x.quien === "lucy"; }), nodos = [];
+      if (!suyas.length) return [h("div", { class: "caja caso", texto: "Lucy todavía no ha resuelto ninguna." })];
+      nodos.push(h("div", { class: "caja" }, suyas.slice(0, st.ver).map(filaDeLucy)));
+      if (suyas.length > st.ver) nodos.push(h("button", { type: "button", class: "sec g centro", texto: "Ver las anteriores", onclick: function () { st.ver += 20; pintar(); } }));
+      return nodos;
+    }
+
+    function pintar() {
+      var cuantos = st.casos ? st.casos.casos.length : 0;
+      function pestana(id, txt) {
+        return h("button", { type: "button", role: "tab", "aria-selected": st.tab === id ? "true" : "false", texto: txt, onclick: function () { st.tab = id; pintar(); } });
+      }
+      pestanas.replaceChildren(pestana("faltan", "Faltan" + (cuantos ? " (" + cuantos + ")" : "")), pestana("lucy", "Resueltas por Lucy"));
+      var cabeza = [];
+      if (st.cargando) cabeza.push(h("div", { class: "caja caso fila-carga", role: "status" }, [h("span", { class: "gira" }), "Cargando…"]));
+      if (st.falla) cabeza.push(h("div", { class: "mal", role: "alert" }, [h("span", { class: "frase", texto: "No se pudo cargar esta lista. No quiere decir que esté vacía." }),
+        boton("sec g", "Volver a intentar", reintentar)]));
+      var at = st.casos && st.casos.lucy_atraso;
+      if (at) {
+        var hm = String(at.hora).split(":"), hora = Number(hm[0]);
+        var cuando = (at.ayer ? "ayer, " : "el ") + Number(at.fecha.slice(8, 10)) + " " + MESES[Number(at.fecha.slice(5, 7)) - 1]
+          + ", " + (hora % 12 || 12) + ":" + hm[1] + (hora < 12 ? " a. m." : " p. m.");
+        cabeza.push(h("div", { class: "avi", role: "status", texto: "Lucy no pudo revisar hoy. La última vez fue " + cuando + (/\.$/.test(cuando) ? "" : ".") + (st.tab === "faltan" && !SOLO_VER ? " Puedes decidir igual." : "") }));
+      }
+      arriba.replaceChildren.apply(arriba, cabeza);
+      cuerpo.replaceChildren.apply(cuerpo, st.casos ? (st.tab === "faltan" ? faltan() : deLucy()) : []);
     }
     pintar();
     cargar();

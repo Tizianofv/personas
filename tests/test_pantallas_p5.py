@@ -72,12 +72,13 @@ class Cuenta(tp.PruebaConMundo):
 
 
 class CuentaJS(unittest.TestCase):
-    """El JS del número, por texto: la lista pide la ruta de «Por resolver» y no pone número si la bandeja no es «ok»."""
+    """El JS del número, por texto: la lista pide los casos de «Por resolver»; si no se pudieron leer (la ruta contesta un error) no
+    pone número."""
 
     def test_c1j_la_lista_pide_por_resolver_y_mira_la_bandeja(self):
         js = JS.read_text(encoding="utf-8")
-        self.assertIn('api(API + "/por-resolver")', js)
-        self.assertRegex(js, r'r\.bandeja !== "ok"')
+        self.assertIn('api(PR + "/casos").then(function (r) {', js)
+        self.assertIn("var n = r && r.total && r.total.casos;", js)
         self.assertIn('prLink.replaceChildren("Por resolver", h("span", { class: "numero", texto: String(n) }))', js)   # el número en rojo de la maqueta
         self.assertNotRegex(js, r"innerHTML|eval\(|document\.write")
 
@@ -300,7 +301,7 @@ class DeshacerAvisoJS(unittest.TestCase):
 
     def test_d1_pregunta_antes_y_manda_el_aviso(self):
         js = JS.read_text(encoding="utf-8")
-        self.assertIn('boton("Sí, deshacer la unión"', js)
-        self.assertIn("st.pregunta = a.clave; pintar();", js)
+        self.assertIn('boton("pri", "Sí, deshacer la unión", function () { deshacerAviso(a, u); })', js)
+        self.assertIn("u.preg = true; pintar();", js)
         self.assertIn("aviso: a.clave }", js)
         self.assertNotIn("window.confirm(\"¿Deshacer", js)

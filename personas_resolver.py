@@ -16,6 +16,7 @@ registro lo que Google tenía antes de escribir.
 """
 import hashlib
 import json
+from datetime import datetime, timedelta, timezone
 
 import base as _base
 import nombres
@@ -39,6 +40,7 @@ REGLAS_DE_LUCY = ("1", "2", "juzgado")
 DONDE_DE_LA_REGLA_2 = ("correo", "mensaje", "perfil")
 MAX_PRUEBA = 500
 MAX_NOMBRE = 120
+RD = timezone(timedelta(hours=-4))          # Santo Domingo: sin horario de verano
 
 
 class _Fallo(Exception):
@@ -240,9 +242,40 @@ def _lo_que_choca(a, b):
             "hay_que_escoger": [c["casilla"] for c in choques if not solo(c)]}
 
 
-def calcular_casos():
-    """Los casos abiertos, calculados ahora: `(casos, marcas, registros)`. Cada caso lleva `_items` para `resolver`. Levanta
-    `por._Incompleta` si algo no se pudo leer entero."""
+def _casos_de_grupos(casos, fichas):
+    """SOLO PARA EL PANEL: las fichas con el mismo correo o el mismo nombre que no salen ya en un caso de la bandeja (los grupos de
+    siempre, `personas.por_resolver_grupos`), como casos. Fuera quedan los que alguien marcó resueltos y las parejas que una persona
+    dijo que no son la misma. Lucy no los recibe. Con dos fichas se unen o se separan con `resolver`; con más, se marcan como antes."""
+    estado, marcas = personas._por_resolver_leer_marcas()
+    if estado != "ok":
+        raise por._Incompleta()
+    filas = [p["publica"] for p in personas.portal_personas_todas()]
+    ya = {frozenset(f["id"] for f in c["fichas"]) for c in casos if c["tipo"] == "fichas"}
+    salida = []
+    for g in personas.por_resolver_grupos(filas):
+        ids = sorted(g["ids"])
+        marca = marcas.get(g["clave"])
+        if (marca and marca["estado"] == "resuelto") or frozenset(ids) in ya or not all(i in fichas for i in ids):
+            continue
+        if len(ids) == 2 and personas.no_son_la_misma(*ids):
+            continue
+        ya.add(frozenset(ids))
+        caso = _sha("grupo", g["clave"])
+        asunto = ({"asunto": "unir", "id": "unir", "fichas": ids} if len(ids) == 2
+                  else {"asunto": "otro", "id": "otro", "motivo": "varias_fichas"})
+        datos = [[fichas[i].get(c) for c in ("nombre", "telefono", "telefono_2", "email", "email_2")] for i in ids]
+        salida.append({"caso": caso, "version": _sha(caso, _json(datos)), "tipo": "fichas", "desde": None,
+                       "fichas": [dict({"id": i, "viva": True}, **{c: _texto(fichas[i].get(c)) for c in
+                                                                   ("nombre", "telefono", "telefono_2", "email", "email_2")}) for i in ids],
+                       "filas": 0, "avisos": 0, "lucy": {"puede": False, "por_que": "grupo"}, "dejado": None, "asuntos": [asunto],
+                       "grupo": {"clave": g["clave"], "titulo": g["titulo"], "valor": g["valor"]},
+                       "_items": [], "_fichas": {i: fichas[i] for i in ids}})
+    return salida
+
+
+def calcular_casos(de_pantalla=False):
+    """Los casos abiertos, calculados ahora: `(casos, marcas, registros)`. Cada caso lleva `_items` para `resolver`. Con
+    `de_pantalla` (una persona) entran además los grupos de fichas parecidas. Levanta `por._Incompleta` si algo no se pudo leer entero."""
     datos, avisos, sueltas, marcas = por._leer_bandeja()
     fichas = por._fichas_vivas()
     registros = _registros()
@@ -306,6 +339,8 @@ def calcular_casos():
                       "lucy": {"puede": por_que is None, "por_que": por_que}, "dejado": dejados.get(caso),
                       "asuntos": list(asuntos.values()), "_items": de_cada_fila, "_fichas": {i: fichas[i] for i in ids}})
     casos.sort(key=lambda c: (c["desde"] or "", c["caso"]))
+    if de_pantalla:
+        casos += _casos_de_grupos(casos, fichas)
     return casos, len(marcas), registros
 
 
@@ -615,7 +650,7 @@ def _lo_hecho(plan, caso):
     return salida
 
 
-def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros):
+def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros, huella):
     fids = sorted(caso["_fichas"])
     fid = fids[0] if fids else None
     cuando = personas._ahora_utc()
@@ -629,6 +664,7 @@ def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros):
     for x in antes:
         guardadas.setdefault(x["Id"], x)
     r = dict(previo["r"] if previo else {}, caso=caso["caso"], fichas=fids, por=por_quien, quien=quien_tipo, cuando=cuando, hecho=hecho,
+             pedido=huella,
              filas_antes=list(guardadas.values()), regla=next((p["regla"] for p in plan if p.get("regla")), None),
              prueba=next((p["prueba"] for p in plan if p.get("prueba")), None),
              google=(previo["r"].get("google") if previo else None) or "no_hace_falta")
@@ -710,15 +746,20 @@ def resolver(pedido, persona=None):
         return 503, {"ok": False, "estado": "sin_bandeja"}
     contar = pedido.get("contar", False)
     clave = "lucy-" + _sha(pedido["caso"], pedido["version"])
+    huella = _sha(por_quien, _json(pedido.get("acciones")))
     with personas._POR_RESOLVER_LOCK:
         try:
-            lista, _, registros = calcular_casos()
+            lista, _, registros = calcular_casos(de_pantalla=bool(persona))
             caso = next((c for c in lista if c["caso"] == pedido["caso"]), None)
             if caso is None or caso["version"] != pedido["version"]:
-                ya = next((x for x in registros if x.get("clave") == clave and x.get("estado") == HECHA), None)
-                if ya is not None and "acciones" in pedido:
-                    return 200, {"ok": True, "estado": "resuelto", "contar": contar, "ya_estaba": True, "resolucion": ya["Id"],
-                                 "hecho": ya["r"].get("hecho"), "quedan": [], "google": ya["r"].get("google")}
+                # «Ya estaba» solo si lo que se hizo es ESTE pedido: el otro botón, o el de otra persona, no se da por hecho.
+                if "acciones" in pedido:
+                    ya = next((x for x in reversed(registros) if x.get("estado") == HECHA and x["r"].get("caso") == pedido["caso"]), None)
+                    if ya is not None and ya["r"].get("pedido") == huella:
+                        return 200, {"ok": True, "estado": "resuelto", "contar": contar, "ya_estaba": True, "resolucion": ya["Id"],
+                                     "hecho": ya["r"].get("hecho"), "quedan": [], "google": ya["r"].get("google")}
+                    if ya is not None and persona:
+                        raise _Fallo(409, "ya_resuelto", por=str(ya["r"].get("por") or "").replace("Persona: ", "", 1))
                 raise _Fallo(409, "ya_no_aplica")
             if "dejar" in pedido:
                 return _dejar(pedido["dejar"], caso, por_quien, registros, contar)
@@ -733,7 +774,7 @@ def resolver(pedido, persona=None):
                 return 200, {"ok": True, "estado": "contado", "contar": True, "resolucion": None, "hecho": _lo_hecho(plan, caso),
                              "quedan": quedan, "google": _google_que_seria(plan, caso),
                              "cerraria": sum(1 for _, _, s in caso["_items"] if s <= hechos)}
-            rid, r = _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros)
+            rid, r = _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros, huella)
         except _Fallo as e:
             return e.codigo, e.cuerpo
         except _base.SoloLectura:
@@ -986,3 +1027,125 @@ def resueltas(pedido):
                "regla": x["r"].get("regla"), "prueba": x["r"].get("prueba"), "puede_deshacer": x["estado"] != DESHECHA}
               for x in reversed(regs)]
     return 200, {"ok": True, "resueltas": salida}
+
+
+# ---------- la última vez que Lucy pasó ----------
+PASO_ORIGEN, PASO_ESTADO = "lucy-paso", "lucy_paso"
+HORA_DE_LUCY = 9          # su pasada diaria, hora de Santo Domingo (DISENO.md §1)
+MARGEN_DE_LUCY = 1        # hasta las 10 no se dice que hoy no pasó
+
+
+def _ultimo_paso():
+    ya = _base.nc("GET", _tabla(), query={"where": "(clave,eq,%s)" % PASO_ORIGEN, "fields": "Id,resuelto_en", "limit": 1})
+    return ((ya.get("list") or [None])[0])
+
+
+def anotar_paso():
+    """Lucy acaba de pedir lo que hay por resolver (la llama `servidor.py` con su llave): se anota la hora en UNA fila de la bandeja.
+    Si no se puede anotar, a Lucy no le cambia nada."""
+    try:
+        fila, ahora = _ultimo_paso(), personas._ahora_utc()
+        if fila is None:
+            _base.nc("POST", _tabla(), body={"clave": PASO_ORIGEN, "origen": PASO_ORIGEN, "estado": PASO_ESTADO, "resuelto_en": ahora})
+        else:
+            _base.nc("PATCH", _tabla(), body={"Id": fila["Id"], "resuelto_en": ahora})
+    except Exception as e:  # noqa: BLE001
+        print(f"[warn] resolver: no se pudo anotar la pasada de Lucy ({type(e).__name__})")
+
+
+def _en_santo_domingo(cuando):
+    """Un momento guardado (ISO con desfase) en hora de Santo Domingo, o `None`."""
+    try:
+        t = datetime.fromisoformat(str(cuando).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(RD)
+
+
+def atraso_de_lucy(ultima, ahora=None):
+    """`None` si va al día o nunca se ha anotado una pasada (no se sabe); si no, `{"fecha", "hora", "ayer"}` de la última."""
+    t = _en_santo_domingo(ultima)
+    if t is None:
+        return None
+    ahora = ahora or datetime.now(RD)
+    esperada = ahora.date() if ahora.hour >= HORA_DE_LUCY + MARGEN_DE_LUCY else ahora.date() - timedelta(days=1)
+    if t.date() >= esperada:
+        return None
+    return {"fecha": t.strftime("%Y-%m-%d"), "hora": t.strftime("%H:%M"), "ayer": (ahora.date() - t.date()).days == 1}
+
+
+# ---------- lo que pide la pantalla (con la cookie, nunca con la llave) ----------
+MOTIVOS_DE_OTRO = {"otro_id_de_whatsapp": "Llegó con otro ID de WhatsApp.",
+                   "google_no_dice_lo_mismo": "Google Contactos y la ficha no dicen lo mismo.",
+                   "varias_fichas": "Son más de dos fichas."}
+
+
+def casos_de_pantalla(programas=None):
+    """`GET /ui/api/por-resolver/casos`: los casos del contrato, más los grupos de fichas parecidas y lo que la maqueta enseña de cada
+    uno (visitas, de quién viene cada nombre, etiquetas), la última pasada de Lucy y la dirección de Natalia de quien mira
+    (`programas`: los de su barra)."""
+    if not _base.T_BANDEJA_PERSONAS:
+        return 503, {"ok": False, "estado": "sin_bandeja"}
+    try:
+        lista, marcas, registros = calcular_casos(de_pantalla=True)
+        publicas = {p["publica"].get("Id"): p["publica"] for p in personas.portal_personas_todas()}
+        deshechas = [x for x in registros if x.get("estado") in (DESHACIENDO, DESHECHA)]
+        salida = []
+        for c in lista:
+            items, ids = c.pop("_items"), [f["id"] for f in c["fichas"]]
+            c.pop("_fichas")
+            for f in c["fichas"]:
+                p = publicas.get(f["id"]) or {}
+                f.update(visitas=_texto(p.get("Visitas")), ultima_visita=_texto(p.get("Ultima_visita")))
+            for x in deshechas:
+                if set(ids) & set(x["r"].get("fichas") or []):
+                    c["lucy"] = dict(c["lucy"], de=x["r"].get("quien"))
+            for a in c["asuntos"]:
+                if a["asunto"] == "unir" and not c.get("grupo"):
+                    a["union"] = _lo_que_choca(*a["fichas"])
+                elif a["asunto"] == "nombre":
+                    a["de_lucy"] = [h["ahora"] for x in deshechas if x["r"].get("quien") == "lucy" for h in x["r"].get("hecho") or []
+                                    if h.get("asunto") == "nombre" and h.get("ficha") in ids]
+                elif a["asunto"] == "otro":
+                    frases = [personas._por_resolver_aviso_de(f)["texto"] for f, es_aviso, suyos in items if es_aviso and "otro" in suyos]
+                    a["frase"] = MOTIVOS_DE_OTRO.get(a["motivo"]) or (frases[0] if frases else
+                                                                      "Llegó un dato que no se puede resolver aquí.")
+            salida.append(c)
+        paso = _ultimo_paso()
+    except _base.SoloLectura:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print(f"[warn] resolver: la pantalla no se pudo armar ({type(e).__name__})")
+        r = _sin_confirmar()
+        return r.codigo, r.cuerpo
+    natalia = next((p.get("url") for p in programas or [] if p.get("id") == "natalia"), None)
+    return 200, {"ok": True, "total": {"casos": len(salida), "filas": sum(c["filas"] for c in salida),
+                                        "avisos": sum(c["avisos"] for c in salida), "marcas_fuera": marcas},
+                 "casos": salida, "natalia": natalia, "lucy_atraso": atraso_de_lucy((paso or {}).get("resuelto_en")),
+                 "etiquetas": {c: e for _, campos in personas.PORTAL_FICHA_GRUPOS for c, e, _t in campos}}
+
+
+def resueltas_de_pantalla(programas=None):
+    """`GET /ui/api/por-resolver/resueltas`: la lista del contrato con el nombre de cada ficha y cuál quedó de cada unión."""
+    codigo, datos = resueltas({})
+    if codigo != 200:
+        return codigo, datos
+    try:
+        regs = {x["Id"]: x["r"] for x in _registros((EN_CURSO, HECHA, DESHACIENDO, DESHECHA))}
+        nombres_de = {}
+        for x in datos["resueltas"]:
+            guardado = regs.get(x["resolucion"]) or {}
+            x["union"] = guardado.get("union")
+            x["google_antes"] = (guardado.get("google_antes") or {}).get("nombre")
+            for i in x.get("fichas") or []:
+                if i not in nombres_de:
+                    f = personas._union_leer_ficha(i, ["nombre"])
+                    nombres_de[i] = nombres.visible((f or {}).get("nombre"))
+            x["nombres"] = {str(i): nombres_de[i] for i in x.get("fichas") or []}
+    except _base.SoloLectura:
+        raise
+    except Exception as e:  # noqa: BLE001
+        print(f"[warn] resolver: la pantalla no se pudo armar ({type(e).__name__})")
+        r = _sin_confirmar()
+        return r.codigo, r.cuerpo
+    return 200, datos

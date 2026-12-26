@@ -133,6 +133,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import barra_cliente
 import base
 import google_contactos
 import personas_entrada
@@ -240,7 +241,8 @@ ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar
 LLAVE_PERSONAS_LUCY = os.environ.get("PERSONAS_LUCY_LLAVE", "").strip()
 POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR) + personas_resolver.RUTAS
 # Lo mismo para el panel (pieza 4), detrás de la cookie y no de la llave: decide la persona, con su nombre.
-UI_RESOLVER_LECTURAS = {"/ui/api/por-resolver/casos": personas_resolver.casos, "/ui/api/por-resolver/resueltas": personas_resolver.resueltas}
+UI_RESOLVER_LECTURAS = {"/ui/api/por-resolver/casos": personas_resolver.casos_de_pantalla,
+                        "/ui/api/por-resolver/resueltas": personas_resolver.resueltas_de_pantalla}
 UI_RESOLVER_ESCRITURAS = {"/ui/api/por-resolver/decidir": personas_resolver.resolver,
                           "/ui/api/por-resolver/deshacer": personas_resolver.deshacer}
 ERROR_LUCY_SIN_LLAVE = {"ok": False, "error": "llave de Lucy sin configurar en Personas"}
@@ -456,7 +458,8 @@ class Manejador(BaseHTTPRequestHandler):
         interna = ruta[len(personas_pagina.UI_PREFIJO):]
         resolver = (UI_RESOLVER_ESCRITURAS if escribe else UI_RESOLVER_LECTURAS).get(ruta)
         if resolver is not None and not escribe:
-            return self._enviar(*resolver({}))
+            datos = barra_cliente.lista(yo.get("tecnico_id")) or {}
+            return self._enviar(*resolver(datos.get("programas")))
         if resolver is not None:
             entrada, permitidas = (None, (ruta, None, True), ()), (ruta,)
         elif escribe:
@@ -567,7 +570,11 @@ class Manejador(BaseHTTPRequestHandler):
                      personas_resolver.RUTA_RESOLVER: personas_resolver.resolver,
                      personas_resolver.RUTA_DESHACER: personas_resolver.deshacer,
                      personas_resolver.RUTA_RESUELTAS: personas_resolver.resueltas}[ruta]
-            codigo, cuerpo = hacer(self._pedido())
+            pedido = self._pedido()
+            codigo, cuerpo = hacer(pedido)
+            if (codigo == 200 and ruta in (personas_por_resolver.RUTA_DECISIONES, personas_resolver.RUTA_CASOS)
+                    and not pedido.get("contar")):
+                personas_resolver.anotar_paso()       # la última vez que Lucy pasó, para la pantalla
         ms = int((time.monotonic() - inicio) * 1000)
         print("[POR-RESOLVER] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
