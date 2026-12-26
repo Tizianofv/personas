@@ -8,7 +8,7 @@
   R4  Otro proceso corriendo: la corrida no arranca y no toca Google.
   R5  Veinte corridas a la vez: el contacto nace una sola vez.
   R6  La base caída: no se llama a Google.
-  R7  `python3 servidor.py` arranca el reloj (encendido corre, apagado lo dice) y el servidor contesta igual.
+  R7  `python3 servidor.py` arranca el reloj (encendido corre; apagado no corre ni escribe líneas) y el servidor contesta igual.
 """
 import os
 import socket
@@ -219,10 +219,8 @@ class Arranque(unittest.TestCase):
         if pg_prueba.url():
             self.assertIn("corrida=1 estado=sin_credencial", salida)
 
-    def test_R7_apagado_lo_dice_y_no_corre(self):
-        salida = self.arrancar({})
-        self.assertIn("[CONTACTOS-RELOJ] apagado", salida)
-        self.assertNotIn("corrida=", salida)
+    def test_R7_apagado_no_corre_ni_escribe_lineas(self):
+        self.assertNotIn("[CONTACTOS-RELOJ]", self.arrancar({}))
 
 
 if __name__ == "__main__":

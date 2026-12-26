@@ -911,10 +911,9 @@ def reloj(env, recibir=None, pausa=None, intervalo=INTERVALO_SEG, vueltas=None, 
 
 
 def arrancar_reloj(env):
-    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Apagado: una línea de aviso y ningún hilo.
-    Encendido: un hilo daemon con `reloj`. Devuelve el hilo, o `None`."""
+    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Apagado: ningún hilo y ninguna línea (el registro
+    de Personas trae solo líneas de pedidos). Encendido: un hilo daemon con `reloj`. Devuelve el hilo, o `None`."""
     if not reloj_encendido(env):
-        print(ETIQUETA_LINEA + " apagado: %s no vale '%s'. No corre nada." % (VARIABLE_RELOJ, RELOJ_ENCENDIDO), flush=True)
         return None
     hilo = threading.Thread(target=reloj, args=(env,), daemon=True, name="contactos-google-reloj")
     hilo.start()
