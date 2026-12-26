@@ -171,6 +171,41 @@ class NombresEnLaVuelta(_Caso):
                 self.assertEqual(google_contactos._otra_persona(dato, ficha),
                                  personas_por_resolver._clase_por_nombre({"nombre": dato}, {"nombre": ficha}, {"nombre"}) != "cubierto")
 
+    def test_N10_mas_corto_en_google_no_recorta_la_ficha_y_google_vuelve_al_completo(self):
+        for corto in ("Ana", "ana 🎸", "Prueba"):
+            with self.subTest(corto=corto):
+                self.cambiar_en_google(corto)
+                self.correr()
+                self.assertEqual((self.nombre(), self.en_google()), ("Ana Prueba", "Ana Prueba"))
+                self.assertIn("Google decía: «%s»" % corto, self.notas())
+                self.estable()
+
+    def test_N11_palabras_de_mas_en_google_no_pasan_solas_ni_se_pierden(self):
+        for largo in ("Ana Prueba bajista", "Ana Prueba (Los Ejemplo)"):
+            with self.subTest(largo=largo):
+                self.sql("DELETE FROM %s.bandeja_personas" % E)
+                self.cambiar_en_google(largo)
+                self.correr()
+                self.correr()
+                self.assertEqual((self.nombre(), self.en_google()), ("Ana Prueba", largo))
+                c = self.casos()[0]
+                a = c["asuntos"][0]
+                self.assertEqual((a["asunto"], a["regla1"], c["lucy"]["puede"]), ("nombre", None, True), c)
+                self.assertEqual({x["clase"] for x in personas_por_resolver.calcular()[0]}, {"otra"})
+                self.estable()
+                self.poner(1, nombre="Ana Prueba")
+                self.cambiar_en_google("Ana Prueba")
+                self.correr()
+        self.sql("DELETE FROM %s.bandeja_personas" % E)
+        self.cambiar_en_google("Ana Prueba Muestra")
+        self.correr()
+        c = self.casos()[0]
+        accion = {"asunto": "nombre", "nombre": "Ana Prueba Muestra", "regla": "juzgado",
+                  "prueba": {"donde": "mensaje", "texto": "soy Ana Prueba Muestra"}}
+        self.assertEqual(self.pedir(c, [accion])[1]["estado"], "resuelto")
+        self.correr()
+        self.assertEqual((self.nombre(), self.en_google()), ("Ana Prueba Muestra", "Ana Prueba Muestra"))
+
 
 class Resolver(_Caso):
     """Google trae otro nombre con el mismo número: no se enlaza, queda el aviso (como los 13 abiertos de hoy)."""
@@ -336,6 +371,59 @@ class Resolver(_Caso):
             self.correr()
         self.assertEqual((self.en_google(), self.nombre()), ("Carlos Muestra 🥁", "Carla Muestra"))
 
+    def tels(self):
+        return [t["value"] for t in self.google.persona("people/a").get("phoneNumbers", [])]
+
+    def correos(self):
+        return [m["value"] for m in self.google.persona("people/a").get("emailAddresses", [])]
+
+    def test_R16_deshacer_quita_de_google_solo_lo_que_la_resolucion_puso(self):
+        self.poner(1, telefono_2="8295550002", email_2="segundo@ejemplo.test")
+        antes = (self.tels(), self.correos())
+        d = self.pedir(self.caso(), [self.ACCION])[1]
+        self.correr()                                               # enlaza, y le agrega a Google el segundo correo
+        self.assertIn("segundo@ejemplo.test", self.correos())
+        self.google.persona("people/a")["phoneNumbers"].append({"value": "+1 849-555-0003"})
+        self.google.persona("people/a")["emailAddresses"].append({"value": "nuevo@ejemplo.test"})
+        self.assertEqual(self.deshacer(d["resolucion"])[0], 200)
+        for _ in range(3):
+            self.correr()
+            self.assertEqual(self.tels(), antes[0] + ["+1 849-555-0003"])
+            self.assertEqual(self.correos(), antes[1] + ["nuevo@ejemplo.test"])
+            self.assertEqual(self.en_google(), "Carlos Muestra 🥁")
+
+    def test_R17_deshacer_no_pisa_el_nombre_cambiado_despues_en_google(self):
+        d = self.pedir(self.caso(), [self.ACCION])[1]
+        self.correr()
+        self.cambiar_en_google("Carlos Muestra Nuevo")
+        self.assertEqual(self.deshacer(d["resolucion"])[0], 200)
+        self.correr()
+        self.assertEqual((self.en_google(), self.lista()[0]["google"]), ("Carlos Muestra Nuevo", "no_se_toco"))
+
+    def test_R18_una_orden_descartada_no_queda_pendiente(self):
+        self.pedir(self.caso(), [self.ACCION])
+        self.poner(1, nombre="Carla Muestra")
+        self.correr()
+        self.assertEqual((self.lista()[0]["google"], self.en_google()), ("descartada", "Carlos Muestra 🥁"))
+        self.assertNotIn("poner", self.visto())
+
+    def test_R19_google_lento_no_detiene_lo_demas_y_deshacer_a_la_vez_se_cumple(self):
+        d = self.pedir(self.caso(), [self.ACCION])[1]
+        real, dicho = self.google.pedir_json, []
+
+        def lento(*a, **k):
+            if not dicho:
+                hilo = threading.Thread(target=lambda: dicho.append(R.deshacer({"resolucion": d["resolucion"], "quien_pidio": "x"})))
+                hilo.start()
+                hilo.join(30)
+                dicho.append(hilo.is_alive())
+            return real(*a, **k)
+        with mock.patch.object(self.google, "pedir_json", side_effect=lento):
+            self.correr()
+        self.assertEqual((dicho[0][0], dicho[1]), (200, False), dicho)
+        self.correr()
+        self.assertEqual((self.en_google(), self.nombre()), ("Carlos Muestra 🥁", "Ana Prueba"))
+
 
 class ReglaDeLasLetras(_Caso):
     FILAS = [{"Id": 1, "nombre": "Jon Muestra", "telefono": "8095550001"}]
@@ -409,6 +497,33 @@ class Puertas(unittest.TestCase):
         cuerpo = {"caso": "x", "version": "y", "acciones": []}
         self.assertEqual(m.pedir("POST", "/ui/api/por-resolver/decidir", cuerpo=cuerpo, cookie=cookies["personas"], ui=True)[0], 409)
 
+class DatoEnGoogle(Dato):
+    def test_D3_deshacer_un_dato_lo_quita_de_google_si_lo_puso_la_resolucion_y_no_si_ya_estaba(self):
+        correos = lambda: [m["value"] for m in self.google.persona("people/a")["emailAddresses"]]
+        for origen, queda in (("dictado", False), ("google", True)):
+            with self.subTest(origen=origen):
+                correo = "%s@ejemplo.test" % origen
+                if origen == "google":
+                    self.google.persona("people/a")["emailAddresses"].append({"value": correo})
+                self.assertTrue(_callado(personas.apuntar_aviso_de_google, "otro_valor", 1, None,
+                                         {"origen": origen, "nombre": "Ana Prueba", "correo": correo}))
+                c = self.casos()[0]
+                a = next(x for x in c["asuntos"] if x["asunto"] == "dato")
+                d = self.pedir(c, [{"asunto": a["id"]}])[1]
+                self.correr()
+                self.assertIn(correo, correos())
+                self.assertEqual(self.deshacer(d["resolucion"])[0], 200)
+                self.correr()
+                self.correr()
+                self.assertEqual(correo in correos(), queda)
+                self.assertIn("ana@ejemplo.test", correos())
+                self.sql("DELETE FROM %s.bandeja_personas" % E)
+                self.sql("UPDATE %s.personas SET email_2 = NULL" % E)
+
+
+for _n in ("test_D1_va_a_la_casilla_libre_y_si_esta_ocupada_al_panel", "test_D2_de_otra_ficha_no"):
+    setattr(DatoEnGoogle, _n, None)
+
 A, B = 11, 12
 TEL = "18090001101"
 
@@ -469,6 +584,15 @@ class Unir(unittest.TestCase):
         self.assertEqual(self.unir(regla="juzgado", motivo="ficha_vacia")[1]["motivo"], "no_se_puede_unir")
         self.assertEqual(self.unir(regla="3", motivo="ficha_vacia")[1]["motivo"], "no_se_puede_unir")
         self.assertIsNone(self.ficha(B).get("unida_a"))
+
+    def test_U4_unir_deshacer_y_volver_a_unir(self):
+        accion = {"regla": "3", "motivo": "correo_escrito", "prueba": {"telefono": TEL, "texto": "ana.b@ejemplo.test"}}
+        codigo, d = self.unir(**accion)
+        self.assertEqual(codigo, 200, d)
+        self.assertEqual(_callado(R.deshacer, {"resolucion": d["resolucion"], "quien_pidio": "Prueba"})[0], 200)
+        codigo, p = self.unir(persona="Tere")
+        self.assertEqual((codigo, p.get("estado")), (200, "resuelto"), p)
+        self.assertTrue(self.ficha(A).get("unida_a") or self.ficha(B).get("unida_a"))
 
     def test_U3_no_es_la_misma_y_deshacerlo(self):
         codigo, d = self.unir(persona="Tere", accion="no_es_la_misma")

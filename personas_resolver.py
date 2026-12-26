@@ -204,7 +204,7 @@ def _asunto_nombre(ficha, filas):
     if actual and all(nombres.relacion(c["nombre"], actual) in ("igual", "cubierto") for c in otros):
         regla1 = {"queda": actual}
     elif actual:
-        completos = [c for c in otros if c["por_su_telefono"] and nombres.relacion(c["nombre"], actual) == "completa"
+        completos = [c for c in otros if c["por_su_telefono"] and set(c["fuentes"]) - {"google"} and nombres.relacion(c["nombre"], actual) == "completa"
                      and all(nombres.relacion(o["nombre"], c["nombre"]) in ("igual", "cubierto") for o in otros)]
         if completos:
             regla1 = {"queda": completos[0]["nombre"]}
@@ -388,10 +388,26 @@ def _revisar_dato(accion, a, caso, persona):
            for c in _columnas_de(a["campo"])):
         raise _no_cumple("de_otra_ficha")
     ficha = caso["_fichas"][min(caso["_fichas"])]
-    p = {"asunto": a["id"], "campo": a["campo"], "valor": a["valor"], "casilla": casilla, "antes": str(ficha.get(casilla) or "")}
+    p = {"asunto": a["id"], "campo": a["campo"], "valor": a["valor"], "casilla": casilla, "antes": str(ficha.get(casilla) or ""),
+         "google_lo_tenia": _google_lo_tenia(min(caso["_fichas"]), a, caso)}
     if persona and accion.get("confirmo_telefono") is not None:
         p["confirmo_telefono"] = accion["confirmo_telefono"]
     return p
+
+
+def _google_lo_tenia(fid, a, caso):
+    """¿El contacto ya tenía ese dato antes de resolver (vino de Google, o la última vuelta lo vio allá)? Entonces no lo puso la
+    resolución, y deshacerla no lo quita."""
+    clave = _clave_de(a["campo"])
+    columna = "correo" if a["campo"] == "correo" else None
+    if any(f.get("origen") == "google" and any(clave(f.get(c)) == a["valor"] for c in
+                                              ((columna,) if columna else ("telefono_dicho", "telefono_meta")))
+           for f, _, _ in caso["_items"]):
+        return True
+    if not personas.columna_google_id_existe():
+        return False
+    valor = a["valor"] if columna else personas.normalizar_telefono(a["valor"])
+    return nombres.huella(valor or "") in ((_enlace_de(fid)[1].get("g") or {}).get("c" if columna else "t") or [])
 
 
 def _vacia_de_todo(fid, ficha):
@@ -594,7 +610,8 @@ def _lo_hecho(plan, caso):
         elif p["asunto"] == "no_cambiar":
             salida.append({"asunto": "no_cambiar", "de": p["de"]})
         elif p["asunto"] != "nada":
-            salida.append({"asunto": p["asunto"], "ficha": fid, "casilla": p["casilla"], "antes": p["antes"], "ahora": p["valor"]})
+            salida.append({"asunto": p["asunto"], "ficha": fid, "casilla": p["casilla"], "antes": p["antes"], "ahora": p["valor"],
+                           "google_lo_tenia": p["google_lo_tenia"]})
     return salida
 
 
@@ -627,7 +644,8 @@ def _ejecutar(caso, plan, hechos, por_quien, quien_tipo, clave, registros):
     try:
         for p in plan:
             if p["asunto"] == "unir":
-                codigo, datos = personas.unir_fichas(p["a"], p["b"], p["resoluciones"], clave, por_quien)
+                # La clave de la unión es de ESTE registro: unir otra vez lo que se deshizo es otra unión.
+                codigo, datos = personas.unir_fichas(p["a"], p["b"], p["resoluciones"], "lucy-" + _sha(clave, rid), por_quien)
                 if codigo >= 500 or (codigo == 200 and datos.get("estado") != "unida"):
                     escribio = True
                     raise _sin_confirmar()
@@ -845,25 +863,42 @@ def _deshacer(x, quien):
                 if columna == "telefono" else None
             _editar(h["ficha"], columna, actual, h["antes"], "deshecho por %s; había puesto «%s»." % (quien, h["ahora"]), quien, confirmo)
     google = "no_hace_falta"
-    if r.get("google") in ("pendiente", "hecho"):
-        fid = r["fichas"][0]
-        for col, v in (r.get("llenado_por_el_enlace") or {}).items():     # lo que el enlace llenó en la ficha
-            actual = _celda(fid, col)
-            if actual and actual == v:
-                _editar(fid, col, actual, "", "deshecho por %s; lo había traído Google." % quien, quien)
-        antes_google = r.get("google_antes")
-        if antes_google:
-            google = "pendiente"
-            puesto = next((h["ahora"] for h in r["hecho"] if h["asunto"] == "nombre"), "")
-            _dar_orden(fid, {"caso": rid, "restaurar": antes_google, "puesto": nombres.huella(nombres.visible(puesto))})
-        else:
-            _dar_orden(fid, None)
+    for col, v in (r.get("llenado_por_el_enlace") or {}).items():     # lo que el enlace llenó en la ficha
+        actual = _celda(r["fichas"][0], col)
+        if actual and actual == v:
+            _editar(r["fichas"][0], col, actual, "", "deshecho por %s; lo había traído Google." % quien, quien)
+    if r.get("fichas") and not r.get("union") and personas.columna_google_id_existe():
+        google = _orden_de_deshacer(rid, r)
     _escribir_filas([dict(f) for f in r.get("filas_antes") or []])
     r.update(deshecha_por=quien, deshecha_en=personas._ahora_utc(), no_devuelto=no_devuelto)
     if google == "pendiente":
         r["google_restaurado"] = "pendiente"
     _guardar_registro(rid, DESHECHA, r)
     return 200, {"ok": True, "estado": "deshecha", "contar": False, "no_devuelto": no_devuelto, "google": google}
+
+
+def _orden_de_deshacer(rid, r):
+    """Deja en la ficha la orden de deshacer en Google: el nombre de antes, y quitar SOLO los teléfonos y correos que esta
+    resolución puso. Sin nada que hacer allá, quita la orden que hubiera quedado."""
+    fid = r["fichas"][0]
+    enlace, visto = _enlace_de(fid)
+    antes = r.get("google_antes")
+    puso = r.get("google_puso") or {}
+    quitar = {clase: sorted(set(puso.get(clase) or []) |
+                            {h["ahora"] for h in r.get("hecho") or []
+                             if h["asunto"].startswith("dato:%s:" % campo) and not h.get("google_lo_tenia")})
+              for clase, campo in (("t", "telefono"), ("c", "correo"))}
+    # Con `antes` ya se intentó escribir en Google, aunque el enlace aún no esté guardado (la vuelta puede ir por la mitad).
+    if not (antes or quitar["t"] or quitar["c"]) or not (enlace or antes):
+        if (visto.get("poner") or {}).get("caso") == rid:
+            _dar_orden(fid, None)
+        return "no_hace_falta"
+    orden = {"caso": rid, "deshacer": True, "quitar": quitar}
+    if antes:
+        puesto = next((h["ahora"] for h in r["hecho"] if h["asunto"] == "nombre"), "")
+        orden.update(names=antes["names"], nombre=antes["nombre"], puesto=nombres.huella(nombres.visible(puesto)))
+    _dar_orden(fid, orden)
+    return "pendiente"
 
 
 def _retirar_no_son_la_misma(a, b):
@@ -880,21 +915,29 @@ def orden_vigente(fid, orden):
     _, visto = _enlace_de(fid)
     if visto.get("poner") != orden:
         return False
-    return bool(orden.get("restaurar")) or nombres.huella(nombres.visible(_celda(fid, "nombre"))) == orden.get("h")
+    return bool(orden.get("deshacer")) or nombres.huella(nombres.visible(_celda(fid, "nombre"))) == orden.get("h")
 
 
-def antes_de_google(orden, contacto, cambio, llenado=None):
-    """Antes de escribir en Google, se guarda en el caso lo que tenía (solo la primera vez). True solo si quedó guardado."""
-    if orden.get("restaurar"):
+def antes_de_google(orden, contacto, cambio, llenado=None, primera=False):
+    """Antes de escribir en Google se guarda en el caso el nombre que tenía (solo la primera vez) y, si la resolución es la que
+    enlaza el contacto, los teléfonos y correos que se le van a agregar. True solo si quedó guardado."""
+    if orden.get("deshacer"):
         return True
     x = _leer_registro(orden.get("caso") or 0)
     if x is None or x.get("estado") not in (EN_CURSO, HECHA):
         return False
     r = dict(x["r"])
-    if cambio and "google_antes" not in r:
-        crudos = {"names": contacto["nombres_crudos"], "phoneNumbers": contacto["telefonos_crudos"],
-                  "emailAddresses": contacto["correos_crudos"]}
-        r["google_antes"] = dict({k: crudos[k] for k in set(cambio) | {"names"}}, nombre=contacto["nombre"])
+    if "names" in cambio and "google_antes" not in r:
+        r["google_antes"] = {"names": contacto["nombres_crudos"], "nombre": contacto["nombre"]}
+    if primera:
+        puso = dict(r.get("google_puso") or {})
+        for clase, campo, lado in (("t", "phoneNumbers", "telefonos_crudos"), ("c", "emailAddresses", "correos_crudos")):
+            if campo in cambio:
+                clave = _clave_de("telefono" if clase == "t" else "correo")
+                habia = {clave(e.get("value")) for e in contacto[lado]}
+                nuevos = {clave(e.get("value")) for e in cambio[campo]} - habia - {None}
+                puso[clase] = sorted(set(puso.get(clase) or []) | nuevos)
+        r["google_puso"] = puso
     if llenado:
         r.setdefault("llenado_por_el_enlace", llenado)
     _guardar_registro(x["Id"], x["estado"], r)
@@ -907,9 +950,19 @@ def google_cumplido(orden, no_se_toco=False):
     if x is None:
         return False
     r = dict(x["r"])
-    r["google_restaurado" if orden.get("restaurar") else "google"] = "no_se_toco" if no_se_toco else "hecho"
+    r["google_restaurado" if orden.get("deshacer") else "google"] = "no_se_toco" if no_se_toco else "hecho"
     _guardar_registro(x["Id"], x["estado"], r)
     return True
+
+
+def google_descartado(fid, orden):
+    """La orden ya no vale (el nombre de la ficha cambió después): se quita de la ficha y el caso deja de decir «pendiente»."""
+    if _enlace_de(fid)[1].get("poner") != orden:
+        return
+    _dar_orden(fid, None)
+    x = _leer_registro(orden.get("caso") or 0)
+    if x is not None and x["r"].get("google") == "pendiente":
+        _guardar_registro(x["Id"], x["estado"], dict(x["r"], google="descartada"))
 
 
 # ---------- la lista de lo hecho ----------

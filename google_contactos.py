@@ -496,6 +496,34 @@ def _cambiar_lista(crudos, clase, quitar, agregar):
     return [e for e in crudos if norma(e.get("value")) not in quitar] + [{"value": v} for v in agregar]
 
 
+def _deshacer_en_google(accion, orden, visto, F, c):
+    """La orden de deshacer: en Google se devuelve el nombre de antes (si nadie lo cambió después) y se quitan SOLO los teléfonos y
+    correos que esa resolución puso; lo demás queda como está. En la ficha no se toca nada. `visto` queda de modo que lo agregado
+    después siga pasando como siempre, y que lo que el deshacer quitó de la ficha no se vaya a quitar de Google."""
+    bf, bg = visto.get("f") or {}, visto.get("g") or {}
+    despues = {"nombre": c["nombre"], "telefonos": list(c["telefonos"]), "correos": list(c["correos"])}
+    if orden.get("names") is not None:
+        if _huella(nombres.visible(c["nombre"])) != orden.get("puesto"):
+            accion["no_se_toco"] = True
+        else:
+            accion["google"]["names"], despues["nombre"] = orden["names"], orden.get("nombre") or ""
+    idos = {"t": set(), "c": set()}
+    for clase, campo, lado, crudos in (("t", "phoneNumbers", "telefonos", "telefonos_crudos"),
+                                       ("c", "emailAddresses", "correos", "correos_crudos")):
+        fuera = {_clave_de_celda(clase, v) for v in (orden.get("quitar") or {}).get(clase) or []} - {None}
+        quedan = [e for e in c[crudos] if _clave_de_celda(clase, e.get("value")) not in fuera]
+        if len(quedan) != len(c[crudos]):
+            accion["google"][campo] = quedan
+            idos[clase] = {_huella(v) for v in despues[lado] if _clave_de_celda(clase, v) in fuera}
+            despues[lado] = [v for v in despues[lado] if _clave_de_celda(clase, v) not in fuera]
+    f, g = _huellas(F), _huellas(despues)
+    for clase in ("t", "c"):
+        f[clase] = sorted(set(bf.get(clase) or []) & set(f[clase]))
+        g[clase] = sorted(set(bg.get(clase) or []) - idos[clase])
+    accion["visto"] = dict({k: v for k, v in visto.items() if k != "poner"}, id=c["rn"], f=f, g=g)
+    return accion
+
+
 def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nombres_de_la_ficha):
     """Lo que hay que hacer con una ficha viva `f` y su contacto `c`. `viejas` = claves que la ficha tuvo y una persona quitó
     (no se le vuelven a poner). `por_clave_g` = `{(clase, clave): {rn}}` de la libreta. `nombres_de_la_ficha` = el suyo y los que juntó una unión."""
@@ -521,31 +549,23 @@ def _par(f, c, visto, nuevo_enlace, indices, por_clave_g, ids_aviso, viejas, nom
     # La orden de «Por resolver». Si después de darla alguien cambió el nombre de la ficha, ya no vale.
     orden = visto.get("poner") if isinstance(visto.get("poner"), dict) else None
     accion["orden_vista"] = visto.get("poner")
-    if orden and not orden.get("restaurar") and orden.get("h") != _huella(vf):
+    if orden and not orden.get("deshacer") and orden.get("h") != _huella(vf):
         orden = None
-    accion["orden"] = orden
-    if orden and orden.get("restaurar"):           # deshacer: Google vuelve a tener lo que tenía; en la ficha no se toca nada
-        antes_g = orden["restaurar"]
-        if orden.get("puesto") and _huella(vg) != orden["puesto"]:       # alguien lo cambió en Google después: no se pisa
-            accion["no_se_toco"] = True
-            accion["visto"] = dict({k: v for k, v in visto.items() if k != "poner"}, id=c["rn"], f=_huellas(F), g=_huellas(G))
-            return accion
-        accion["google"] = {k: antes_g[k] for k in ("names", "phoneNumbers", "emailAddresses") if k in antes_g}
-        vuelto = _persona(dict(accion["google"], names=[{"displayName": antes_g.get("nombre") or ""}]))
-        despues = {"nombre": antes_g.get("nombre") or "",
-                   "telefonos": vuelto["telefonos"] if "phoneNumbers" in antes_g else G["telefonos"],
-                   "correos": vuelto["correos"] if "emailAddresses" in antes_g else G["correos"]}
-        accion["visto"] = dict({k: v for k, v in visto.items() if k != "poner"}, id=c["rn"], f=_huellas(F), g=_huellas(despues))
-        return accion
+        visto = {k: v for k, v in visto.items() if k != "poner"}       # descartada: no queda pegada
+    accion["orden"], accion["primera"] = orden, primera
+    if orden and orden.get("deshacer"):
+        return _deshacer_en_google(accion, orden, visto, F, c)
     direccion, sin_pasar = None, False
     if not primera and not orden and vf and vg and vf != vg:
         cf, cg = _nombre_cambio(F["nombre"], bf), _nombre_cambio(G["nombre"], bg)
         if cf and not cg and nombres.es_correccion(F["nombre"], G["nombre"]):
             direccion = "g"
-        elif cg and not cf and nombres.es_correccion(G["nombre"], F["nombre"]):
-            direccion = "f"
+        elif cg and not cf and (nombres.clave(vg) == nombres.clave(vf) or nombres.pocas_letras(vg, vf)):
+            direccion = "f"                        # las mismas palabras, o una o dos letras: la ficha no pierde ninguna
+        elif cg and not cf and nombres.palabras(vg) < nombres.palabras(vf):
+            direccion = "g"                        # en Google quedó más corto: la ficha no se recorta, Google vuelve al completo
         else:
-            sin_pasar = cf or cg
+            sin_pasar = cf or cg                   # con palabras de más (o cambiado en los dos) lo juzga alguien: no se pisa ninguno
     if not orden and not direccion and _de_otra_persona(G["nombre"], nombres_de_la_ficha):
         # Ya estaban enlazados y ahora los nombres son de personas distintas: nada pasa de un lado al otro. `visto` no se
         # toca: cuando una persona los deje con el mismo nombre, se compara con lo que había antes.
@@ -786,7 +806,7 @@ def planificar(contactos, fichas, historia, ids_aviso):
         lista.sort(key=lambda c: (personas.clave_nombre(c["nombre"]) != nf, c["rn"]))
         mios = [c for c in lista if not _de_otra_persona(c["nombre"], nombres_de(fid))]
         orden = leer_visto(vivas[fid].get(personas.CAMPO_GOOGLE_VISTO)).get("poner")
-        if not mios and isinstance(orden, dict):     # alguien resolvió que sí es esta ficha
+        if not mios and isinstance(orden, dict) and orden.get("h") == _huella(nombres.visible(vivas[fid].get("nombre"))):     # alguien resolvió que sí es esta ficha
             mios = [c for c in lista if _huella(nombres.clave(c["nombre"])) == orden.get("con")] or (lista if len(lista) == 1 else [])
         if not mios:                               # comparten número o correo y el nombre es de otra persona: no se enlaza
             contar_en(personas_dec, "nombre_distinto")
@@ -897,7 +917,14 @@ def planificar(contactos, fichas, historia, ids_aviso):
                "en_personas": {"crear": len(crear_fichas), "cambiar": sum(1 for p in pares if p["celdas"])},
                "en_google": {"crear": len(crear_contactos), "cambiar": sum(1 for p in pares if p["google"])},
                "para_una_persona": personas_dec, "sin_tocar": nada}
-    return {"cuentas": cuentas, "pares": pares, "crear_fichas": crear_fichas, "crear_contactos": crear_contactos,
+    # Órdenes que ya no valen: el nombre de la ficha cambió después de darlas.
+    descartadas = []
+    for fid, f in vivas.items():
+        o = leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO)).get("poner")
+        if isinstance(o, dict) and not o.get("deshacer") and o.get("h") != _huella(nombres.visible(f.get("nombre"))):
+            descartadas.append((fid, o))
+
+    return {"cuentas": cuentas, "pares": pares, "descartadas": descartadas, "crear_fichas": crear_fichas, "crear_contactos": crear_contactos,
             "avisos": avisos_sueltos, "notas": notas, "indices": indices,
             "vistos": {i: leer_visto(f.get(personas.CAMPO_GOOGLE_VISTO)) for i, f in vivas.items()}}
 
@@ -998,7 +1025,7 @@ def _anotar_lo_de_google(recibir, p):
         notas = personas_resolver.notas_de(p["fid"])
     except Exception:  # noqa: BLE001
         return False
-    linea = "nombre corregido en Personas y pasado a Google Contactos; Google decía: «%s»." % p["google_decia"]
+    linea = "nombre de la ficha pasado a Google Contactos; Google decía: «%s»." % p["google_decia"]
     if linea in notas:
         return True
     dato = {"origen": ORIGEN, "pantalla": True, "ficha_id": p["fid"], "otros": {"notas": personas_resolver.con_linea(notas, linea)}}
@@ -1057,25 +1084,34 @@ def ejecutar(plan, token, recibir, pedir_json, enlazar, esperar, tope=TOPE_ESCRI
         return ok
 
     def cumplir_orden(p):
-        """La orden de «Por resolver»: con el candado de «Por resolver» (para que no se deshaga a la mitad), se mira que siga
-        vigente, se guarda en el caso lo que Google tenía y solo entonces se escribe."""
-        with personas._POR_RESOLVER_LOCK:
-            try:
+        """La orden de «Por resolver»: con el candado de «Por resolver», se mira que siga vigente y se guarda en el caso lo que
+        Google tenía; Google se llama SIN el candado (una respuesta lenta no detiene el panel; un deshacer dado mientras tanto
+        deja su propia orden, que no se pisa), y el resultado se apunta otra vez con él."""
+        try:
+            with personas._POR_RESOLVER_LOCK:
                 if not personas_resolver.orden_vigente(p["fid"], p["orden"]):
                     return False
                 llenado = {col: v for col, v in p["celdas"].items() if not str(p["antes_celdas"].get(col) or "").strip()}
-                if not personas_resolver.antes_de_google(p["orden"], p["contacto"], p["google"], llenado):
+                if not personas_resolver.antes_de_google(p["orden"], p["contacto"], p["google"], llenado, p["primera"]):
                     return False
-            except Exception as e:  # noqa: BLE001
-                print(f"[warn] contactos de Google: no se pudo leer o guardar el caso ({type(e).__name__})")
-                return False
-            if p["google"] and not cambiar_contacto(p):
-                return False
-            try:
+        except Exception as e:  # noqa: BLE001
+            print(f"[warn] contactos de Google: no se pudo leer o guardar el caso ({type(e).__name__})")
+            return False
+        if p["google"] and not cambiar_contacto(p):
+            return False
+        try:
+            with personas._POR_RESOLVER_LOCK:
                 return personas_resolver.google_cumplido(p["orden"], p.get("no_se_toco", False))
-            except Exception as e:  # noqa: BLE001
-                print(f"[warn] contactos de Google: no se pudo apuntar en el caso ({type(e).__name__})")
-                return False
+        except Exception as e:  # noqa: BLE001
+            print(f"[warn] contactos de Google: no se pudo apuntar en el caso ({type(e).__name__})")
+            return False
+
+    for fid, orden in plan["descartadas"]:
+        try:
+            with personas._POR_RESOLVER_LOCK:
+                personas_resolver.google_descartado(fid, orden)
+        except Exception as e:  # noqa: BLE001
+            print(f"[warn] contactos de Google: no se pudo apuntar en el caso ({type(e).__name__})")
 
     for p in plan["pares"]:
         ok = all([aviso(t, p["fid"], None, p.get("contacto_del_aviso") or p["contacto"]) for t in dict.fromkeys(p["avisos"])])
