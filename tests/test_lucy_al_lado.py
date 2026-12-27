@@ -31,6 +31,16 @@ def lucy(habla=True, config="si", url=LUCY):
 
 
 class ConLucy(tb.ConCredenciales):
+    def con_barra(self, pedir):
+        """Repite `pedir()` -> (código, cabeceras, cuerpo) hasta que la página sale con la barra ya leída (las iniciales). La página la
+        espera 0,6 s: con la máquina cargada la primera puede salir sin ella, y lo que se mira aquí es la página con la barra."""
+        limite = time.monotonic() + 30
+        while True:
+            r = pedir()
+            if b"gsb-ini" in r[2] or time.monotonic() > limite:
+                return r
+            time.sleep(0.2)
+
     def paginas(self, m, cookie):
         """Cada página con barra que se le puede dar a esa persona: las de `RUTAS_DE_PAGINA` y el aviso de «no existe»."""
         for ruta in CON_PERFIL:
@@ -39,6 +49,7 @@ class ConLucy(tb.ConCredenciales):
 
     def revisar(self, falso, fin, con_enlace):
         m, cookie = self.mundo(falso)
+        self.con_barra(lambda: m.pedir("GET", "/personas", cookie))
         for ruta, esperado in self.paginas(m, cookie):
             codigo, cab, cuerpo = m.pedir("GET", ruta, cookie, cabeceras={"Accept": "text/html"})
             texto = cuerpo.decode("utf-8")
@@ -72,7 +83,7 @@ class Paginas(ConLucy):
 
     def test_la_direccion_va_escapada(self):
         m, cookie = self.mundo(tb.Credenciales(LISTA, lucy=lucy(url='https://x.invalid/"><b>{{barra}}')))
-        texto = self.pagina(m, cookie)
+        texto = self.con_barra(lambda: m.pedir("GET", "/personas", cookie))[2].decode("utf-8")
         self.assertNotIn("<b>", texto)
         self.assertEqual(texto.count('class="gsb"'), 1)
 
@@ -80,7 +91,7 @@ class Paginas(ConLucy):
         """403 al entrar: la página tiene barra (se sabe quién es) y esa persona puede hablarle a Lucy."""
         falso = tb.Credenciales(LISTA, lucy=lucy())
         m, _ = self.mundo(falso)
-        codigo, _, cuerpo = m.pedir("GET", personas_pagina.RUTA_ENTRADA + "?c=" + tp.BOLETO_OTRO_MODULO)
+        codigo, _, cuerpo = self.con_barra(lambda: m.pedir("GET", personas_pagina.RUTA_ENTRADA + "?c=" + tp.BOLETO_OTRO_MODULO))
         texto = cuerpo.decode("utf-8")
         self.assertEqual(codigo, 403)
         self.assertIn('class="gsb"', texto)
