@@ -91,7 +91,12 @@ class Paginas(ConLucy):
         """403 al entrar: la página tiene barra (se sabe quién es) y esa persona puede hablarle a Lucy."""
         falso = tb.Credenciales(LISTA, lucy=lucy())
         m, _ = self.mundo(falso)
-        codigo, _, cuerpo = self.con_barra(lambda: m.pedir("GET", personas_pagina.RUTA_ENTRADA + "?c=" + tp.BOLETO_OTRO_MODULO))
+        boleto = dict(m.sesiones.boletos[tp.BOLETO_OTRO_MODULO])
+
+        def entrar():
+            m.sesiones.boletos[tp.BOLETO_OTRO_MODULO] = dict(boleto)          # el boleto sirve una sola vez
+            return m.pedir("GET", personas_pagina.RUTA_ENTRADA + "?c=" + tp.BOLETO_OTRO_MODULO)
+        codigo, _, cuerpo = self.con_barra(entrar)
         texto = cuerpo.decode("utf-8")
         self.assertEqual(codigo, 403)
         self.assertIn('class="gsb"', texto)
