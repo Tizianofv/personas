@@ -13,6 +13,7 @@ Qué garantiza y con qué prueba:
       ninguna escritura (ningún POST, PATCH ni DELETE).
   M7  ningún paso que no guardó (409, 404, 400, 422, 502, sin cambios) manda un PATCH.
 """
+import copy
 import json
 import sys
 import unittest
@@ -47,6 +48,17 @@ def _sin_asistencias_de_nocodb(pedidos):
     return [p for p in pedidos if id(p) not in quitadas]
 
 
+_CORRIDOS = {}
+
+
+def _correr(escenario):
+    """Cada escenario levanta su servidor y su doble: se corre una vez por proceso y M3/M7 y M6/M6b miran la misma corrida."""
+    clave = escenario["nombre"], json.dumps(escenario, sort_keys=True, default=repr)
+    if clave not in _CORRIDOS:
+        _CORRIDOS[clave] = em.ejecutar(escenario, str(RAIZ))
+    return copy.deepcopy(_CORRIDOS[clave])
+
+
 class FotoYContrato(unittest.TestCase):
     """M2."""
 
@@ -76,7 +88,7 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
         # vieja se quita de la foto, y en su lugar se exige que Sesiones reciba EXACTAMENTE las mismas lecturas de la ficha.
         for escenario, de_la_foto in zip(em.DORADOS, self.foto["escenarios"]):
             with self.subTest(escenario=escenario["nombre"]):
-                pasos, errores = em.ejecutar(escenario, str(RAIZ))
+                pasos, errores = _correr(escenario)
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 self.assertEqual([esc.normalizar(sin_antes(_sin_clave(p))) for p in doble_nocodb.tras_el_esquema(pasos, de_la_foto["pasos"])],
                                  esc.normalizar([_sin_clave(dict(p, pedidos=_sin_asistencias_de_nocodb(p["pedidos"])))
@@ -92,7 +104,7 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
         # Un 502 con `sin_confirmar` sí puede llevar un PATCH (la escritura se intentó y el doble la tumbó): ese caso es el que se
         # vigila en `escritura_caida_502`, así que no se exige ausencia ahí. Todo lo demás que no guarda, no escribe.
         for escenario in em.DORADOS:
-            pasos, _ = em.ejecutar(escenario, str(RAIZ))
+            pasos, _ = _correr(escenario)
             for paso in pasos:
                 if paso["status"] == 200 and paso["respuesta"].get("estado") == "guardado":
                     continue
@@ -108,7 +120,7 @@ class GuardaDeLaLlaveYDeLaIdentidad(unittest.TestCase):
     def test_M4_la_llave_se_mira_antes_de_nocodb(self):
         for escenario in em.GUARDA:
             with self.subTest(escenario=escenario["nombre"]):
-                pasos, errores = em.ejecutar(escenario, str(RAIZ))
+                pasos, errores = _correr(escenario)
                 self.assertEqual(errores, [])
                 self.assertTrue(pasos)
                 for paso in pasos:
@@ -118,7 +130,7 @@ class GuardaDeLaLlaveYDeLaIdentidad(unittest.TestCase):
     def test_M5_sin_identidad_no_hay_nada_que_leer_ni_escribir(self):
         for escenario in em.IDENTIDAD:
             with self.subTest(escenario=escenario["nombre"]):
-                pasos, errores = em.ejecutar(escenario, str(RAIZ))
+                pasos, errores = _correr(escenario)
                 self.assertEqual(errores, [])
                 for paso in pasos:
                     self.assertEqual(paso["status"], 400, paso)
@@ -131,7 +143,7 @@ class FueraDeLaLista(unittest.TestCase):
     def test_M6_fuera_de_la_lista_no_escribe(self):
         for escenario in em.FUERA:
             with self.subTest(escenario=escenario["nombre"]):
-                pasos, errores = em.ejecutar(escenario, str(RAIZ))
+                pasos, errores = _correr(escenario)
                 self.assertEqual(errores, [])
                 for paso in pasos:
                     self.assertEqual(paso["status"], 400, paso)
@@ -144,7 +156,7 @@ class FueraDeLaLista(unittest.TestCase):
                 continue
             campo = escenario["nombre"][: -len("_fuera")]
             with self.subTest(campo=campo):
-                pasos, _ = em.ejecutar(escenario, str(RAIZ))
+                pasos, _ = _correr(escenario)
                 self.assertEqual(pasos[0]["respuesta"].get("campos_rechazados"), [campo])
 
 

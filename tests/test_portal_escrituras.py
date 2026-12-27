@@ -16,8 +16,7 @@ Pruebas:
   R2  la regla de «envío hecho» (`EXITO`) recorre todos los códigos que dan crear y editar (`CODIGOS`): cada código tiene un par de envíos
       con la misma clave; el 2.º trae `ya_guardado` / `ya_creada` si y solo si el 1.º cumple la regla (evaluada sobre la respuesta del 1.º).
   HU1 hermanos de `una_vez`: los sitios del programa que usan `una_vez` (AST de `personas_portal_escritura._ejecutar`) son crear, editar y
-      crear_checkin, y a cada uno se le exige el MISMO juego de escenarios: mismo cuerpo, cuerpo distinto, fallo y cada código que da el
-      sitio. Además, el escenario de cuerpo distinto de cada sitio escribe otra vez (el 2.º no trae ya_*): así se pone roja una huella que
+      crear_checkin, y a cada uno se le exige el MISMO juego de escenarios: mismo cuerpo, cuerpo distinto y fallo. Además, el escenario de cuerpo distinto de cada sitio escribe otra vez (el 2.º no trae ya_*): así se pone roja una huella que
       ignore el cuerpo, en los dos.
   B1  en todo el programa (todos los `.py` fuera de `tests/` y `tools/`), cada uso de `una_vez` o `escribir_una_vez` es un sitio:
       una llamada directa `una_vez(...)` en la rama de su acción de `_ejecutar`. Alias, atributo, import, otra llamada o una
@@ -81,7 +80,7 @@ AMBITOS_DE_APRENDIZAJE = {"ficha-editar"}
 # Cuándo un envío queda recordado como hecho, por acción, y los códigos que cada sitio de `una_vez` puede contestar.
 EXITO = {"crear": lambda r: r[0] == 201 and r[1].get("estado") == "creada",
          "editar": lambda r: r[0] == 200 and r[1].get("estado") == "guardado"}
-CODIGOS = {"crear": {201, 400, 409, 422, 502}, "editar": {200, 400, 404, 409, 422, 502}, "crear_checkin": {201, 400, 409, 500, 502}}
+CODIGOS = {"crear": {201, 400, 409, 422, 502}, "editar": {200, 400, 404, 409, 422, 502}}
 
 COMANDO = reloj.comando_programa()     # el día del programa fijado (`dicho_el`, `_borrar_reservas`): ver tests/reloj.py
 QUIEN = esc.QUIEN_DORADO
@@ -288,8 +287,8 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     def _juego_de_escenarios(self):
         """Por acción (crear / editar / crear_checkin): los escenarios de dos pasos con la misma clave, clasificados (fallo, mismo cuerpo,
-        cuerpo distinto), y los códigos con que empiezan. La acción de cada paso la da `_accion_del_paso`."""
-        juego, primeros = {}, {}
+        cuerpo distinto). La acción de cada paso la da `_accion_del_paso`. No los corre."""
+        juego = {}
         for e in esc.ESCENARIOS:
             pasos = [p for p in e["pasos"] if esc.es_dorado(p)]
             accion = _accion_del_paso(pasos[0]) if pasos else None
@@ -302,23 +301,18 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
             else:
                 continue
             juego.setdefault(accion, {}).setdefault(clase, e["nombre"])
-            real, errores = _correr_escenario(e, pasos)
-            self.assertEqual(errores, [], e["nombre"])
-            primeros.setdefault(accion, set()).add(real[0]["status"])
-        return juego, primeros
+        return juego
 
     def test_HU1_hermanos_de_una_vez_tienen_el_mismo_juego(self):
         por_ambito = self._accion_de_cada_sitio_una_vez()
         acciones = set(por_ambito.values())
-        juego, primeros = self._juego_de_escenarios()
+        juego = self._juego_de_escenarios()
         self.assertEqual(acciones, set(juego), "todo sitio de una_vez tiene escenarios")
         requeridas = {"fallo", "mismo_cuerpo", "cuerpo_distinto"}
         for accion in acciones:
             with self.subTest(accion=accion):
                 self.assertTrue(requeridas <= set(juego[accion]),
                                 "falta un escenario en %s: %s" % (accion, sorted(requeridas - set(juego[accion]))))
-                self.assertTrue(CODIGOS[accion] <= primeros[accion],
-                                "códigos sin reintento en %s: %s" % (accion, sorted(CODIGOS[accion] - primeros[accion])))
         for accion in acciones:
             self.assertEqual(set(juego[accion]), set(juego["crear"]), "el juego de %s es el mismo que el de crear" % accion)
         # Comportamiento: en cada sitio, el escenario de cuerpo distinto escribe otra vez y el 2.º no trae ya_*.

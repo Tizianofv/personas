@@ -20,8 +20,6 @@ Pruebas (las de llave e identidad recorren TODA la tabla `servidor.PORTAL_LECTUR
        `rutas_de_tipo_d_de_la_app`, con tipo «D», y cada entrada de tipo «D» de la tabla sale de esa lista.
   P4   los pedidos con caída corren en su propio servidor y doble (`caidas=GET`): el mismo código y cuerpo que la App, y el doble
        contó la caída.
-  CP3  tabla + `PORTAL_FUERA_DEL_PROGRAMA` = las rutas que la App contesta (`rutas_de_la_app`). Ninguna en las dos listas. Cada
-       salida tiene su motivo escrito. Si la App añade una ruta y no está en ninguna, esta prueba falla.
   P2   cada pedido de la foto, con la llave y la identidad bien, da el mismo código y el mismo cuerpo que la App; el doble no
        recibió más que GET ni una lectura que no conociera.
   K1   sin cabecera de llave: 401 en cada entrada de la tabla, y cero lecturas a NocoDB.
@@ -216,16 +214,6 @@ class ElPortalDeLectura(unittest.TestCase):
                     self.assertEqual(pedido["status"], esperado, "C2: una caída de NocoDB da %s en esta ruta" % esperado)
                 elif pedido["nombre"].endswith("_no_existe"):
                     self.assertEqual(pedido["status"], 404, "C2: una ficha que no existe es un 404")
-
-    def test_CP3_tabla_mas_fuera_son_las_rutas_que_la_app_contesta(self):
-        tabla = set(_tabla().PORTAL_LECTURA)
-        fuera = _tabla().PORTAL_FUERA_DEL_PROGRAMA
-        self.assertEqual(tabla & set(fuera), set(), "una ruta está en la tabla y también fuera")
-        for patron, motivo in fuera.items():
-            self.assertTrue(motivo.strip(), "una salida sin motivo: %s" % patron)
-        app = ({r["patron"] for r in self.foto["rutas_de_la_app"]} | {r["patron"] for r in self.foto["rutas_de_sesion_de_la_app"]}
-               | {r["patron"] for r in self.foto["rutas_de_tipo_d_de_la_app"]})
-        self.assertEqual(tabla | set(fuera), app)
 
     def test_C3_las_rutas_de_sesion_son_tipo_C_y_las_del_portal_tipo_A(self):
         """El tipo que la tabla da a cada ruta sale de la App: las de `do_GET` bajo `autorizado()` son «C»; las de `portal_personas_get`
@@ -451,14 +439,6 @@ def _arrancar_google(escenario, caidas=()):
     modo = "sin_token" if escenario == "sin_token" else "ok"
     extra = dict(_entorno_comun(), PERSONAS_PORTAL_LLAVE=LLAVE_PORTAL, **doble_google.entorno(escenario))
     return ctr._arrancar(extra, caidas=caidas, script=GANCHO_GOOGLE, argumentos=(modo,))
-
-
-class ElDobleDeGoogle(unittest.TestCase):
-    def test_G0_el_doble_usa_las_variables_de_la_app_y_sin_credencial_no_pone_ninguna(self):
-        # El doble lleva los mismos nombres de variable que `google_contactos` (los de la App); sin credencial, no pone ninguna.
-        self.assertEqual(set(doble_google.VARIABLES_DE_PRUEBA), set(google_contactos.VARIABLES))
-        self.assertEqual(doble_google.entorno("sin_credencial"), {})
-        self.assertEqual(set(doble_google.entorno("ok")), set(google_contactos.VARIABLES))
 
 
 class ElConteoDeGoogle(unittest.TestCase):

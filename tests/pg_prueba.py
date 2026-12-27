@@ -4,6 +4,8 @@
 Qué hace:
   * Un solo cluster de Postgres por corrida (el primero que lo pide), en su propia carpeta temporal y en su propio puerto. Se apaga
     solo al salir del proceso (`pg_ctl stop`). Si `PERSONAS_PG_PRUEBA_URL` está puesta, usa ese Postgres en vez de levantar uno.
+  * La URL entra por el socket local (`host=<carpeta>`): abrir una conexión así cuesta varias veces menos que por TCP, y cada petición del
+    programa abre una. Las pruebas que meten un intermediario TCP delante de la base piden `url_tcp()`.
   * Si no hay binarios de Postgres, `url()` devuelve None y `motivo()` dice por qué: quien la usa se SALTA (nunca pasa en verde).
   * La tabla `personas` vive en el esquema de producción (`base.PG_ESQUEMA`). `FichasPG` es la tabla que ven las pruebas: lo que se
     siembra o se escribe por los dobles de NocoDB (`doble_nocodb`, `doble_escrituras`) se guarda ahí, de verdad, y la lectura de Personas
@@ -21,6 +23,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import urllib.parse
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -154,7 +157,7 @@ def _arrancar():
         _estado["motivo"] = "no se pudo levantar el Postgres de prueba (%s)" % type(e).__name__
         _parar()
         return
-    _estado["url"] = "postgresql://postgres@127.0.0.1:%d/postgres?connect_timeout=10" % puerto
+    _estado["url"] = "postgresql://postgres@127.0.0.1:%d/postgres?connect_timeout=10&host=%s" % (puerto, urllib.parse.quote(d, safe=""))
 
 
 def url():
@@ -164,6 +167,12 @@ def url():
         if _estado["url"] is None and _estado["motivo"] is None:
             _arrancar()
         return _estado["url"]
+
+
+def url_tcp():
+    """La misma base por TCP (127.0.0.1 y su puerto), sin el socket local: para quien pone un intermediario delante."""
+    u = url()
+    return u and re.sub(r"&host=[^&]*", "", u)
 
 
 def motivo():
@@ -206,7 +215,7 @@ def caida_de_escrituras(activa):
     """La base falla al ESCRIBIR la ficha y sigue leyendo: un disparador que rechaza cada UPDATE de `personas`. `activa=False` lo quita.
     Lo usa un escenario con `caida_escritura_pg` (P4a: la escritura de `caras` ya no pasa por NocoDB, así que su caída es esta)."""
     tabla = '"%s"."%s"' % (ESQUEMA, TABLA)
-    with _conexion(url()) as c, c.cursor() as cur:
+    with compartida().cursor() as cur:
         cur.execute("DROP TRIGGER IF EXISTS caida_de_prueba ON " + tabla)
         cur.execute('DROP FUNCTION IF EXISTS "%s".caida_de_prueba()' % ESQUEMA)
         if activa:
@@ -221,6 +230,20 @@ def _conexion(u):
     # Sin planes preparados: el doble agrega columnas (ALTER TABLE) mientras corre, y un plan guardado de una consulta fija falla con
     # «cached plan must not change result type».
     return psycopg.connect(u, autocommit=True, connect_timeout=10, prepare_threshold=None)
+
+
+_compartidas = {}
+
+
+def compartida():
+    """La conexión de las pruebas a la base de esta corrida, una por proceso: la preparación de cada prueba abría varias. Es
+    `autocommit`, así que compartirla no comparte transacción. NO la cierres (nada de `with compartida()`)."""
+    u = url()
+    with _candado:
+        c = _compartidas.get(u)
+        if c is None or c.closed or c.broken:
+            c = _compartidas[u] = _conexion(u)
+        return c
 
 
 def _valor(v):
@@ -290,7 +313,7 @@ def reiniciar_puente():
     if u is None:
         return
     with _candado:
-        c = _conexion(u)
+        c = compartida()
         with c.cursor() as cur:
             cur.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(ESQUEMA)))
             cur.execute(sql.SQL("DROP TABLE IF EXISTS {}.{}").format(sql.Identifier(ESQUEMA), sql.Identifier(PUENTE_SESIONES)))
@@ -323,8 +346,6 @@ class FichasPG:
         self._ddl = ddl or DDL_COLUMNAS
         self._tipos_nuevos = {}                 # tipo de Postgres de las columnas que la tabla trae de NocoDB (las demás, de `_TIPOS`)
         self._candado = threading.RLock()
-        self._conn = None
-        self._conn_url = None
         self._columnas = set()
         self._tipos = {}
         self._listo = False
@@ -336,10 +357,7 @@ class FichasPG:
         if u is None:
             import unittest
             raise unittest.SkipTest("saltada: %s" % motivo())
-        if self._conn is None or self._conn_url != u or self._conn.closed:
-            self._conn = _conexion(u)
-            self._conn_url = u
-        return self._conn
+        return compartida()
 
     def _tabla(self):
         from psycopg import sql

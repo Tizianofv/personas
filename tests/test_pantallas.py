@@ -31,6 +31,7 @@ fuente de las fichas es el doble (nombres inventados). Que Sesiones emita de ver
 import http.client
 import http.server
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -356,8 +357,10 @@ class Puertas(PruebaConMundo):
         malas = {"sin cookie": None, "firma ajena": "personas_sesion=" + ajena, "cookie rota": "personas_sesion=abc",
                  "firma cambiada": "personas_sesion=" + payload + "." + firma[:-1] + ("0" if firma[-1] != "0" else "1"),
                  "otro nombre": "otra_cookie=" + buena}
+        paginas = [re.sub(r"\([^)]*\)", "2", patron) for patron in personas_pagina.RUTAS_DE_PAGINA]
+        self.assertGreaterEqual(len(paginas), 5, paginas)
         for nombre, cookie in malas.items():
-            for ruta in ("/", "/personas", "/personas/2"):
+            for ruta in ["/"] + paginas:
                 c, _, cuerpo = self.m.pedir("GET", ruta, cookie)
                 self.assertEqual(c, 401, nombre + ruta)
                 self.assertNotIn(b"Persona de prueba", cuerpo)

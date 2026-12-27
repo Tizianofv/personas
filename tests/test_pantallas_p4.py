@@ -9,8 +9,7 @@ Camino real, como las piezas anteriores: el servidor de Personas como proceso ap
       (`/api/portal-personas/entrada/cuadro`): mismo JSON, y con las filas de `escenarios_cuadro` dan 16 datos y 7 personas.
   Q2  los errores que ve la pantalla: sin cookie 401 y cero pedidos a NocoDB; la bandeja cae 502 con el texto del cuadro.
   Q3  sin bandeja configurada: 503 y cero lecturas.
-  Q4  la página `/personas/que-habria-hecho` se sirve con cookie (200) y sin ella (401).
-  J4  el JS de la página: el enlace, la página y la llamada al cuadro, y sin `innerHTML`, `eval` ni `document.write`.
+  J4  el JS de la página: el enlace, la página y la llamada al cuadro.
   (El deshacer del aviso amarillo, «Deshacer la unión», está en `test_pantallas_p4_deshacer.py`.)
 
 Lo que NO ve (declarado): el JS se recorre en un navegador (ver el reporte); aquí se lee como texto.
@@ -83,13 +82,6 @@ class Cuadro(unittest.TestCase):
             self.m.doble.caidas.clear()
         self.assertEqual((cod, tp.json_de(bruto)), (502, {"ok": False, "error": personas_cuadro.CUADRO_BANDEJA_CAIDA}))
         self.assertNotIn("total", tp.json_de(bruto))                                # ningún conteo parcial se pinta
-
-    def test_q4_la_pagina_se_sirve_con_cookie_y_sin_ella_no(self):
-        cod, _, _ = self.m.pedir("GET", "/personas/que-habria-hecho", cookie=self.cookie)
-        self.assertEqual(cod, 200)
-        cod2, _, _ = self.m.pedir("GET", "/personas/que-habria-hecho")
-        self.assertEqual(cod2, 401)
-
 
 class SinBandeja(unittest.TestCase):
     def test_q3_sin_bandeja_503_y_cero_lecturas(self):

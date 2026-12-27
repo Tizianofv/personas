@@ -128,7 +128,7 @@ class BaseCaida(_Comun):
 
 class BaseCortada(_Comun):
     def test_M2_conexion_muerta_a_mitad(self):
-        url = pg_prueba.url()
+        url = pg_prueba.url_tcp()
         puerto_pg = int(url.split("@127.0.0.1:")[1].split("/")[0])
         proxy = Proxy(puerto_pg)
         s = datos.Servidor({"DATABASE_URL": url.replace(":%d/" % puerto_pg, ":%d/" % proxy.puerto) + "&sslmode=disable&gssencmode=disable"})
@@ -152,7 +152,7 @@ class BaseCortada(_Comun):
             proxy.parar()
 
     def test_M2b_cortada_antes_de_tener_la_lista_en_memoria(self):
-        url = pg_prueba.url()
+        url = pg_prueba.url_tcp()
         puerto_pg = int(url.split("@127.0.0.1:")[1].split("/")[0])
         proxy = Proxy(puerto_pg)
         s = datos.Servidor({"DATABASE_URL": url.replace(":%d/" % puerto_pg, ":%d/" % proxy.puerto) + "&sslmode=disable&gssencmode=disable"})

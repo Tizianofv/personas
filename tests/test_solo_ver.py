@@ -185,8 +185,10 @@ class SoloVer(unittest.TestCase):
                 for metodo in ESCRITURAS:
                     codigo, datos = self._json(m, metodo, ruta, "ver", {})
                     self.assertEqual((codigo, datos), (403, servidor.ERROR_UI_SOLO_VER), (metodo, ruta))
-                    _, sin = self._json(m, metodo, ruta, None, {}, ui=False)
-                    self.assertNotEqual(sin, servidor.ERROR_UI_SOLO_VER, (metodo, ruta))
+            # El rechazo es de la cookie: sin ella no sale (una vez por verbo; la puerta está antes de escoger ruta).
+            for metodo in ESCRITURAS:
+                _, sin = self._json(m, metodo, "/ui/api/portal-personas/1/editar", None, {}, ui=False)
+                self.assertNotEqual(sin, servidor.ERROR_UI_SOLO_VER, metodo)
             self.assertEqual(_foto(m), antes)
             # La llave del portal sin cookie sigue escribiendo como siempre.
             codigo, _, bruto = m.pedir("POST", "/api/portal-personas", cuerpo={"cambios": {"nombre": "Por La Llave"}},

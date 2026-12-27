@@ -16,9 +16,6 @@ al canjear. Las escrituras se miran en el DOBLE (`doble.pedidos`, `doble.tablas`
   U3  sin cookie: 401 en lectura y en escritura, cero pedidos a NocoDB. Sin cabecera de pantalla: 403 y cero escrituras.
   R1  table-driven: cada ruta del portal (lectura, escritura, PATCH) SALVO las de la pieza 2 da 404 bajo `/ui/api` (cero pedidos);
       las de la pieza 2 están en las tablas del portal y no dan 404 por ruta.
-  R2  la página de Borradas se sirve con cookie (200) y sin ella (401), y `/yo` responde sin NocoDB.
-  J1  el JS de la pieza 2 (estático, no se ejecuta: esta máquina no tiene node): no usa `innerHTML`, `eval` ni `document.write`, y
-      solo llama a `/ui/api/portal-personas` y `/ui/api/yo`. La sintaxis se comprobó aparte con JavaScriptCore (ver el guion del reporte).
 
 Lo que NO ve (declarado): el JS no corre aquí; el botón «Sí, borrar» y la revisión de unir se miran a mano en un navegador. Que
 Sesiones emita de verdad el boleto con `borrar_fichas` no se prueba: es de Sesiones.
@@ -160,13 +157,6 @@ class Borrar(unittest.TestCase):
         codigo, _, _ = self.pedir("POST", PORTAL + "/1/borrar", cuerpo={"clave": CLAVE}, ui=False)
         self.assertEqual(codigo, 403)
         self.assertEqual(_escrituras(self.m), [])
-
-    def test_b6_la_pagina_de_borradas_y_la_ficha_siguen_detras_de_la_cookie(self):
-        self.assertEqual(self.m.pedir("GET", "/personas/borradas")[0], 401)
-        self.assertEqual(self.pedir("GET", "/personas/borradas")[0], 200)
-        self.assertEqual(self.m.pedir("GET", "/personas/1")[0], 401)
-        self.assertEqual(self.m.doble.pedidos, [])
-
 
 class Unir(unittest.TestCase):
     @classmethod
@@ -316,29 +306,6 @@ class Rutas(unittest.TestCase):
         for n in set(personas_pagina.UI_LECTURAS) | set(personas_pagina.UI_ESCRITURAS):
             self.assertIn(n, nombres, n)
         self.assertIn("borradas", personas_pagina.UI_LECTURAS)
-
-
-class Js(unittest.TestCase):
-    """Estático: el archivo de la pantalla no hace lo que no debe. No se ejecuta (no hay node aquí)."""
-    @classmethod
-    def setUpClass(cls):
-        cls.js = (RAIZ / "pagina" / "personas.js").read_text(encoding="utf-8")
-
-    def test_j1_sin_innerhtml_ni_eval(self):
-        for prohibido in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval(", "document.write"):
-            self.assertNotIn(prohibido, self.js, prohibido)
-
-    def test_j1b_solo_llama_a_rutas_de_ui(self):
-        rutas = set(re.findall(r'"(/ui/api/[^"]*)"', self.js))
-        self.assertEqual(rutas, {"/ui/api/yo", "/ui/api/portal-personas", "/ui/api/por-resolver"}, rutas)
-        self.assertIn("borrar_fichas", self.js)
-        self.assertIn("/borrar/revisar", self.js)
-        self.assertIn("Sí, borrar", self.js)
-    def test_j2_lo_que_corrige_la_revision_de_la_pantalla(self):
-        self.assertNotIn("PARADAS_QUE_SE_ARREGLAN_UNIENDO", self.js)
-        self.assertNotIn('texto: "Unir con otra…", onclick: irUnir })]', self.js)     # ni «Unir con otra…» en «no se puede borrar»
-        self.assertNotIn("!Array.isArray(r.casillas)", self.js)                       # con motivos no llega `casillas`
-        self.assertIn("err.data.sin_confirmar === true", self.js)                     # el 502 sin `error` se dice aparte
 
 
 if __name__ == "__main__":

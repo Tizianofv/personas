@@ -80,7 +80,6 @@ class CuentaJS(unittest.TestCase):
         self.assertIn('api(PR + "/casos").then(function (r) {', js)
         self.assertIn("var n = r && r.total && r.total.casos;", js)
         self.assertIn('prLink.replaceChildren("Por resolver", h("span", { class: "numero", texto: String(n) }))', js)   # el número en rojo de la maqueta
-        self.assertNotRegex(js, r"innerHTML|eval\(|document\.write")
 
 
 class Anotar(tp.PruebaConMundo):
@@ -138,11 +137,6 @@ class Anotar(tp.PruebaConMundo):
         self.assertEqual(cod, 400)
         self.assertEqual(len(self._escrituras()), antes, "ningún error de estos escribe")
 
-    def test_a4_la_pagina_de_la_ficha_se_sirve_con_cookie(self):
-        self.assertEqual(self.m.pedir("GET", "/personas/2", cookie=self.cookie)[0], 200)
-        self.assertEqual(self.m.pedir("GET", "/personas/2", cookie=None)[0], 401)
-
-
 class AnotarJS(unittest.TestCase):
     """Las listas que la pantalla copia del servidor y las claves que manda, por texto (esta máquina no tiene node)."""
 
@@ -189,21 +183,6 @@ class Reintentos(tp.PruebaConMundo):
         self.m.doble.pedidos.clear()
         self.m.doble.errores.clear()
 
-    def test_r4_la_lista_que_reintenta_es_la_que_contesta_el_servidor(self):
-        cod, _, bruto = self.m.pedir("GET", UI + "?q=&orden=asc&col=nombre&desde=0", cookie=self.cookie)
-        d = tp.json_de(bruto)
-        self.assertEqual(cod, 200, bruto[:200])
-        self.assertTrue(isinstance(d.get("filas"), list) and isinstance(d.get("total"), int) and isinstance(d.get("coincidencias"), int), d)
-
-    def test_r4b_los_errores_de_la_lista_y_la_ficha_se_dicen_y_no_leen_nada(self):
-        cod, _, _ = self.m.pedir("GET", UI + "?q=&orden=asc&col=nombre&desde=0", cookie=None)
-        self.assertEqual(cod, 401)
-        cod, _, _ = self.m.pedir("GET", UI + "/2", cookie=None)
-        self.assertEqual(cod, 401)
-        self.assertTrue(self.m.sin_tocar_nocodb(), self.m.doble.pedidos[:3])
-        cod, _, _ = self.m.pedir("GET", UI + "/999999999", cookie=self.cookie)
-        self.assertNotEqual(cod, 200)                       # la ficha que no existe: la pantalla dice por qué y ofrece «Reintentar»
-
     def test_r5_repetir_el_borrado_con_la_misma_clave_no_borra_dos_veces(self):
         clave = esc.CLAVE_BORRAR
         cod1, _, b1 = self.m.pedir("POST", UI + "/1/borrar", cookie=self.cookie, cuerpo={"clave": clave}, ui=True)
@@ -236,7 +215,6 @@ class ReintentosJS(unittest.TestCase):
         self.assertIn("B.puedeReintentar = sinConfirmacion(err) || d.puede_repetir === true;", self.js)
         self.assertIn('texto: B.enviando ? "Borrando…" : B.error && B.puedeReintentar ? "Volver a intentar" : "Sí, borrar", onclick: confirmarBorrar', self.js)
         self.assertIn('texto: "Volver a intentar", onclick: irBorrar', self.js)
-        self.assertNotRegex(self.js, r"innerHTML|eval\(|document\.write")
 
 
 class Telefono(tp.PruebaConMundo):

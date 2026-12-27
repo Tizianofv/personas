@@ -305,7 +305,7 @@ class CorteEnElCommit:
 
 class Cortada(unittest.TestCase):
     def setUp(self):
-        url = pg_prueba.url()
+        url = pg_prueba.url_tcp()
         puerto_pg = int(url.split("@127.0.0.1:")[1].split("/")[0])
         self.proxy = CorteEnElCommit(puerto_pg)
         self.addCleanup(self.proxy.parar)

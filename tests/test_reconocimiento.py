@@ -83,7 +83,7 @@ class _Base(unittest.TestCase):
         cls.modo = os.path.join(cls.carpeta.name, "modo")
         cls.corte = os.path.join(cls.carpeta.name, "cortes")
         cls._modo("pasa")
-        partes = urllib.parse.urlsplit(pg_prueba.url())
+        partes = urllib.parse.urlsplit(pg_prueba.url_tcp())
         puerto_proxy = _libre()
         cls.intermediario = subprocess.Popen([sys.executable, "-B", str(INTERMEDIARIO), str(puerto_proxy), str(partes.port), cls.modo, cls.corte],
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -93,7 +93,7 @@ class _Base(unittest.TestCase):
             "HOST": "127.0.0.1", "PORT": str(cls.puerto), "NOCODB_BASE": url_doble, "NOCODB_TOKEN": "token-de-prueba",
             "PERSONAS_LECTURA_LLAVE": doble_mod.LLAVE_LECTURA, "PERSONAS_RECONOCIMIENTO_LLAVE": cls.LLAVE_DEL_SERVIDOR,
             "PERSONAS_EQUIPO_LLAVE_RECONOCIMIENTO": LLAVE_EQUIPO})
-        entorno["DATABASE_URL"] = pg_prueba.url().replace(":%d/" % partes.port, ":%d/" % puerto_proxy)
+        entorno["DATABASE_URL"] = pg_prueba.url_tcp().replace(":%d/" % partes.port, ":%d/" % puerto_proxy)
         cls.salida = os.path.join(cls.carpeta.name, "servidor.txt")
         with open(cls.salida, "w") as s:
             cls.proceso = subprocess.Popen([sys.executable, "-B", str(RAIZ / "servidor.py")], cwd=str(RAIZ), env=entorno,

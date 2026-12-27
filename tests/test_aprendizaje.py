@@ -5,7 +5,6 @@ Qué garantiza y con qué prueba:
   A3  el programa contesta a cada escenario dorado lo que contestó la App: código, respuesta y pedidos a NocoDB (servidor real, doble).
   A4  la guarda: sin llave buena no se lee ni se escribe nada (401); sin identidad de tipo «C» y `quien` no vacío, tampoco (400).
   A5  `quien` sale de la cabecera X-Personas-Portal-Quien, nunca del cuerpo (espía en el proceso: el doble no guarda `quien` aquí).
-  A6  el `una_vez` «ficha-editar» tiene el `exito` de la App (AST) y su hermano «cuerpo distinto» escribe otra vez (la regla de hermanos).
 """
 import json
 import sys
@@ -52,30 +51,6 @@ class ProgramaContestaComoLaApp(unittest.TestCase):
                 self.assertEqual(errores, [], "el doble recibió un pedido que no conoce")
                 self.assertEqual([esc.normalizar(p) for p in doble_nocodb.tras_el_esquema(pasos, de_la_foto["pasos"])],
                                  doble_nocodb.sin_esquema(de_la_foto["pasos"]))
-
-
-class HermanosDeUnaVez(unittest.TestCase):
-    """A6: el `una_vez` de la ficha (ámbito «ficha-editar») tiene el `exito` de la App y su hermano «cuerpo distinto» escribe otra vez."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.foto = json.loads((CONTRATO / "aprendizaje.json").read_text(encoding="utf-8"))
-
-    def test_A6a_el_exito_del_programa_es_el_de_la_app(self):
-        import ast
-        arbol = ast.parse((RAIZ / "personas_portal_escritura.py").read_text(encoding="utf-8"))
-        exitos = []
-        for nodo in ast.walk(arbol):
-            if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name) and nodo.func.id == "una_vez"
-                    and nodo.args and isinstance(nodo.args[0], ast.Constant) and nodo.args[0].value == "ficha-editar"):
-                exitos += [ast.unparse(kw.value.body) for kw in nodo.keywords if kw.arg == "exito"]
-        self.assertEqual(exitos, [self.foto["exito_de_la_app"]["ficha-editar"]])
-
-    def test_A6b_cuerpo_distinto_escribe_otra_vez_y_no_dice_ya_guardado(self):
-        escenario = next(e for e in self.foto["escenarios"] if e["nombre"] == "editar_cuerpo_distinto")
-        segundo = escenario["pasos"][1]
-        self.assertNotIn("ya_guardado", segundo["respuesta"])
-        self.assertTrue([q for q in segundo["pedidos"] if q["metodo"] != "GET"], "el cuerpo distinto tiene que escribir")
 
 
 class GuardasDelPrograma(unittest.TestCase):

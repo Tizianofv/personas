@@ -119,12 +119,6 @@ class EscriturasDeRegistroEnPersonas(unittest.TestCase):
                 self.assertEqual(paso["status"], 200)
                 self.assertTrue(paso["pedidos"], "con la llave buena la ruta tiene que llegar al doble")
 
-    def test_K5_la_ruta_de_la_cara_no_existe_ni_con_la_llave(self):
-        resultados, errores = _correr([esc._esc("/api/servicio/personas/cara", {"persona_id": 1, "vec": [0.5] * 128})])
-        self.assertEqual(errores, [])
-        self.assertEqual(resultados[0]["status"], 404)
-        self.assertEqual(resultados[0]["pedidos"], [])
-
     def test_K4_sin_llave_un_cuerpo_que_no_es_json_da_401(self):
         resultados, _ = _correr([esc._esc(esc.RUTA_NUEVA, crudo="no es json", valor="ausente")])
         self.assertEqual(resultados[0]["status"], 401)

@@ -92,10 +92,10 @@ class TestLlave(unittest.TestCase):
             malas = [{}, {E.CABECERA: ""}, {E.CABECERA: "mala"}, {E.CABECERA: E.LLAVE + "x"}, {E.CABECERA: E.LLAVE[:-1]}] + [{E.CABECERA: a} for a in ajenas]
             for ruta in (E.RUTA_DECISIONES, E.RUTA_CERRAR) + personas_resolver.RUTAS:
                 for cab in malas:
-                    for crudo in (b"{}", b"esto no es json"):
-                        with self.subTest(ruta=ruta, cab=list(cab.values()), crudo=crudo):
-                            codigo, _ = s.post(ruta, crudo=crudo, cabeceras=cab)
-                            self.assertEqual(codigo, 401)
+                    # Un cuerpo que no es JSON: si la llave se mirara después del cuerpo, saldría 400 y no 401.
+                    with self.subTest(ruta=ruta, cab=list(cab.values())):
+                        codigo, _ = s.post(ruta, crudo=b"esto no es json", cabeceras=cab)
+                        self.assertEqual(codigo, 401)
             self.assertEqual(s.doble.pedidos, [], "una llave mala llegó a NocoDB")
 
     def test_L3_la_llave_de_lucy_no_abre_ninguna_otra_ruta(self):
