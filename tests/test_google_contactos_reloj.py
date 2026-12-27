@@ -864,13 +864,23 @@ def _puerto():
 class Arranque(unittest.TestCase):
     """R7: el proceso de producción (`Procfile`: `python3 servidor.py`). Sin credenciales: no llega a Google ni a la base."""
 
-    def arrancar(self, extra):
+    def arrancar(self, extra, hasta=None):
+        """Lo que escribió el servidor. Con `hasta`, se le deja correr hasta que esa línea salga (tope 30 s); sin ella, un segundo."""
         puerto = _puerto()
         env = {"PATH": os.environ["PATH"], "HOST": "127.0.0.1", "PORT": str(puerto), "PYTHONUNBUFFERED": "1",
                "PYTHONDONTWRITEBYTECODE": "1", "DATABASE_URL": pg_prueba.url() or pg_prueba.URL_CAIDA}
         env.update(extra)
         p = subprocess.Popen([sys.executable, "-B", "servidor.py"], cwd=RAIZ, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True)
+        lineas, visto = [], threading.Event()
+
+        def leer():
+            for linea in p.stdout:
+                lineas.append(linea)
+                if hasta and hasta in linea:
+                    visto.set()
+        lector = threading.Thread(target=leer, daemon=True)
+        lector.start()
         try:
             for _ in range(200):
                 try:
@@ -881,14 +891,17 @@ class Arranque(unittest.TestCase):
                     time.sleep(0.1)
             else:
                 self.fail("el servidor no contestó")
-            time.sleep(1)
+            visto.wait(30 if hasta else 1)
         finally:
             p.terminate()
-            salida = p.communicate(timeout=30)[0]
-        return salida
+            p.wait(timeout=30)
+            lector.join(30)
+            p.stdout.close()
+        return "".join(lineas)
 
     def test_R7_encendido_corre_una_vez_al_arrancar(self):
-        salida = self.arrancar({"CONTACTOS_GOOGLE_RELOJ": "encendido"})
+        salida = self.arrancar({"CONTACTOS_GOOGLE_RELOJ": "encendido"},
+                               "corrida=1 estado=sin_credencial" if pg_prueba.url() else "encendido: corre cada")
         self.assertIn("[CONTACTOS-RELOJ] encendido: corre cada 3600 segundos.", salida)
         if pg_prueba.url():
             self.assertIn("corrida=1 estado=sin_credencial", salida)
