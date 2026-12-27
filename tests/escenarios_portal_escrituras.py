@@ -409,7 +409,7 @@ ESCENARIOS.extend(ESCENARIOS_CHECKIN)
 # PRECIO DE REFERENCIA (P10-a): editar `Precio_referencia` por la ruta del portal. Proveedores y el precio de Compras van a escribir por
 # aquí (`disenos/personas-programa-aparte/P10-PROVEEDORES.md`). La columna no está en las filas del doble: el escenario la declara con
 # `columnas_personas` (como la memoria de Natalia, P8a-1). Tipo «Decimal»: la App la clasifica como número (`personas.py`,
-# `_FICHA_TIPOS_NUMERO`). Lo que contesta la App sale de correrla (`tools/generar_portal_escrituras_de_la_app.py`), no de teclearlo.
+# `_FICHA_TIPOS_NUMERO`). Lo que contestaba la App salió de correrla, no de teclearlo (la foto está en `contrato_dorado/`).
 COLUMNA_PRECIO = {"title": "Precio_referencia", "uidt": "Decimal", "system": False}
 ESCENARIOS_PRECIO = [
     {"nombre": "editar_precio_ok", "columnas_personas": [COLUMNA_PRECIO], "pasos": [

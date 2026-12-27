@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """LOS PAGOS DE UNA FICHA POR CAJA (`disenos/cerrar-nocodb/UNIR-FICHAS.md`, paso 3). Los pagos son de Caja: Personas no los lee ni los
-mueve por NocoDB, se lo pide a la puerta de Caja (`caja_puerta_personas.py` del repo `caja`), sin respaldo. Al quitar una unión se le pide además repartir el crédito
+mueve por su cuenta: se lo pide a la puerta de Caja (`caja_puerta_personas.py` del repo `caja`), sin respaldo. Al quitar una unión se le pide además repartir el crédito
 (`separar`, `disenos/credito-a-caja/CONTRATO-CAJA.md`), con la misma cabecera.
 
     cabecera  X-Personas-Caja-Llave  (`base.PERSONAS_CAJA_LLAVE`); la dirección es `base.CAJA_URL`

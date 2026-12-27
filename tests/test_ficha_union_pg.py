@@ -98,10 +98,6 @@ def continuar():
     return pe.responder("continuar", "/api/portal-personas/%d/continuar" % FICHA, (str(FICHA),), b"", QUIEN)
 
 
-def continuar_quitar():
-    return personas.continuar_quitar(FICHA)
-
-
 class TestLista(unittest.TestCase):
     def test_U1_la_lista_es_la_de_lo_que_la_union_escribe(self):
         esperada = (set(personas.UNION_CLASES) - {CREDITO}) | {"quitada_el", "unida_a"}
@@ -174,7 +170,7 @@ class TestPostgresCaido(unittest.TestCase):
             self.assertIs(datos.get("sin_confirmar"), True)
             self.assertEqual(datos.get("motivo"), "no_termino")
             self.assertEqual(tabla_entera(), antes, "la ficha no cambia con la base caída")
-            codigo, datos = continuar_quitar()
+            codigo, datos = borrar()          # repetir el borrado, con la misma clave, lo termina
             self.assertEqual((codigo, datos.get("estado")), (200, "quitada"))
             self.assertIsNotNone(fila(FICHA).get("quitada_el"))
 

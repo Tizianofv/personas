@@ -15,7 +15,7 @@ X-Personas-Mercadeo-Quien): `.../mercadeo/ficha/baja`,
 
 Que el código de las funciones es el de la App (`8c9d21a`) se comprobó el 9-nov-2026 por `ast.unparse` (sin docstrings, con `S.` y `_base.`
 normalizados a los nombres del programa): `baja_de_natalia`, `foto_de_natalia`, `anotar_permiso`, `anotar_foto`, `anotar_origen_al_nacer`
-y `_puerta_recibir` quedaban ese día iguales salvo el prefijo `S.` (y `_candado_de_ficha` sin prefijo en el programa). Las respuestas y los pedidos a NocoDB están en `contrato_dorado/mercadeo.json` (ver `tests/test_mercadeo_servicio.py`).
+y `_puerta_recibir` quedaban ese día iguales salvo el prefijo `S.` (y `_candado_de_ficha` sin prefijo en el programa). Las respuestas y los pedidos de datos están en `contrato_dorado/mercadeo.json` (ver `tests/test_mercadeo_servicio.py`).
 
 Lo que NO está aquí: `anotar_origen_al_nacer` NO tiene ruta: la llama solo `_puerta_recibir`
 (`personas.py`), con las altas, así que no hace falta una ruta para él.

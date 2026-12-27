@@ -6,9 +6,8 @@ de zona del servidor y estrena la técnica; el mapa de cómo se parte y cómo se
 `Levantamientos INFO/registro/como-esta-partido-el-servidor.md`.
 
 LA TÉCNICA DE ESTE REPO, en cuatro reglas:
-  1. Este módulo NO importa al servidor: en este repo no hay servidor de la App. `tests/test_sin_app.py` vigila los `import`
-     y los nombres `server` y `S`; su frontera está declarada en esa prueba.
-  2. Lo que no está definido aquí y no es de Python se escribe `_base.<nombre>` (`base.py`: constantes y el cliente de NocoDB).
+  1. Este módulo NO importa al servidor: en este repo no hay servidor de la App.
+  2. Lo que no está definido aquí y no es de Python se escribe `_base.<nombre>` (`base.py`: constantes y la puerta de datos).
   3. Lo que sí está definido aquí se llama por su nombre.
   4. `_base.<nombre>` se busca en el módulo `base` al momento de la llamada, así que lo que una prueba reemplaza en `base`
      lo ve este código.
@@ -30,7 +29,7 @@ import antes_del_sistema      # las casillas de la lista vieja y cómo se juntan
 import asistencias_sesiones   # las asistencias: Sesiones (P6 de cerrar-nocodb)
 import pagos_caja             # los pagos de una ficha: Caja, por su puerta
 import lecturas_duenos        # lo que se lee de los dueños por su ruta: sesiones por teléfono y envíos de Mercadeo (P7)
-import base as _base   # la base de Personas (constantes y cliente de NocoDB); antes era `S.` de server.py
+import base as _base   # la base de Personas (constantes y puerta de datos); antes era `S.` de server.py
 
 
 
@@ -48,35 +47,22 @@ def ficha_quitada(fila):
 
 
 def sonda_de_tabla():
-    """Una lectura de UNA fila de `personas` sin datos (`limit 1`, solo `Id`): sirve para saber que NocoDB contesta antes de escribir
+    """Una lectura de UNA fila de `personas` sin datos (`limit 1`, solo `Id`): sirve para saber que la base contesta antes de escribir
     (G-C6 de las escrituras de Registro). Es la puerta quien lee; quien llama no toca la tabla. Solo lee. Si no contesta, levanta.
     """
     _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records", query={"limit": 1, "fields": "Id"})
 
 
-def leer_ficha_para_lucy(persona_id):
-    """La fila de `personas` con ese `Id`, con los campos de `_base.CAMPOS_DE_UNA_FICHA`. `None` si no existe o no vino como fila.
-    Es la lectura que `server.py` hacía directo (`_leer_una_ficha_para_lucy`); Lucy la pide ahora por la puerta (paso 3c). Solo lee."""
-    try:
-        fila = _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records/{int(persona_id)}", query={"fields": _base.CAMPOS_DE_UNA_FICHA})
-    except _base.ErrorDeNocodb as e:
-        if e.status == 404:
-            return None
-        raise
-    return fila if isinstance(fila, dict) and fila.get("Id") is not None else None
-
-
 def ficha_fuera(fila):
     """¿Esta ficha NO se muestra ni se usa como una ficha viva? Sí si está unida a otra o guardada aparte. La usan los lectores
     de la lista de personas (`get_personas`, `_portal_leer_todas`, `_portal_leer_fila`, proveedores, la lectura de la puerta,
-    `_puerta_recibir`). Otros lectores de `server.py` (`hacer_checkin`, Lucy, la revisión y el re-leer de la
-    unión) comparan `ficha_quitada` o `ficha_unida` directamente: ver `Levantamientos INFO/registro/las-fichas-de-clientes.md`."""
+    `_puerta_recibir`). Otros lectores (la revisión y el re-leer de la unión) comparan `ficha_quitada` o `ficha_unida` directamente: ver `Levantamientos INFO/registro/las-fichas-de-clientes.md`."""
     return ficha_unida(fila) or ficha_quitada(fila)
 
 
 def sin_columnas_del_equipo(fila):
     """La ficha sin las columnas de la marca de miembro del equipo (`base.EQUIPO_COLUMNAS`). Las lecturas que devuelven la ficha
-    ENTERA de hoy (`fichas` e `identidad` de `personas_lectura.py`) la usan: esas columnas existen en NocoDB desde la pieza 1 y
+    ENTERA de hoy (`fichas` e `identidad` de `personas_lectura.py`) la usan: sin esto, esas columnas
     aparecerían en su respuesta. El equipo sale solo por `personas_equipo.py`."""
     return {k: v for k, v in fila.items() if k not in _base.EQUIPO_COLUMNAS.values()}
 
@@ -138,28 +124,9 @@ def solo_digitos(s):
 # fantasma a una persona. El prefijo no es decoración: es lo único que lo distingue.
 RE_BSUID = re.compile(r"\A[A-Z]{2}\.[A-Za-z0-9]{1,128}\Z")
 
-# El identificador de una conversación en las URLs: un teléfono O un BSUID. Se escribe una
-# sola vez y se usa en las tres rutas — cuando esto era `(\d+)` a secas, las conversaciones
-# sin teléfono aparecían en la lista y daban **404 al abrirlas**, que es peor que no
-# mostrarlas: promete algo que no cumple.
-RE_IDENT_CONV = r"(\d+|[A-Za-z]{2}\.[A-Za-z0-9]{1,128})"
-
-
 def es_bsuid(x):
     """True si la identidad es un BSUID (persona sin teléfono) y no un número."""
     return bool(RE_BSUID.match(str(x or "")))
-
-
-def _identidad_hacia_natalia(x):
-    """Cómo viaja la LLAVE de una conversación hacia Natalia: un teléfono en dígitos, y
-    cualquier otra cosa (un BSUID) ENTERA. Nunca `solo_digitos()` sobre lo que no sea ya
-    solo dígitos: le arrancaría el `DO.` y dejaría dieciséis dígitos que parecen un teléfono.
-
-    Esto decide la FORMA de la llave, no si la persona «tiene número»: eso lo decide solo
-    `numero_de_identidad`, mirando la ficha.
-    """
-    x = str(x or "")
-    return x if not x.isdigit() else solo_digitos(x)
 
 
 # 🔴 LA PUERTA ÚNICA DE «¿TIENE NÚMERO?» (29-sep-2026). Antes era `sin_numero(x)`, que decidía
@@ -171,7 +138,7 @@ def _identidad_hacia_natalia(x):
 # Ahora se mira la FICHA: `personas.bsuid` → `personas.telefono`. Devuelve el número (solo
 # dígitos) o `None`. Cae del lado de «Sin número» —lo de antes— cuando no se puede afirmar:
 #   · la identidad no es ni un teléfono ni un BSUID válido;
-#   · NocoDB no contesta (la página sigue funcionando, mostrando la identidad);
+#   · la base no contesta (la página sigue funcionando, mostrando la identidad);
 #   · no hay ficha con ese `bsuid`;
 #   · hay MÁS DE UNA ficha con ese `bsuid` (aunque coincidan: no se elige una);
 #   · la ficha tiene el teléfono vacío o algo que no es un teléfono.
@@ -216,13 +183,13 @@ def _numeros_de_identidades(idents, leer_fichas, tragar):
             if not tragar:
                 raise
             print(f"[aviso] no se pudo leer la ficha por bsuid ({type(e).__name__}): "
-                  "se muestra la identidad")                  # NocoDB caído: lado de «Sin número»
+                  "se muestra la identidad")                  # base caída: lado de «Sin número»
             continue
         por_bsuid = {}
         for f in fichas:
             # Solo cuentan las filas cuyo `bsuid` es EXACTAMENTE uno de los PEDIDOS en este
             # lote: si el `where` dejara pasar fichas ajenas (o con `bsuid` vacío), se ignoran y
-            # no le dan número a nadie. Sin `.strip()`: NocoDB compara `eq` exacto (medido el
+            # no le dan número a nadie. Sin `.strip()`: el `eq` es exacto (medido el
             # 29-sep-2026: con un espacio de más, o en minúsculas, 0 filas), así que una fila con
             # espacios no puede llegar por un `eq` bien hecho; si llegara, cae del lado seguro.
             b = str(f.get("bsuid") or "")
@@ -240,7 +207,7 @@ def _leer_fichas_por_bsuid(where):
 
 def numeros_de_identidades(idents):
     """`{identidad: número o None}` para todas las identidades de la lista, con UNA consulta
-    a `personas` por cada 80 BSUID distintos (nunca una por conversación). Si NocoDB no contesta, esas identidades
+    a `personas` por cada 80 BSUID distintos (nunca una por conversación). Si la base no contesta, esas identidades
     quedan en `None` (aviso en el registro). La regla está en `_numeros_de_identidades`."""
     return _numeros_de_identidades(idents, _leer_fichas_por_bsuid, True)
 
@@ -254,24 +221,6 @@ def numeros_de_identidades_estricto(idents, leer_fichas):
 def numero_de_identidad(ident):
     """El número de esta conversación o `None`. UNA sola puerta: ver el bloque de arriba."""
     return numeros_de_identidades([ident])[str(ident or "").strip()]
-
-
-# 🔴 ESTE TEXTO CAMBIÓ POR UNA ORDEN DE TIZIANO (27-ago-2026). Antes decía «No se le puede
-# ligar un comprobante ni cobrarle desde acá», y su respuesta fue, textual:
-# *«es grabe hay que poder ligar comprobante cobrar desde la app»*.
-#
-# 🔑 EL PROBLEMA NO ERA QUE FUERA FALSO —hoy es cierto: el matcher busca sesiones POR
-# TELÉFONO, así que sin número no hay candidatas— **era que describía un callejón sin
-# salida, y la salida existe: pedirle el número.** Un cartel que solo enumera lo que no se
-# puede hacer deja a quien lo lee sin nada que hacer; y quien lo lee es la persona que
-# tiene al cliente escribiendo del otro lado, en el único momento en que pedírselo es fácil.
-#
-# Por eso ahora nombra el límite Y la salida, en ese orden. El arreglo de fondo (que el
-# dinero acepte una segunda llave) es grande y va con levantamiento; esto es la mitad
-# barata y no lo reemplaza.
-MOTIVO_SIN_NUMERO = ("Escribió con usuario de WhatsApp y no compartió su número. "
-                     "Se le puede escribir igual, pero para cobrarle o ligarle un "
-                     "comprobante hay que pedirle el número.")
 
 
 def normalizar_telefono(s):
@@ -331,27 +280,10 @@ def buscar_en_fichas(fichas, q, limit=12):
 
 # ═══════════════════════════════════════════════════════════════════════════════════════
 
-# ---------- el portal «Personas» — PARTE 1 de 4: VER (entrar, lista, buscar, ordenar, abrir la ficha) ----------
-#
-# Pedido de Tiziano (6-oct-2026): «Oye quiero un portal en el app que se llame personas donde pueda ver
-# todo lo que veo en personas en Noco». Diseño y maqueta aprobados: `disenos/registro-portal-personas/`.
-# Esta parte NO escribe nada: lee la tabla `personas` (`T_PERSONAS`) directo, por `nc()`, sin pasar por
-# Natalia. Las partes 2 (editar y crear), 3 (borrar) y 4 (unir) cuelgan de la misma puerta y la misma lista.
-#
-# 🔑 UNA SOLA PUERTA: `Handler.entra_personas()`. Todas las rutas del portal viven bajo
-# `PORTAL_PERSONAS_RUTA` y pasan por el MISMO `if` de `do_GET`; una prueba saca las rutas del fuente y exige
-# que ninguna se salte la puerta.
-#
-# 🔴 QUÉ COLUMNAS VIAJAN AL NAVEGADOR — tres cubos, y lo no clasificado NO viaja:
-#   · VISIBLES: las de `PORTAL_FICHA_GRUPOS` (lo único que se le pide a NocoDB, con `fields=`, y lo único que
-#     se deja pasar a la respuesta aunque NocoDB mandara más).
-#   · VETADAS: `caras` (datos biométricos) y las que `_APRENDIZAJE_CAMPOS_NUNCA` ya declara nunca-al-navegador,
-#     MENOS `credito`: el crédito a favor sí se ve en este portal (está en la maqueta aprobada y la puerta es
-#     solo de quien pasa `entra_personas()`); en el espacio de aprendizaje de Natalia sigue vetado, como estaba.
-#   · NO SON DATO: llaves, fechas del sistema y columnas de enlace (sesiones, pagos…), que nunca se piden.
-# Una columna que aparezca mañana en la tabla y no esté en ninguno de los tres cubos no se pide ni se manda:
-# `portal_columnas_sin_clasificar` la nombra y la pantalla lo dice, hasta que alguien la clasifique.
-PORTAL_PERSONAS_RUTA = "/api/portal-personas"
+# ---------- El portal «Personas»: la lista y la ficha ----------
+# Qué columnas viajan al navegador, en tres grupos, y lo no clasificado NO viaja: las visibles (`PORTAL_FICHA_GRUPOS`), las vetadas
+# (`_base.PORTAL_COLUMNAS_VETADAS`, con `caras`) y las que no son dato (`PORTAL_COLUMNAS_NO_DATO`). Una columna nueva sin grupo la
+# nombra `portal_columnas_sin_clasificar` y la pantalla lo dice.
 PORTAL_PAGINA = 50          # filas por página si el pedido no dice
 PORTAL_PAGINA_MAX = 100     # techo de filas por página
 PORTAL_CACHE_SEG = 30       # cuánto dura la lista entera en memoria (se tira también al escribir una persona)
@@ -403,7 +335,7 @@ PORTAL_FICHA_GRUPOS = (
     )),
     # 🧾 «Proveedor» (módulo Proveedores, pieza 1, 14-oct-2026; va al final para no mover los grupos de antes): una marca y un número por persona, en la ficha y no en una tabla aparte
     # (`disenos/proveedores/DISENO.md`, §2). `Posible_proveedor` es un SingleSelect de una sola opción, `Si` (vacío = no es proveedor);
-    # `Precio_referencia` es un Decimal en RD$ sin unidad (por hora o por trabajo va en las notas). Las crea la sala en NocoDB ANTES de desplegar.
+    # `Precio_referencia` es un Decimal en RD$ sin unidad (por hora o por trabajo va en las notas). Las columnas las crea la sala ANTES de desplegar.
     ("Proveedor", (
         ("Posible_proveedor", "Posible proveedor", "texto"),
         ("Precio_referencia", "Precio de referencia (RD$)", "dinero"),
@@ -514,7 +446,7 @@ _RE_CHECKIN = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{
 
 
 def _dia_de_checkin(v):
-    """El día `AAAA-MM-DD`, en hora de Santo Domingo, de un `checkin_at` (lo guarda la App en UTC con zona; NocoDB lo devuelve con `T` o con espacio).
+    """El día `AAAA-MM-DD`, en hora de Santo Domingo, de un `checkin_at` (lo guarda la App en UTC con zona; llega con `T` o con espacio).
     Sin zona se toma como UTC; sin hora, el día tal cual. `None` si no es una fecha que exista."""
     if not isinstance(v, str):
         return None
@@ -605,7 +537,7 @@ def _portal_con_actividad_de_una(fila):
 
 
 # ---------- ordenar la lista del portal por una columna ----------
-# Cada columna que se puede ordenar tiene UN lector: recibe lo que NocoDB guardó en la celda y devuelve una clave
+# Cada columna que se puede ordenar tiene UN lector: recibe lo guardado en la celda y devuelve una clave
 # comparable, o `None` si no hay nada que ordenar ahí (vacío) o si la celda tiene una forma que el lector no sabe leer.
 # Ese `None` va al final de la lista en los dos sentidos: una forma rara nunca se ordena "a ojo". Todas las claves de
 # una columna son del mismo tipo (texto, número o fecha), así que nunca se comparan peras con manzanas.
@@ -655,7 +587,7 @@ def _leer_credito(v):
 
 
 def _leer_fecha(v):
-    """Una fecha `AAAA-MM-DD` (NocoDB tipo Date; si trae hora después, se ignora). Una fecha que no existe no se lee."""
+    """Una fecha `AAAA-MM-DD` (tipo Date; si trae hora después, se ignora). Una fecha que no existe no se lee."""
     if not isinstance(v, str):
         return None
     m = _RE_FECHA.fullmatch(v.strip())
@@ -770,12 +702,6 @@ def portal_personas_todas():
     return portal_personas_con_actividad()[0]
 
 
-def portal_actividad_vieja():
-    """¿La lista en memoria se armó SIN poder leer `asistencias` (o sea, con `Visitas` y `Ultima_visita` viejas)?"""
-    with _portal_lock:
-        return _portal_cache["vieja"]
-
-
 def invalidate_portal_personas():
     with _portal_lock:
         _portal_cache["filas"] = None
@@ -818,12 +744,6 @@ def _portal_coincidentes(q, todas):
     tokens = consulta.split()
     solo_digitos = re.sub(r"\D", "", consulta) if re.fullmatch(r"[\d\s\-().+]+", consulta) else ""
     return [p for p in todas if _portal_coincide(p, tokens, solo_digitos)]
-
-
-def portal_personas_coincidencias(q):
-    """Las filas PÚBLICAS de las personas que coinciden con la búsqueda, sin ordenar ni recortar (el orden es el de la lista
-    en memoria). Son los MISMOS objetos que guarda la memoria de la lista y que usa el portal: quien las reciba solo las lee."""
-    return [p["publica"] for p in _portal_coincidentes(q, portal_personas_todas())]
 
 
 def portal_personas_pagina(q, orden, desde, limite, ver=None, col=PORTAL_ORDEN_POR_OMISION, solo=None, leer=None, leer_asistencias=None):
@@ -877,7 +797,7 @@ def _portal_edicion(formas_fuera, base_de):
 
 def _portal_ficha_de_fila(fila, edicion=True):
     """La ficha armada con una fila ya leída: grupos de la maqueta, y, si se pide, qué se puede editar de ella.
-    Cada campo editable lleva su `forma` (la que NocoDB dice de la columna real). Nunca levanta por la edición: si no
+    Cada campo editable lleva su `forma` (la que dice el esquema de la columna). Nunca levanta por la edición: si no
     se pudo preparar, la ficha se ve igual y `edicion` dice por qué no se edita."""
     fila, actividad_vieja = _portal_con_actividad_de_una(fila)      # `Visitas` y `Ultima_visita` calculadas (solo en lo que se enseña)
     ed = None
@@ -1126,20 +1046,6 @@ FICHA_EDITABLES = {
     "Riesgo_noshow": "Riesgo de no-show",
 }
 
-FICHA_NO_EDITABLES = {
-    "bsuid": "es la llave de identidad de quien escribe con @usuario (`RE_BSUID`); además no sale "
-             "hacia el navegador (`_APRENDIZAJE_CAMPOS_NUNCA`).",
-    "nombre_whatsapp": "lo pone el cliente desde su perfil de WhatsApp; esta app nunca lo escribe, y "
-                       "Natalia lo escribe sola solo si la ficha no lo tiene ya (la sala lo leyó en "
-                       "`natalia/agent/memoria.py:556-560` el 6-oct-2026). Tiziano decidió el 6-oct-2026 que "
-                       "no se edita (se abrieron «Nombre» y «Teléfono», este no).",
-    "instrumento": "es un MultiSelect (varias opciones) y la maqueta no lo trae: editarlo es otra "
-                   "pantalla. Ya se edita en «Personas» (`editar_persona`).",
-    "genero": "MultiSelect, no sale en la ficha.",
-    "credito": "dinero: lo lleva Caja; no se escribe a mano.",
-    "caras": "biométrico: no se escribe a mano.",
-}
-
 # 👥 LO QUE SE ESCRIBE DESDE EL PORTAL «PERSONAS» (parte 2): una sola lista, que decide. Es la de la ficha del Aprendizaje
 # más `instrumento` y `genero` (MultiSelect: la maqueta del portal los trae editables) y más **las dos casillas nuevas de la
 # parte 4, `telefono_2` y `email_2`**. «Nombre en WhatsApp», todo Actividad (visitas, crédito…), Consumo, Id en Maestro
@@ -1149,7 +1055,7 @@ FICHA_NO_EDITABLES = {
 # 🔑 POR QUÉ LAS DOS CASILLAS NUEVAS ESTÁN AQUÍ Y NO EN `FICHA_EDITABLES`: la ficha del Aprendizaje se pinta con la respuesta de
 # NATALIA (su grupo «Contacto» sale de ahí) y Natalia no manda `telefono_2`/`email_2` —viven en la tabla de la App—, así que
 # ofrecerlas allí daría una ficha que CAMBIA DE FORMA según se pueda editar o no (con edición salen dos renglones más; sin
-# edición, no), que es justo lo que prohíbe su guarda de aspecto (`tests/test_ficha_editar_aspecto.py`). En el portal «Personas»
+# edición, no), que es justo lo que no se quiere. En el portal «Personas»
 # la ficha se lee ENTERA de la tabla (`PORTAL_FICHA_GRUPOS`), así que ahí se ven y se editan siempre, como sus principales.
 PORTAL_EDITABLES = dict(FICHA_EDITABLES, telefono_2="Teléfono 2", email_2="Email 2",
                         instrumento="Instrumento", genero="Género",
@@ -1169,18 +1075,18 @@ FICHA_ERROR_SIN_CONFIRMAR = (
 
 
 def _forma_de_columna(campo, col, multiples):
-    """La forma que tiene una columna REAL de NocoDB para esta pantalla, o `None` si no se
-    sabe editar. Sale de lo que NocoDB dice (`uidt` y las opciones de la lista), no de lo que
+    """La forma que tiene una columna REAL de la ficha para esta pantalla, o `None` si no se
+    sabe editar. Sale de lo que dice el esquema (`uidt` y las opciones de la lista), no de lo que
     esta función creía: si mañana una columna cambia de tipo, cambia sola."""
     uidt = col.get("uidt")
-    # Un teléfono es lo que NOCODB dice que es un teléfono (`PhoneNumber`), no lo que se llame el campo: así `telefono` y
+    # Un teléfono es lo que el esquema dice que es un teléfono (`PhoneNumber`), no lo que se llame el campo: así `telefono` y
     # `telefono_2` se tratan igual sin escribir una lista de nombres. Se acepta también texto simple en las casillas de
     # teléfono de la puerta (`CAMPOS_TELEFONO`: `telefono` es `PhoneNumber` en producción —medido el 7-oct-2026, `dt`
     # varchar—, pero si cambiara de tipo la pantalla sigue sabiendo escribirlas); cualquier otro tipo no se ofrece.
     if uidt == "PhoneNumber" or campo in CAMPOS_TELEFONO:
         return {"tipo": "telefono"} if uidt in ("PhoneNumber", "SingleLineText") else None
     if uidt == "MultiSelect" and multiples:
-        # Varias opciones de una lista cerrada. NocoDB las guarda y las devuelve como texto separado por comas
+        # Varias opciones de una lista cerrada. Se guardan y se devuelven como texto separado por comas
         # (así las escribe también `campos_persona`, la del check-in).
         return {"tipo": "multiple", "opciones": _base._opciones_de_columna(col)}
     if uidt in _FICHA_TIPOS_TEXTO:
@@ -1262,7 +1168,7 @@ def revisar_cumple(texto):
 
 
 def _ficha_valor_para_nocodb(campo, forma, texto, correo_estricto):
-    """El texto que escribió la persona → el valor que se manda a NocoDB (`None` = vaciar).
+    """El texto que escribió la persona → el valor que se manda a guardar (`None` = vaciar).
     Levanta `ValueError` con la frase para la persona. `correo_estricto` (solo el portal «Personas»): el correo
     tiene que tener forma de correo; la ficha del Aprendizaje sigue como estaba."""
     etiqueta = PORTAL_EDITABLES[campo]
@@ -1368,7 +1274,7 @@ def _visitas_de_ficha(ficha_id):
 
 
 # `natalia_conversaciones` es de Natalia: Personas pide el conteo por HTTP a su ruta (natalia/natalia/main.py, `/personas/conversaciones/conteo`)
-# y no lee esa tabla en NocoDB. Un tope corto por llamada: Natalia lenta no puede dejar colgada la ficha.
+# y no lee esa tabla. Un tope corto por llamada: Natalia lenta no puede dejar colgada la ficha.
 CONVERSACIONES_RUTA = "/personas/conversaciones/conteo"
 CONVERSACIONES_CABECERA_LLAVE = "X-Personas-Llave"
 CONVERSACIONES_CABECERA_IDENTIDAD = "X-Identidad"
@@ -1421,56 +1327,6 @@ def medir_atado_al_telefono(viejo, fila):
     return {"reservas": (_reservas_de_telefonos([clave])[clave] if clave else None),
             "mensajes": (_contar_conversaciones(numero) if numero else None),
             "credito": credito, "libro_en_natalia": True}
-
-
-def edicion_de_ficha(datos, identidad):
-    """`datos["edicion"]`: qué se puede editar de ESTA ficha y con qué forma, o por qué no.
-    NUNCA levanta: leer la ficha no puede romperse porque la edición no se pudo preparar; en ese
-    caso la ficha se ve igual de hoy, sin edición, y lo dice."""
-    def no(motivo, error=""):
-        salida = {"disponible": False, "motivo": motivo}
-        if error:
-            salida["error"] = error
-        return salida
-
-    if not isinstance(datos, dict) or datos.get("ok") is False:
-        return datos
-    f = datos.get("ficha")
-    if datos.get("duplicada") is True:
-        datos["edicion"] = no("duplicada", "Este cliente tiene más de una ficha: no se edita ninguna "
-                              "hasta que se resuelva fuera de esta pantalla.")
-        return datos
-    if datos.get("encontrada") is not True or not isinstance(f, dict):
-        datos["edicion"] = no("sin_ficha", "Este cliente no tiene ficha: no hay nada que editar.")
-        return datos
-    if isinstance(f.get("Id"), bool) or not isinstance(f.get("Id"), int):
-        datos["edicion"] = no("sin_ficha", "La ficha no trae su número: no se puede editar.")
-        return datos
-    try:
-        formas, fuera = formas_de_ficha(FICHA_EDITABLES, False)    # la ficha del Aprendizaje: sin listas de opciones
-        filas = _filas_de_identidad(identidad, formas)
-    except Exception as e:                       # noqa: BLE001 — la lectura no se rompe por esto
-        print(f"[warn] edición de ficha no disponible ({type(e).__name__})")
-        datos["edicion"] = no("no_se_pudo_leer", "No se pudo preparar la edición (NocoDB no contestó). "
-                              "La ficha se ve, pero por ahora no se edita.")
-        return datos
-    if len(filas) != 1:
-        datos["edicion"] = no("duplicada" if len(filas) > 1 else "sin_ficha",
-                              "No se encontró una única ficha para este cliente: no se edita.")
-        return datos
-    fila = filas[0]
-    if fila.get("Id") != f.get("Id"):
-        datos["edicion"] = no("otra_ficha", "La ficha que mandó Natalia no es la que tiene la App: "
-                              "no se edita.")
-        return datos
-    datos["edicion"] = {
-        "disponible": True,
-        "id": fila["Id"],
-        "campos": formas,
-        "base": {c: _ficha_a_texto(fila.get(c)) for c in formas},
-        "no_disponibles": fuera,
-    }
-    return datos
 
 
 _FICHA_TELEFONO_LOCK = threading.Lock()
@@ -1706,7 +1562,7 @@ def _guardar_edicion_de_persona(cuerpo, quien, editables, leer_filas, rastro, po
         return rechazo
     if res["etapa"] == "escritura":
         if res["motivo"] == "base_rechazo":
-            # `sin_confirmar: True` a propósito: el pedido YA salió hacia NocoDB, y `send_json` (la puerta única de los errores)
+            # `sin_confirmar: True` a propósito: el pedido YA salió hacia la base, y `send_json` (la puerta única de los errores)
             # sobrescribiría este texto con el suyo si no lo ve.
             return 502, {"estado": "no_guardado", "sin_confirmar": True,
                          "error": "La base de datos rechazó el cambio, así que lo normal es que no se "
@@ -1783,7 +1639,7 @@ def editar_ficha_cliente(identidad, cuerpo, quien):
 # `otros` (abajo) es lo que la pantalla ya validó y la puerta escribe en el mismo
 # PATCH/POST sin decidirlo.
 #
-# LAS CUATRO REGLAS CON QUE SE COMPARA (una línea cada una; son las de la medición de la sala del 8-oct-2026, `medir_fichas.py`):
+# LAS CUATRO REGLAS CON QUE SE COMPARA (una línea cada una; son las de la medición de la sala del 8-oct-2026):
 #   · teléfono: `_telefono_de_ficha(celda)` = sus dígitos (de 8 a 15, sin letras; `normalizar_telefono` antepone el 1 solo a los de 10 dígitos); una celda que no lo es no tiene teléfono.
 #     (Solo el check-in puede mandar un número sin esa forma; ése se compara por sus dígitos: `_celda_es_el_numero`.)
 #   · ID de WhatsApp (`bsuid`): la celda recortada, si tiene forma de BSUID (`es_bsuid`); se compara exacta.
@@ -1792,7 +1648,7 @@ def editar_ficha_cliente(identidad, cuerpo, quien):
 #
 # 🔑 UN TELÉFONO O UN CORREO NO PUEDE QUEDAR EN DOS FICHAS, NI DOS VECES EN LA MISMA, CONTANDO LAS CUATRO CASILLAS
 # (`telefono`, `telefono_2`, `email`, `email_2`; parte 4 del diseño `disenos/registro-dueno-de-las-fichas/`). Lo decide ESTA
-# función y nadie más, y lo decide mirando VALORES: con la lectura de TODAS las fichas y el candado, no con el `eq` de NocoDB
+# función y nadie más, y lo decide mirando VALORES: con la lectura de TODAS las fichas y el candado, no con el `eq` de la puerta
 # ni con una lista escrita a mano. Las cuatro casillas se comparan con las MISMAS reglas de arriba: la principal y la secundaria
 # de un teléfono, con la del teléfono; las dos de un correo, con la del correo.
 #
@@ -1825,7 +1681,7 @@ PUERTA_HERMANA = {"telefono": "telefono_2", "telefono_2": "telefono", "email": "
 # `otros` con una columna de identidad, `otros_ilegible`) ni se queda sin escribir por un olvido.
 CASILLAS_DE_PANTALLA = (("nombre", "nombre"),) + tuple((col, entrada) for entrada, col, _cls in PUERTA_CASILLAS)
 PUERTA_CLAVES_DE_PANTALLA = {col for col, _entrada in CASILLAS_DE_PANTALLA}
-# Las casillas de teléfono, por nombre de columna: la forma «es un teléfono» de una columna que NocoDB no declara `PhoneNumber`.
+# Las casillas de teléfono, por nombre de columna: la forma «es un teléfono» de una columna que el esquema no declara `PhoneNumber`.
 CAMPOS_TELEFONO = frozenset(col for _e, col, cls in PUERTA_CASILLAS if cls == "telefono")
 # Los valores de identidad que la puerta sabe leer. La bandeja NO lleva las dos casillas nuevas (su tabla no tiene esas
 # columnas: parte 4 del diseño no las agrega), por eso la lista de la bandeja es aparte (`_puerta_apuntar_en_bandeja`).
@@ -1867,8 +1723,8 @@ PUERTA_AVISO_FICHA_NUEVA = {
     "misma_persona": "La ficha nueva de este dato y la n.º {otra} parecen la misma persona: falta unirlas.",
 }
 
-# LA BANDEJA (tabla propia; su id está fijo en `base.py`): nombre de columna → tipo de NocoDB.
-# Es la fuente de verdad de la definición: `comprobar_bandeja.py` la compara con la tabla real.
+# LA BANDEJA (tabla propia; su id está fijo en `base.py`): nombre de columna → tipo.
+# Es la definición de las columnas de la tabla.
 BANDEJA_COLUMNAS = {
     "clave": "SingleLineText", "origen": "SingleLineText", "id_whatsapp": "SingleLineText",
     "telefono_meta": "SingleLineText", "telefono_dicho": "SingleLineText", "nombre": "SingleLineText",
@@ -1876,9 +1732,6 @@ BANDEJA_COLUMNAS = {
     "ficha_id": "Number", "otra_ficha_id": "Number", "tipo_aviso": "SingleLineText", "resuelto_por": "SingleLineText",
     "resuelto_en": "DateTime",
 }
-BANDEJA_UNICA = "clave"
-
-
 def clave_telefono(celda):
     """Regla de comparación del TELÉFONO: ver el bloque de arriba."""
     return _telefono_de_ficha(celda)
@@ -1942,10 +1795,10 @@ def persona_para_mostrar(ficha):
 def _leer_fichas_de_la_puerta():
     """UNA lectura de todas las fichas con lo único que la puerta compara. Se llama por su nombre en este módulo.
 
-    🔴 **NO HAY REINTENTO** (9-oct-2026, tras un NO PASA del testigo). Hubo uno que, ante un rechazo de NocoDB, volvía a leer
-    sin las dos columnas nuevas («por si la tabla todavía no las tiene»): un 429 de NocoDB bastaba para que la comprobación de
+    🔴 **NO HAY REINTENTO** (9-oct-2026, tras un NO PASA del testigo). Hubo uno que, ante un rechazo de la base, volvía a leer
+    sin las dos columnas nuevas («por si la tabla todavía no las tiene»): un 429 bastaba para que la comprobación de
     teléfono repetido se saltara y el check-in creara una ficha con el número de otra. La sala crea las columnas ANTES de
-    desplegar (`comprobar_columnas.py`), así que el código da por hecho que están; y si una lectura falla por lo que sea, se
+    desplegar, así que el código da por hecho que están; y si una lectura falla por lo que sea, se
     porta como cualquier lectura que falla: no se pudo comprobar, no se escribe, no se dice «guardado»."""
     return [f for f in _base.nc_list_all(_base.T_PERSONAS, {"fields": PUERTA_CAMPOS}) if not ficha_fuera(f)]
 
@@ -2428,7 +2281,7 @@ def _puerta_leer_la_ficha(fid):
         la hace (0 lecturas por Id);
       · un **alta** (sin `ficha_id`) no tiene ficha que leer.
 
-    (Antes el 404 devolvía `{}` «porque esa ficha no tiene fila»: eso era un supuesto sobre cómo contesta NocoDB, y con la
+    (Antes el 404 devolvía `{}` «porque esa ficha no tiene fila»: eso era un supuesto sobre cómo contestaba la puerta, y con la
     fila existiendo —el portal la había leído— dejaba escribir el valor de la casilla hermana en la principal. Lo cazó el
     testigo.)"""
     try:
@@ -2617,7 +2470,7 @@ def _puerta_recibir(E, solo_contar, antes_de_escribir):
         plan = _puerta_decidir_explicito(E, filas, actual) if pantalla else _puerta_decidir_automatico(E, filas if filas is not None else [])
         if solo_contar:
             # 🔑 EL CÁLCULO: recorre lo mismo que la escritura (la misma decisión, el mismo `antes_de_escribir`) y dice lo que MANDARÍA
-            # a NocoDB, en `mandaria`, sin mandarlo. Ningún `_base.nc` de escritura se llama desde aquí (las lecturas sí).
+            # a guardar, en `mandaria`, sin mandarlo. Ningún `_base.nc` de escritura se llama desde aquí (las lecturas sí).
             r = _puerta_armar(E, plan, solo_contar=True, crearia=bool(plan["crear"] and not plan["detener"]))
             for v in r["valores"].values():
                 if v["resultado"] == "guardado":
@@ -2647,7 +2500,7 @@ def _puerta_recibir(E, solo_contar, antes_de_escribir):
             return r
         metodo, cuerpo = _puerta_escritura_personas(plan, E)
         try:
-            # P4c: el alta y la edición de la ficha van directo a Postgres (`base.escribir_ficha_de_puerta`); ya no a NocoDB.
+            # P4c: el alta y la edición de la ficha van directo a Postgres (`base.escribir_ficha_de_puerta`).
             rec = _base.escribir_ficha_de_puerta(metodo, cuerpo)
         except _base.SoloLectura:
             raise
@@ -2783,7 +2636,7 @@ def _puerta_registrar(origen, r, solo_contar=False, accion_planeada=None):
 
 
 def calculo_de_escrituras(escrituras, codigo):
-    """La respuesta de un cálculo que NO rechaza: el código que daría la escritura y lo que mandaría a NocoDB (nada se manda)."""
+    """La respuesta de un cálculo que NO rechaza: el código que daría la escritura y lo que mandaría a guardar (nada se manda)."""
     return codigo, {"ok": True, "estado": "calculado", "escrituras": escrituras}
 
 
@@ -3774,7 +3627,7 @@ def revisar_borrado(ficha_id):
         cuelga["pagos"] = None
 
     # UNA sola puerta para todo `cuelga`: cualquier cifra que quedó en None frena (parada 7). Una lectura nueva que no la
-    # ponga en None, o que ponga 0 al fallar, es lo que vigila `tests/test_revisar_borrado.py` (CadaCifraFrena).
+    # ponga en None, o que ponga 0 al fallar, haría pasar una cifra desconocida por buena.
     for clave, valor in cuelga.items():
         if valor is None:
             sin_medir.append(BORRAR_CUELGA_NOMBRES[clave])
@@ -3787,14 +3640,13 @@ def revisar_borrado(ficha_id):
 # ---------- BORRAR UNA FICHA (P3: guardar aparte, con registro; escribe) ----------
 # Diseño `disenos/registro-borrar-fichas/DISENO.md` §5.1 (qué se guarda), §5.3 (el orden de «borrar») y §7 P3. NO se borra ninguna fila:
 # la ficha se queda con su `Id`, se vacían las 8 casillas que vacía la unión y se pone la marca `quitada_el`; lo que tenía va a una fila
-# de `personas_quitadas`, que nunca se borra. La App no hace DELETE a `personas` ni a `personas_quitadas` (`tests/test_quitar_ficha.py`).
+# de `personas_quitadas`, que nunca se borra. No se hace DELETE a `personas` ni a `personas_quitadas`.
 # `credito` no se escribe nunca. Todo el borrado corre bajo `_FICHA_TELEFONO_LOCK` y el candado de la ficha (el mismo orden que la unión).
 QUITAR_REGISTRO_COLUMNAS = {
     "clave": "SingleLineText", "estado": "SingleLineText", "ficha_id": "Number", "antes": "LongText", "medido": "LongText",
     "creada_por": "SingleLineText", "creada_en": "SingleLineText", "devuelta_por": "SingleLineText", "devuelta_en": "SingleLineText",
 }
 QUITAR_MARCA = "quitada_el"
-QUITAR_ESTADOS = ("quitando", "quitada", "devolviendo", "devuelta")
 # «Borrada», para todo el que lo decide: un registro en este estado es una ficha guardada aparte que se puede devolver. La lista «Borradas»
 # (`listar_borradas`) y «ya estaba» de `quitar_ficha` leen este mismo valor: si uno cambia, cambian los dos.
 QUITAR_ESTADO_BORRADA = "quitada"
@@ -3985,30 +3837,11 @@ def quitar_ficha(ficha_id, clave, quien):
             _union_tirar_caches()      # las listas leen cachés: tienen que ver la ficha como quedó
 
 
-def continuar_quitar(ficha_id):
-    """Termina el borrado a medias de `ficha_id` (su registro está `quitando`): vuelve a correr `quitar_ficha` con la clave que el
-    registro guardó, desde donde quedó. Sin registro en curso, 404. No pone candados por su cuenta: los pone `quitar_ficha`."""
-    if not _base.T_PERSONAS_QUITADAS:
-        return 503, {"ok": False, "motivo": "sin_registro", "error": "No se puede borrar ahora: falta conectar el registro de borrados. No se hizo nada."}
-    try:
-        mios = [r for r in _quitar_registros(f"(ficha_id,eq,{int(ficha_id)})") if r.get("estado") == "quitando"]
-    except _base.SoloLectura:
-        raise
-    except Exception as e:                                   # noqa: BLE001
-        print(f"[warn] borrar: no se pudo leer el registro para continuar ({type(e).__name__})")
-        return 502, {"ok": False, "motivo": "no_se_pudo_comprobar", "error": "No se pudo leer el registro de borrados. Inténtalo en un momento."}
-    if not mios:
-        return 404, {"ok": False, "motivo": "sin_borrado_en_curso", "error": "Esta ficha no tiene un borrado sin terminar."}
-    if len(mios) > 1:
-        return 409, {"ok": False, "motivo": "clave_repetida", "error": "Esta ficha tiene más de un borrado sin terminar. No se hizo nada."}
-    return quitar_ficha(int(ficha_id), mios[0].get("clave"), mios[0].get("creada_por") or "")
-
-
 # ---------- DEVOLVER UNA FICHA (P4: vuelve lo que guardó el registro; escribe) ----------
 # Diseño `disenos/registro-borrar-fichas/DISENO.md` §5.3 («Devolver») y §7 P4. El mismo orden que el borrado: primero el registro (`devolviendo`),
 # después UN `PATCH` a la ficha (las 8 casillas de `antes` y la marca a vacío), después se relee la ficha, y solo entonces el registro pasa a
 # `devuelta` y se relee. Repetir, o retomar un `devolviendo` a medias, da lo mismo. La ficha vuelve con su mismo `Id`. No hay DELETE y no se
-# escribe `credito` (`tests/test_devolver_ficha.py`).
+# escribe `credito`.
 DEVOLVER_ESTADOS_ACTIVOS = (QUITAR_ESTADO_BORRADA, "quitando", "devolviendo")
 _DEVOLVER_TEXTO_SIN_CONFIRMAR = ("No se pudo confirmar la devolución. La ficha puede haber quedado a medias: ábrela y mira antes de darla por "
                                  "devuelta. Repite la misma devolución para terminarla; no la des por devuelta todavía.")
@@ -4150,7 +3983,7 @@ def devolver_ficha(ficha_id, quien):
 
 # ---------- LA LISTA «BORRADAS» (P6: lo que se puede devolver; no escribe) ----------
 # Diseño `disenos/registro-borrar-fichas/DISENO.md` §7 P6. Solo lo que la pantalla muestra: nombre, cuándo y quién (más el `Id` de la
-# ficha, para el botón «Devolver»). Un borrado a medias o ya devuelto no sale. Tests: `tests/test_borradas_lista.py`.
+# ficha, para el botón «Devolver»). Un borrado a medias o ya devuelto no sale.
 def listar_borradas():
     """Las fichas guardadas aparte que se pueden devolver: sus registros en `QUITAR_ESTADO_BORRADA`. Por cada una devuelve `ficha` (el `Id`),
     `nombre` (el que tenía, de `antes`; `None` si `antes` no se puede leer), `cuando` (`creada_en`) y `quien` (`creada_por`). Devuelve
@@ -4180,15 +4013,14 @@ def listar_borradas():
 
 # ---------- LA UNIÓN: unir dos fichas (escribe) ----------
 # Una unión pasa por un registro (una fila de `uniones_personas`) y por ocho pasos; cada paso mira antes de escribir y se puede repetir.
-# Si algo se corta, `continuar_union` vuelve a correr desde el plan guardado en el registro. Con un doble de NocoDB que falla en cada llamada
-# deja el mismo estado que una corrida sin cortes (`tests/test_union_unir.py`); contra el NocoDB real no se ha probado.
+# Si algo se corta, `continuar_union` vuelve a correr desde el plan guardado en el registro. La ficha y las demás piezas de la unión se
+# comprueban releyendo antes de darla por hecha.
 # Se pone `unida` solo después de volver a leer las dos fichas y sus enlaces. La ficha que sobra queda vacía y marcada (`unida_a`).
 UNION_REGISTRO_COLUMNAS = {
     "clave": "SingleLineText", "estado": "SingleLineText", "queda_id": "Number", "sobra_id": "Number",
     "plan": "LongText", "antes": "LongText", "creada_por": "SingleLineText", "creada_en": "SingleLineText",
     "terminada_en": "SingleLineText", "deshecha_por": "SingleLineText", "deshecha_en": "SingleLineText",
 }
-UNION_ESTADOS = ("en_curso", "unida", "deshaciendo", "deshecha")
 UNION_COLUMNAS_QUE_SE_VACIAN = ("nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "bsuid", "igsid", "caras")
 UNION_PASADAS = 3                # veces que se repiten los pasos 2 a 4 si la ficha que sobra recibe algo nuevo
 _RE_CLAVE_DE_UNION = re.compile(r"[A-Za-z0-9_-]{8,64}")
@@ -5302,13 +5134,12 @@ def recibir_y_unir(dato, solo_contar=False):
 # Diseño aprobado por Tiziano: `disenos/mercadeo/DISENO-personas-permiso-baja-origen.md` (secciones 4.1 a 4.3).
 # LOS DATOS VIVEN EN UNA TABLA APARTE (`personas_anotaciones`, la crea la sala; su id está fijo en `base.py`) y NO en
 # columnas de `personas`: una columna nueva ahí bloquea todas las uniones (`union_clasificar_columnas`). Las funciones de ESTA pieza solo LEEN: ninguna
-# escribe nada, ni en `personas` ni en la tabla de anotaciones (lo vigilan `tests/test_anotaciones_leer.py` y `LasCincoRutas`). Quien escribe la tabla es
+# escribe nada, ni en `personas` ni en la tabla de anotaciones. Quien escribe la tabla es
 # `anotar_permiso` (permiso), `anotar_foto` (foto, D19a) y `anotar_origen_al_nacer` (origen), y nadie más.
 # Sin la variable, la ficha no gana ninguna clave y nadie lee nada: la App contesta lo mismo que antes.
 ANOTACIONES_PERMISOS = ("sin_preguntar", "si", "no", "baja")          # los únicos valores de un renglón `clase = permiso`
 ANOTACIONES_FOTOS = ("si", "no")                                      # los únicos valores de un renglón `clase = foto` (D19a: permiso de usar las fotos); sin renglón, no se sabe
-ANOTACIONES_CLASES = ("permiso", "origen", "foto")
-# Columna → tipo de NocoDB. La tabla la crea la SALA con estas columnas (más el `Id` y las del sistema que NocoDB pone solo).
+# Columna → tipo. La tabla la crea la SALA con estas columnas (más el `Id` y las del sistema).
 ANOTACIONES_COLUMNAS = {"ficha_id": "Number", "clase": "SingleLineText", "valor": "SingleLineText", "canal": "SingleLineText",
                         "dicho_el": "SingleLineText", "nota": "LongText", "quien": "SingleLineText", "cuando": "SingleLineText"}
 ANOTACIONES_LEE = ("Id", "ficha_id", "clase", "valor", "canal", "dicho_el", "quien", "cuando")     # lo que se pide al leer (la nota no se necesita)
@@ -5334,7 +5165,7 @@ def _anotaciones_leer_tabla(tabla, campos=None, where=None):
     """TODAS las filas de una tabla, página por página hasta la última, o `_NoSeSupo` (las fichas llegan en una sola página,
     `base.limite_de_pagina`). No se fía de `nc_list_all` (da por última una
     respuesta sin `pageInfo`). `campos` en `None` pide todas las columnas (sin `fields`, como `nc_list_all(tabla, {})`); `where` es el
-    filtro de NocoDB tal cual (quien llama lo arma y lo valida). Es «no se pudo saber», nunca una lista corta que se da por buena, cuando: la respuesta no es una lista; falta
+    filtro `where` tal cual (quien llama lo arma y lo valida). Es «no se pudo saber», nunca una lista corta que se da por buena, cuando: la respuesta no es una lista; falta
     `pageInfo.isLastPage` booleano; un renglón no es un objeto; en CUALQUIER página `totalRows` falta o no es un entero (texto, `None`,
     booleano, decimal); `totalRows` no es el mismo entero en todas las páginas; o en la última no coincide con lo recibido.
     DETECTA: que el total de filas cambie entre una página y la siguiente (un alta o un borrado a media lectura) o no cuadre con lo recibido;
@@ -5513,7 +5344,7 @@ def _anotaciones_leer(persona_id, tabla):
 def _permiso_de_la_ficha_sin_levantar(persona_id):
     """Lo que la ficha del portal muestra bajo la clave `mercadeo` (solo para VER), o `None` si no hay dónde leer (el id de
     las anotaciones está vacío: la ficha queda como siempre, sin la clave). No levanta (salvo `BaseException`) y NUNCA contesta «sin preguntar»
-    porque algo falló: cualquier error de lectura (NocoDB caído o con otro código, una respuesta rara, un total que no cuadra, una cadena de
+    porque algo falló: cualquier error de lectura (base caída u otro código, una respuesta rara, un total que no cuadra, una cadena de
     uniones rota) da `{"sabido": False, "motivo": …}`. Lee la tabla de anotaciones y las marcas de unión de TODAS las fichas
     (`Id` y `unida_a`) cada vez, sin caché."""
     try:
@@ -5535,7 +5366,7 @@ def _permiso_de_la_ficha_sin_levantar(persona_id):
 
 def anotaciones_de_la_ficha(persona_id):
     """Lo que la ficha del portal muestra bajo la clave `mercadeo`: la lectura de `_permiso_de_la_ficha_sin_levantar`.
-    Es la ÚNICA función que arma esa clave: la llama `_portal_ficha_de_fila` (`tests/test_anotaciones_leer.py`)."""
+    Es la ÚNICA función que arma esa clave: la llama `_portal_ficha_de_fila`."""
     return _permiso_de_la_ficha_sin_levantar(persona_id)
 
 
@@ -5656,7 +5487,7 @@ def anotar_permiso(ficha_id, cuerpo, quien, solo_quitar_baja=False):
     ficha suelta le queda una). Sin ella, bajo los mismos candados y sin escribir: 200 `ya_estaba` si el grupo lee `sin_preguntar`, 409 `no_hay_baja` si lee `si` o `no`.
     «Ya estaba» y «anotado» siempre traen `mercadeo`, el estado releído. Un 409 trae el estado actual para que la pantalla se ponga al día.
     FRONTERAS: (a) los candados son de ESTE proceso; con más de una réplica dos personas anotando a la vez en réplicas distintas no se serializan
-    (el segundo pedido igual se ve con `visto` viejo si el primero ya escribió, pero no hay candado que lo garantice); (b) un `POST` rechazado por NocoDB se
+    (el segundo pedido igual se ve con `visto` viejo si el primero ya escribió, pero no hay candado que lo garantice); (b) un `POST` rechazado por la puerta se
     contesta como `sin_confirmar` aunque casi seguro no escribió: no hay forma de probarlo; (c) lo anotado en una ficha NO vale para otra ficha de la
     misma persona que todavía no se unió; (d) no se mira `canal`, `dicho_el` ni `nota` para decidir «ya estaba»; (e) una ficha que se une DESPUÉS al grupo no tiene renglón propio y cuenta como «no lee lo pedido»: la próxima vez que se anote lo que el grupo ya lee, se le escribe
     su renglón (completar); (f) completar solo mira lo que cada ficha lee HOY: si un `POST` de completar falla, el siguiente intento completa lo que quede; lo que no se
@@ -6013,12 +5844,12 @@ def foto_de_natalia(cuerpo):
 #     sin anotar»), ni a las que Natalia crea por su cuenta sin pasar por la App. Una ficha cuyo renglón no se pudo escribir se queda sin anotar
 #     (nadie lo reintenta: no hay forma de saber después que nació por esta puerta).
 #   · NUNCA bloquea la puerta ni cambia lo que contesta: si no hay variable, la tabla está caída o rechaza, la ficha ya existe y solo queda una línea
-#     de registro `[PUERTA-FICHAS-ORIGEN] … origen_anotado=no` para poder contar los huecos. «Anotado» (`si`) quiere decir que NocoDB devolvió el `Id`
+#     de registro `[PUERTA-FICHAS-ORIGEN] … origen_anotado=no` para poder contar los huecos. «Anotado» (`si`) quiere decir que la base devolvió el `Id`
 #     del renglón; esta pieza NO relee el renglón.
 #   · Quién la lee: `anotaciones_estado` (el PRIMER renglón de origen del grupo de fichas unidas) y su etiqueta, `origen_etiqueta`.
 ORIGEN_QUIEN = "sistema"        # el `quien` del renglón: lo anota el sistema, no una persona
-# El origen en palabras, para la ficha. La prueba `tests/test_origen_al_nacer.py` exige que las claves sean EXACTAMENTE `PUERTA_ORIGENES` (ni una puerta sin
-# etiqueta ni una etiqueta de una puerta que no existe): una puerta nueva (Instagram) pone roja la prueba hasta que tenga la suya.
+# El origen en palabras, para la ficha. Las claves son EXACTAMENTE `PUERTA_ORIGENES` (ni una puerta sin
+# etiqueta ni una etiqueta de una puerta que no existe): una puerta nueva (Instagram) necesita la suya.
 ORIGEN_ETIQUETAS = {
     "checkin": "Registro (check-in)",
     "google": "Google contactos",
@@ -6056,7 +5887,7 @@ def anotar_origen_al_nacer(ficha_id, origen):
     parado el `POST` de la ficha) y no relee. Deja UNA línea de registro `[PUERTA-FICHAS-ORIGEN] origen=<puerta> origen_anotado=<si|no>
     motivo=<…>` sin ningún dato de la persona (ni su `Id`); en el hilo del reloj de contactos de Google (`SILENCIO_PUERTA_REGISTRO`) esa
     línea no sale, pero el `POST` de la anotación sí se hace igual (solo se calla el registro, no la escritura). Motivos del `no`: `sin_id` (la base no dijo el número de la ficha), `sin_tabla` (el id de las
-    anotaciones está vacío), `rechazo` (NocoDB contestó 4xx), `fallo` (5xx, sin red o cualquier otra cosa), `sin_renglon` (contestó sin el `Id`)."""
+    anotaciones está vacío), `rechazo` (la puerta contestó 4xx), `fallo` (5xx, sin red o cualquier otra cosa), `sin_renglon` (contestó sin el `Id`)."""
     if origen not in PUERTA_ORIGENES:
         origen = "desconocido"
     resultado, motivo, codigo = "no", "fallo", None
@@ -6107,13 +5938,13 @@ def _entrada_leer_fila(fila_id):
 
 
 def _entrada_lista_pendientes(estado, cursor, tope):
-    """La lista de la bandeja con ese `estado` y `Id` mayor que `cursor`, hasta `tope` filas, tal como la devuelve NocoDB. La filtra y la ordena `entrada_barrer`."""
+    """La lista de la bandeja con ese `estado` y `Id` mayor que `cursor`, hasta `tope` filas, tal como la devuelve la puerta de datos. La filtra y la ordena `entrada_barrer`."""
     return _base.nc("GET", f"/api/v2/tables/{_base.T_BANDEJA_PERSONAS}/records",
                 query={"where": "(estado,eq,%s)~and(Id,gt,%d)" % (estado, cursor), "sort": "Id", "limit": int(tope)})
 
 
 def _bandeja_pagina(estado, cursor, limite, campos):
-    """Una página de la bandeja con ese `estado` y `Id` mayor que `cursor`; devuelve `(filas, es_la_última)` y levanta si NocoDB no dice si es la última."""
+    """Una página de la bandeja con ese `estado` y `Id` mayor que `cursor`; devuelve `(filas, es_la_última)` y levanta si no se sabe si es la última."""
     lista = _base.nc("GET", f"/api/v2/tables/{_base.T_BANDEJA_PERSONAS}/records",
                  query={"where": "(estado,eq,%s)~and(Id,gt,%d)" % (estado, cursor), "sort": "Id", "limit": limite, "fields": campos})
     info = lista.get("pageInfo") if isinstance(lista, dict) else None

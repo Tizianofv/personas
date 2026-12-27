@@ -17,10 +17,10 @@ da el permiso `lee_personas_registro`):
   POST /api/servicio/personas/bandeja  {"estados": [...], "campos": "...", "pagina": <1..1000>, "tope": <1..1000>, "cursor": <0 o más>}
        → 200 {"filas": [fila, …], "ultima": <bool>}. Forma del cliente de Registro (`personas_cliente.py`): una sola llamada para todos los
          estados, filas por `Id` mayor que `cursor` (los `Id` son únicos en la tabla), cada fila con su `estado`, en orden de `Id`.
-         `pagina` son las filas por lectura de NocoDB. `tope` son las lecturas de NocoDB que se permiten, contadas juntas para todos los estados
+         `pagina` son las filas por lectura de la base. `tope` son las lecturas de la base que se permiten, contadas juntas para todos los estados
          (como el cuadro); cada estado hace siempre su primera lectura. Si el tope corta antes de terminar: 200 con las filas que quedan
-         hasta el `Id` confirmado de todos los estados, y `ultima` falso. Solo 502 si NocoDB falla o no confirma una página.
-         NocoDB que no confirma una página, o que falla: 502. Si el tope corta, NO es 502: ver arriba.
+         hasta el `Id` confirmado de todos los estados, y `ultima` falso. Solo 502 si la base falla o no confirma una página.
+         Una base que no confirma una página, o que falla: 502. Si el tope corta, NO es 502: ver arriba.
 
 Cada función devuelve `(codigo, cuerpo)` y recibe `s`, el módulo `server`, igual que `personas_lectura`.
 
@@ -64,7 +64,7 @@ def _cuerpo_buscar_valido(cuerpo, maximo=BUSCAR_LIMITE_MAX):
 def _fichas_que_busca(s, cuerpo, campos=PERSONA_CAMPOS_BUSCAR, quitar=("unida_a", "quitada_el"), fuera=False):
     """La regla del buscador, la misma para `buscar` y para `buscar_para_proyectos`: las fichas que casan, en el orden de
     `personas.buscar_en_fichas`. Con `q` de menos de 2 caracteres, `[]` sin leer. Lanza si Personas no se puede leer.
-    `campos` es lo que se pide a NocoDB (la lista fija de `buscar` y de Proyectos; `None` = todas las columnas de la tabla) y
+    `campos` es lo que se pide a la base (la lista fija de `buscar` y de Proyectos; `None` = todas las columnas de la tabla) y
     `quitar` las claves que no salen en la respuesta. Lo usan con sus valores de siempre `buscar` y Proyectos; Lucy pide `None` y `()`.
     `fuera` (`?fuera=1`): salen también las fichas unidas y las quitadas (sin filtrar por `ficha_fuera`); quien llama pone `quitar=()`."""
     q = cuerpo["q"].strip()
@@ -297,7 +297,7 @@ def _leer_pagina_de_la_bandeja(s, estados, campos, cursor, pagina, tope):
     """Una página de la bandeja para TODOS los `estados`: `(filas, ultima)`. Las filas salen por `Id` mayor que `cursor`, en orden de `Id`,
     cada una con su `estado`. Lee con `s._bandeja_pagina` (la lectura de la entrada, que confirma cada página con `isLastPage`).
 
-    El tope cuenta las lecturas de NocoDB de todos los estados juntos (como `_bandeja_leer`). Cada estado hace siempre su primera lectura,
+    El tope cuenta las lecturas de la base de todos los estados juntos (como `_bandeja_leer`). Cada estado hace siempre su primera lectura,
     así que la página nunca queda vacía sin razón. Si el tope corta antes de terminar, se devuelven las filas hasta el `Id` que TODOS los
     estados confirman (el menor de los `Id` donde se cortó un estado), con `ultima` falso: lo que venga después se pide con ese `cursor`.
     """
@@ -348,6 +348,6 @@ def bandeja(s, cuerpo):
         return 503, dict(ERROR_BANDEJA_SIN_TABLA)
     try:
         filas, ultima = _leer_pagina_de_la_bandeja(s, tuple(estados), ",".join(partes), cuerpo["cursor"], cuerpo["pagina"], cuerpo["tope"])
-    except Exception:                                    # noqa: BLE001 — NocoDB falló o no confirmó una página: nunca un conteo firme falso
+    except Exception:                                    # noqa: BLE001 — la base falló o no confirmó una página: nunca un conteo firme falso
         return 502, dict(ERROR_FIJO_BANDEJA)
     return 200, {"filas": filas, "ultima": ultima}

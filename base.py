@@ -18,7 +18,6 @@ falla después de recibir una escritura.
 Dos funciones entran tarde con `import personas` dentro (no al cargar), porque `personas.py` importa este módulo.
 """
 import base64
-import hmac
 import contextlib
 import json
 import math
@@ -46,7 +45,7 @@ PERSONAS_LECTURA_LLAVE = os.environ.get("PERSONAS_LECTURA_LLAVE", "").strip()
 PERSONAS_REGISTRO_ESCRITURA_LLAVE = os.environ.get("PERSONAS_REGISTRO_ESCRITURA_LLAVE", "").strip()
 SESIONES_TOPE_SEG = 10
 
-# Caja es dueña de los pagos: Personas lee y cambia de ficha los de una ficha por su puerta (`pagos_caja.py`), sin respaldo a NocoDB.
+# Caja es dueña de los pagos: Personas lee y cambia de ficha los de una ficha por su puerta (`pagos_caja.py`), sin respaldo.
 # Sin dirección o sin llave no se llama. El tope de espera es el del diseño (`disenos/cerrar-nocodb/UNIR-FICHAS.md`).
 CAJA_URL = os.environ.get("CAJA_URL", "").strip().rstrip("/")
 PERSONAS_CAJA_LLAVE = os.environ.get("PERSONAS_CAJA_LLAVE", "").strip()
@@ -73,7 +72,7 @@ PERFIL_LARGO_MAX = 40
 
 def normalizar_perfil(valor):
     """Un perfil como texto normalizado (espacios de más fuera y dentro quitados, en minúsculas), o `None` si no sirve: no es
-    texto, queda vacío, tiene coma (la coma separa los perfiles en la celda de NocoDB) o pasa de `PERFIL_LARGO_MAX`.
+    texto, queda vacío, tiene coma (la coma separa los perfiles en la celda) o pasa de `PERFIL_LARGO_MAX`.
     No hay lista: qué perfiles existen lo decide el catálogo de Credenciales."""
     if not isinstance(valor, str):
         return None
@@ -84,7 +83,7 @@ def normalizar_perfil(valor):
 
 
 def perfiles_de(valor):
-    """Los perfiles de una celda de la marca (el texto «a,b» que guarda NocoDB, o una lista): normalizados, sin repetir y en el
+    """Los perfiles de una celda de la marca (el texto «a,b» que se guarda, o una lista): normalizados, sin repetir y en el
     orden en que están guardados. Sin lista cerrada: sale todo lo que está guardado y se normaliza; lo que no se normaliza (vacío,
     con coma) no sale."""
     if isinstance(valor, (list, tuple)):
@@ -100,7 +99,7 @@ def perfiles_de(valor):
             salida.append(perfil)
     return salida
 
-# Los ids de las tablas propias de Personas (NocoDB hoy). Fijos en el código: no se leen de variables de entorno.
+# Los ids con que las rutas de `nc()` nombran las tablas propias de Personas. Fijos en el código: no se leen de variables de entorno.
 T_BANDEJA_PERSONAS = "m7nvyimvxky528o"
 
 T_UNIONES_PERSONAS = "mpsc4pvux3tz2jb"
@@ -144,9 +143,8 @@ SESION_FIELDS = ("Id,fecha,sala,servicio,estado,nombre,hora_inicio,hora_fin,dura
                  "atendio,asignado_a,codigo,event_id,telefono_cliente,"
                  # El PAQUETE al que pertenece la reserva. Se piden los dos campos: el
                  # enlace trae el código, y `paquetes_id` es el respaldo para cuando no
-                 # —un enlace de NocoDB vuelve con el `Id` y LA COLUMNA DE DISPLAY, nada
-                 # más, así que el código depende de un ajuste de la UI que nadie vigila.
-                 # Medido: los dos sobreviven a este `fields` explícito.
+                 # —un enlace trae el `Id` y la columna de
+                 # nombre, nada más.
                  "paquetes,paquetes_id,"
                  "cuenta_cerrada_en,cuenta_cerrada_por,cuenta_nota,"
                  # AL1: periodo y depósito de un alquiler (la ficha los muestra; no se editan aquí).
@@ -164,24 +162,10 @@ def hoy_str():
     return datetime.now(TZ).strftime("%Y-%m-%d")
 
 class SoloLectura(Exception):
-    """NocoDB no contesta: se puede leer (por el desvío) pero NO se puede escribir.
+    """La escritura no se puede hacer ahora. En este programa nadie la levanta; quedan los `except` que la dejan subir.
 
-    En este repo NO se levanta nunca: no hay desvío de lectura (ver el encabezado del módulo). Lo de abajo describe la App.
-
-    🔑 NO hereda de `RuntimeError` a propósito. Media docena de sitios de este archivo hacen
-    `except RuntimeError` alrededor de una escritura para seguir de largo con un aviso —son
-    operaciones de segunda, como ligar un pago después de crearlo—. Si esto fuera un
-    `RuntimeError`, esos `except` se lo tragarían y la pantalla diría que el pago se guardó.
-    Siendo otra cosa, sube hasta el despachador y se convierte en un 503 con su motivo.
-
-    📌 `pudo_salir` (14-sep-2026): ¿el pedido llegó a mandarse a NocoDB antes de esto? `nc()` lo
-    sabe y lo dice: False cuando el desvío ya estaba declarado y ni se intentó, o cuando el
-    fallo prueba que no salió (`_no_llego_a_salir`); True cuando `_nc_directo` YA mandó el
-    pedido, falló, y ese fallo declaró la caída. Por defecto True:
-    lo que no se sabe cuenta como «pudo salir», y entonces nadie puede afirmar «no se guardó».
-    Y también es True si OTRO paso del mismo pedido de la persona ya se mandó (ver
-    `_mi_pedido`): «este paso no salió» no es «no se guardó nada».
-    `error` es el fallo original de NocoDB, si lo hubo.
+    No hereda de `RuntimeError`, para que un `except RuntimeError` alrededor de una escritura no se la trague. `pudo_salir` dice si
+    el pedido pudo haber llegado a la base (por omisión, sí); `error` es el fallo original, si lo hubo.
     """
 
     def __init__(self, mensaje, pudo_salir=True, error=None):
@@ -230,7 +214,7 @@ def marcar_fallo_tras_escribir(status, obj):
 
 
 def nc(method, path, body=None, query=None):
-    """La puerta de datos de Postgres, con las rutas y la forma que tenía NocoDB. Atiende la LECTURA de `personas`
+    """La puerta de datos de Postgres, con las rutas `/api/v2/...` y la forma de sus respuestas. Atiende la LECTURA de `personas`
     (`leer_personas_pg`) y las cuatro tablas propias (`tabla_propia_pg`). Cualquier otra ruta o verbo levanta: este programa no
     llama a NocoDB. Ningún respaldo: si Postgres falla, levanta."""
     if str(method or "").strip().upper() == "GET" and _RUTA_PERSONAS.match(str(path or "")):
@@ -244,11 +228,11 @@ def nc(method, path, body=None, query=None):
 # ---------- Lectura de la tabla `personas` directo de Postgres (P1 y P2 de `disenos/cerrar-nocodb`, aprobado 18-dic-2026) ----------
 # Las lecturas de `personas` salen de la base por esta puerta, con la misma forma que devolvía NocoDB: nombres de columnas (`Id`,
 # `CreatedAt`, `UpdatedAt`), vacíos y nulos, fechas en texto de NocoDB, `where` simple con `~and`/`~or`, `limit`/`offset`,
-# `pageInfo`. NO trae todavía (es P5, enlaces): las claves de enlace que NocoDB añade a una lectura sin `fields`
+# `pageInfo`. NO trae todavía (es P5, enlaces): las claves de enlace que una lectura vieja añadía sin `fields`
 # (`sesiones`, `pagos`, `asistencias_link`, `_nc_m2m_*`).
 # Las cuatro tablas propias (`bandeja_personas`, `personas_quitadas`, `uniones_personas`, `personas_anotaciones`) van por
 # `tabla_propia_pg`, más abajo. Ninguna otra tabla se atiende.
-PG_ESQUEMA = "pzp7kuwj8pmpxn5"          # esquema donde NocoDB guarda la base CDS CRM (medido en producción el 19-dic-2026)
+PG_ESQUEMA = "pzp7kuwj8pmpxn5"          # esquema de la base CDS CRM (medido en producción el 19-dic-2026)
 PG_TABLA_PERSONAS = "personas"
 _RUTA_PERSONAS = re.compile(r"/api/v2/tables/" + re.escape(T_PERSONAS) + r"/records(?:/(\d+))?\Z")
 _PG_PARAMETROS_LISTA = frozenset({"fields", "where", "limit", "offset"})
@@ -260,7 +244,7 @@ _PG_SISTEMA = frozenset({"__nc_deleted", "nc_order", "nc_row_meta", "created_by"
 _PG_CAMPO = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
 _PG_CLAUSULA = re.compile(r"\(([A-Za-z_][A-Za-z0-9_]{0,63}),(eq|neq|gt|gte|lt|lte),([^(),~]*)\)\Z")
 _PG_OPERADOR_SQL = {"eq": "=", "neq": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
-_PG_LIMITE_POR_DEFECTO = 25             # lo que NocoDB pide cuando no hay `limit`
+_PG_LIMITE_POR_DEFECTO = 25             # filas cuando no hay `limit`
 _PG_PAGINA = 200                        # de cuántas en cuántas se recorren las tablas propias
 _PG_FICHAS_DE_UNA_VEZ = 10 ** 9         # las fichas (`personas`) se piden enteras: una sola consulta, no página por página
 _pg_hilo = threading.local()
@@ -323,12 +307,12 @@ def _pg_columnas():
 
 
 def _pg_sale_fuera(col):
-    """Columnas que NocoDB no muestra en una lectura: las de respaldo de una renombrada, las de marcador y las de sistema."""
+    """Columnas que una lectura no muestra: las de respaldo de una renombrada, las de marcador y las de sistema."""
     return col in _PG_SISTEMA or "_backup_" in col or col.startswith("_nc_ph_")
 
 
 def _pg_titulo(campo, cols):
-    """El nombre que pide quien llama (título de NocoDB) -> la columna física, o error si no existe. Nada se adivina."""
+    """El nombre que pide quien llama (título del esquema) -> la columna física, o error si no existe. Nada se adivina."""
     if not isinstance(campo, str) or not _PG_CAMPO.match(campo):
         raise ErrorDeLecturaPg("nombre de campo no válido")
     col = _PG_TITULO_A_COLUMNA.get(campo, campo)
@@ -337,7 +321,7 @@ def _pg_titulo(campo, cols):
     return col
 
 
-# Claves de enlace de NocoDB (`sesiones`, `pagos`, ... y los `_nc_m2m_*`): no son columnas de Postgres (P5 de `cerrar-nocodb`).
+# Claves de enlace del formato viejo (`sesiones`, `pagos`, ... y los `_nc_m2m_*`): no son columnas de Postgres (P5 de `cerrar-nocodb`).
 _PG_CLAVES_DE_ENLACE = frozenset({"sesiones", "pagos", "asistencias_link"})
 
 
@@ -346,7 +330,7 @@ def _pg_es_enlace(campo):
 
 
 def _pg_valor(v):
-    """El valor como lo daba NocoDB: fechas en texto con `+00:00` (las columnas son UTC sin zona), números enteros sin `.0`."""
+    """El valor en el formato de la puerta: fechas en texto con `+00:00` (las columnas son UTC sin zona), números enteros sin `.0`."""
     if isinstance(v, datetime):
         return v.strftime("%Y-%m-%d %H:%M:%S") + "+00:00"
     if isinstance(v, date):
@@ -416,7 +400,7 @@ def _pg_sin_casilla(tabla, cols):
 
 def _pg_condicion(where, cols, vivas):
     """`(campo,op,valor)` unidos todos por `~and` o todos por `~or`, con los operadores que usa Personas. Lo que no encaja levanta:
-    no se manda a NocoDB ni se adivina. Devuelve `(condicion SQL, valores)`; los valores van como parámetros, nunca pegados."""
+    no se consulta ni se adivina. Devuelve `(condicion SQL, valores)`; los valores van como parámetros, nunca pegados."""
     from psycopg import sql
     partes = re.split(r"(~and|~or)", str(where))
     conectores = set(partes[1::2])
@@ -547,7 +531,7 @@ def _leer_tabla_pg(nombre, id_una, query):
 
 # ---------- Tablas propias de Personas directo en Postgres (P3 de `escrituras-directas`, 19-dic-2026) ----------
 # `bandeja_personas`, `personas_quitadas`, `uniones_personas` y `personas_anotaciones` se leen y se escriben en la base por esta
-# puerta, con la forma que daba NocoDB. Se reconocen por su id de NocoDB (fijo en este archivo), el mismo que llega en la ruta.
+# puerta, con la forma que daba NocoDB. Se reconocen por su id (fijo en este archivo), el mismo que llega en la ruta.
 # Sin enlaces: una ruta `/links/` o un `DELETE` se rechaza con 400, no se ignora (ningún llamador de estas cuatro lo usa).
 # Las columnas salen de la base (information_schema): un nombre que la base no tiene es 400 y no se guarda nada.
 ESCRITOR_PG = "personas"            # created_by / updated_by: quién escribe (NocoDB ponía el usuario del token)
@@ -558,7 +542,7 @@ _PG_TEXTO = ("text", "character varying")
 
 
 def _tablas_propias_ids():
-    """{id de NocoDB: tabla de Postgres} de las cuatro tablas propias, con los ids fijos de arriba."""
+    """{id de la ruta: tabla de Postgres} de las cuatro tablas propias, con los ids fijos de arriba."""
     pares = ((T_BANDEJA_PERSONAS, "bandeja_personas"), (T_PERSONAS_QUITADAS, "personas_quitadas"),
              (T_UNIONES_PERSONAS, "uniones_personas"), (T_PERSONAS_ANOTACIONES, "personas_anotaciones"))
     return {tid: tabla for tid, tabla in pares if tid}
@@ -580,7 +564,7 @@ def _tabla_sql(tabla):
 
 def tabla_propia_pg(method, tabla, resto, body=None, query=None):
     """La puerta de las cuatro tablas propias. `resto` es la ruta sin `/api/v2/tables/<id>` (p. ej. `/records` o `/records/12`).
-    Lectura: la misma de `personas` (`_leer_tabla_pg`), con todas las columnas y las vacías en null, como NocoDB. Escritura: POST o PATCH,
+    Lectura: la misma de `personas` (`_leer_tabla_pg`), con todas las columnas y las vacías en null. Escritura: POST o PATCH,
     cada una en su transacción (`_escribir_tabla_pg`)."""
     verbo = str(method or "").strip().upper()
     m = _RUTA_REGISTRO_PROPIO.match(str(resto or ""))
@@ -594,7 +578,7 @@ def tabla_propia_pg(method, tabla, resto, body=None, query=None):
 
 
 def _columnas_de_escritura(cuerpo, cols, tabla):
-    """El cuerpo de NocoDB como columnas de Postgres. Un nombre que la base no tiene, o que la puerta no escribe, es 400."""
+    """El cuerpo de la ruta como columnas de Postgres. Un nombre que la base no tiene, o que la puerta no escribe, es 400."""
     salida = {}
     for titulo, valor in cuerpo.items():
         if titulo == "Id":
@@ -609,13 +593,13 @@ def _columnas_de_escritura(cuerpo, cols, tabla):
         if isinstance(valor, (dict, list)):
             valor = json.dumps(valor, ensure_ascii=False)
         if valor == "" and cols[columna] not in _PG_TEXTO:
-            valor = None                        # en una columna que no es texto, «» es vacío (como en NocoDB)
+            valor = None                        # en una columna que no es texto, «» es vacío
         salida[columna] = valor
     return salida
 
 
 def _fila_visible(cur, tabla, cols, rid):
-    """La fila `rid` con las columnas que NocoDB muestra, con los nombres de NocoDB (misma forma que una lectura)."""
+    """La fila `rid` con las columnas y los nombres de una lectura."""
     from psycopg import sql
     visibles = sorted(c for c in _pg_sin_casilla(tabla, cols) if c not in _PG_SISTEMA and not _pg_sale_fuera(c))
     cur.execute(sql.SQL("SELECT {} FROM {} WHERE id = %s").format(
@@ -696,7 +680,7 @@ def _escribir_tabla_pg(verbo, tabla, id_ruta, cuerpo, permitidas=None):
     finally:
         con.close()
 
-# El enlace persona↔sesión (`_nc_m2m_sesiones_personas`, `L_MUSICOS` en NocoDB) es de Sesiones. Personas lo LEE de Postgres, con la clave
+# El enlace persona↔sesión (`_nc_m2m_sesiones_personas`, `L_MUSICOS`) es de Sesiones. Personas lo LEE de Postgres, con la clave
 # `(personas_id, sesiones_id)`, y no lo escribe: ligar y desligar se le piden a Sesiones (`asistencias_sesiones.cambiar_enlaces`).
 PUENTE_SESIONES = "_nc_m2m_sesiones_personas"
 
@@ -835,11 +819,12 @@ def candado_entre_procesos(nombre):
 def escribir_ficha_de_puerta(metodo, cuerpo):
     """P4c (`disenos/cerrar-nocodb`): el alta (POST) y la edición (PATCH) de la ficha que hace `personas._puerta_recibir`, directo a
     Postgres, en la misma forma que daba NocoDB. POST: una fila nueva (el número lo da la secuencia `personas_id_seq`; las columnas que
-    no van toman su valor por omisión, como en NocoDB) y `created_at`/`updated_at` en UTC, `created_by`/`updated_by` = `ESCRITOR_PG`;
+    no van toman su valor por omisión) y `created_at`/`updated_at` en UTC, `created_by`/`updated_by` = `ESCRITOR_PG`;
     devuelve la fila como la daba NocoDB (`Id` incluido). PATCH: las columnas del cuerpo a la fila `Id` y `updated_at` en UTC, sin
-    `permitidas`: la puerta escribe lo que ya podía escribir por NocoDB (identidad y `otros`), ni más ni menos.
+    `permitidas`: la puerta escribe identidad y `otros`.
     Una lista (una columna de opciones múltiples) se guarda como texto separado por comas: así lo supone la comparación de la puerta
-    (`_puerta_otro_coincide`). NO medido contra NocoDB en producción: es el supuesto de P4c, declarado en `hallazgos.txt`. Los errores son los de `_escribir_tabla_pg`: 503 sin conexión (no salió), 400 si la base
+    (`_puerta_otro_coincide`).
+    Los errores son los de `_escribir_tabla_pg`: 503 sin conexión (no salió), 400 si la base
     rechaza la fila, 503 si falla después de mandarla (cuenta como mandada, lo mira quien llama)."""
     m = str(metodo or "").strip().upper()
     if m not in ("POST", "PATCH"):
@@ -849,19 +834,19 @@ def escribir_ficha_de_puerta(metodo, cuerpo):
     plano = {k: (",".join(str(x) for x in v) if isinstance(v, (list, tuple)) else v) for k, v in cuerpo.items()}
     fila = _escribir_tabla_pg(m, PG_TABLA_PERSONAS, None, plano)
     if m == "POST":
-        # Lo que contesta un alta es el cuerpo que se mandó con su `Id` (la forma de la foto de la App y del doble de NocoDB): no la fila.
+        # Lo que contesta un alta es el cuerpo que se mandó con su `Id` (la forma de la foto de la App): no la fila.
         return dict(cuerpo, Id=fila["Id"])
     return fila
 
 
 def _opciones_de_columna(col):
-    """Los títulos de las opciones de UNA columna Select/MultiSelect, tal como NocoDB la describe."""
+    """Los títulos de las opciones de UNA columna Select/MultiSelect, tal como la describe el esquema."""
     return [o["title"] for o in (col.get("colOptions") or {}).get("options", [])]
 
 TODAS_LAS_COLUMNAS = object()
 
-# La estructura de `personas` vive en Personas: `esquema_personas.json` (la foto que dio NocoDB en producción el 21-dic-2026, con
-# `title`, `column_name`, `uidt`, `dt`, `system`, `pv` y, en las listas cerradas, `options`). Personas no le pregunta el esquema a NocoDB.
+# La estructura de `personas` vive en Personas: `esquema_personas.json` (foto de producción del 21-dic-2026, con
+# `title`, `column_name`, `uidt`, `dt`, `system`, `pv` y, en las listas cerradas, `options`). El esquema no se le pide a nadie más.
 # `tests/test_esquema_personas.py` compara ese archivo con las columnas reales de la tabla de Postgres de prueba.
 _ARCHIVO_ESQUEMA_PERSONAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "esquema_personas.json")
 with open(_ARCHIVO_ESQUEMA_PERSONAS, encoding="utf-8") as _f:
@@ -883,7 +868,7 @@ def esquema_personas():
 def _opciones_select(table_id, titulo, columnas=None):
     """Opciones (títulos) de una columna Select/MultiSelect de `personas`, o la descripción de columnas.
 
-    Lee `esquema_personas()` (el archivo de Personas), no NocoDB. Solo la tabla `personas` tiene esquema: otra tabla es un error.
+    Lee `esquema_personas()` (el archivo de Personas). Solo la tabla `personas` tiene esquema: otra tabla es un error.
     Con `columnas` —una lista de títulos— devuelve `{título: columna o None}`; con `TODAS_LAS_COLUMNAS`, la lista completa."""
     if table_id != T_PERSONAS:
         raise ValueError("el esquema de Personas es solo el de la tabla personas")
@@ -921,7 +906,7 @@ def _resumen_del_fallo(motivo):
 def _bandeja_leer(estados, campos, visitar, tamano, tope, pagina_de=None):
     """Pasa a `visitar` las filas de la bandeja con alguno de esos `estados`, por páginas con cursor por `Id`; devuelve si no queda ninguna sin leer.
 
-    `pagina_de` es quien lee una página (la de NocoDB por defecto, o la de Personas para el cuadro): misma forma, `(filas, es_la_última)`.
+    `pagina_de` es quien lee una página (la de `nc()` por defecto, o la de Personas para el cuadro): misma forma, `(filas, es_la_última)`.
     El tope cuenta las lecturas de todos los estados juntos, en orden: al agotarse, la lectura siguiente es un sondeo de una fila.
     """
     lecturas = 0

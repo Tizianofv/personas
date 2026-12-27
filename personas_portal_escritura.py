@@ -8,7 +8,7 @@ reabrir un renglón de «Por resolver». Son las rutas del portal de `servidor.P
 de la cabecera X-Personas-Portal-Quien (lo pone la App con `firma_escrita()`); el `quien` que venga en el cuerpo NO se lee.
 
 Orden, igual que la App: (1) el cuerpo se lee (vacío = `{}`; no es JSON = 400 «llegó ilegible»; otro error = 500); (2) la acción;
-(3) cualquier error no previsto = 500 con los textos de la App (uno si ya salió una escritura a NocoDB, otro si no).
+(3) cualquier error no previsto = 500 con los textos de la App (uno si ya salió una escritura a la base, otro si no).
 
 Lo que cada acción hace (las funciones son las de `personas.py`, copia de la App):
   crear     `personas.crear_persona_portal`, con `una_vez` («portal-persona-crear») y `ya_creada` si se repite

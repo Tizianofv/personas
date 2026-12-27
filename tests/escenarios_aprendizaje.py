@@ -2,8 +2,8 @@
 """Los escenarios de la ficha del Aprendizaje (P6): `POST /api/aprendizaje/fichas/<identidad>/editar`, los mismos pedidos contra la App
 y contra el programa.
 
-  lado `app`:      `server.Handler.do_POST` de la App (copia `git archive 8c9d21a`), en su propio servidor HTTP. El driver de
-                   `tools/generar_aprendizaje_de_la_app.py` da por buena la sesión (`entra_aprendizaje` = True) y pone como `quien` la
+  lado `app`:      `server.Handler.do_POST` de la App (copia `git archive 8c9d21a`), en su propio servidor HTTP. La foto se
+                   sacó dando por buena la sesión (`entra_aprendizaje` = True) y pone como `quien` la
                    cabecera `X-Personas-Portal-Quien` (la identidad que la App pondría con `firma_escrita`).
   lado `programa`: `servidor.py` con `PERSONAS_PORTAL_LLAVE` (la llave del portal), `X-Personas-Portal-Quien` (el `quien`) y
                    `X-Personas-Portal-Tipo` = `C`.

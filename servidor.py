@@ -9,7 +9,7 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
   POST /api/servicio/personas/buscar, /bandeja cabecera X-Personas-Registro-Llave (PERSONAS_REGISTRO_LLAVE)
        Con `?fuera=1` (solo /buscar y /textos, con sus mismas llaves) salen también las fichas unidas y las quitadas, cada una con
        `unida_a` (número o null) y `quitada_el` (fecha o null). Sin el parámetro (o con `fuera=0`), la respuesta es la de siempre.
-       Otro valor, o más de uno: 400 sin leer NocoDB (`fuera_de_la_consulta`).
+       Otro valor, o más de uno: 400 sin leer la base (`fuera_de_la_consulta`).
   POST /api/servicio/personas/por-resolver/decisiones y /cerrar  cabecera X-Personas-Lucy-Llave (PERSONAS_LUCY_LLAVE): las filas por_resolver para Lucy
   POST /api/servicio/personas/por-resolver/casos, /resolver, /deshacer y /resueltas  misma llave (CONTRATO.md de fichas-por-resolver-lucy)
   (`personas_por_resolver.py`).
@@ -29,7 +29,7 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        Tiziano, 18-dic-2026: «Persona debe pasar todos los datos a quien sea que se los pida»); tope de 50 ids (`NOMBRES_IDS_MAX`).
   POST /api/servicio/personas/equipo/miembros, /equipo/chat   cabecera X-Personas-Equipo-Llave (llave por lector:
        PERSONAS_EQUIPO_LLAVE_PROYECTOS, _LUCY, _NATALIA, _REGISTRO, _RECONOCIMIENTO, _FINANZAS: las dos últimas solo abren `miembros`). Pieza 1 del equipo en Personas (`personas_equipo.py`): solo lectura
-       de las fichas con la marca de miembro. Con todas vacías: 503; llave mala o vacía: 401, y no se lee NocoDB.
+       de las fichas con la marca de miembro. Con todas vacías: 503; llave mala o vacía: 401, y no se lee la base.
   POST /api/servicio/personas/reconocimiento/buscar, /fichas-por-id, /crear   cabecera X-Personas-Reconocimiento-Llave
        (PERSONAS_RECONOCIMIENTO_LLAVE; no abre nada más): `personas_reconocimiento.py`. Vacía o mala: 401, sin leer el cuerpo.
   POST /api/servicio/personas/equipo/buscar, /equipo/acceso   misma cabecera, SOLO la llave de Registro (lector «registro»); otra llave: 401.
@@ -46,7 +46,7 @@ Rutas de lectura, con las mismas llaves y las mismas respuestas que la App de re
        proveedores para Compras, como la App (`personas_proveedores.py`).
   POST /api/personas/<id>/precio-referencia   las mismas cabeceras: Compras guarda el precio de referencia, con el pedido y las
        respuestas de la App; escribe por la puerta de fichas del portal (`personas_proveedores.precio_de_referencia`).
-  GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar NocoDB (para verificar despliegues)
+  GET  /healthz                                                          sin llave: 200 {"ok": true}, sin tocar la base (para verificar despliegues)
 
 🔴 Cada ruta de lectura valida SU llave ANTES de leer el cuerpo. Sin la llave de su grupo, con otra, o con la variable vacía: 401
 y no se lee nada. Ninguna ruta de lectura escribe.
@@ -63,7 +63,7 @@ contesta bajo `autorizado()` (`GET /api/personas?q=`, el buscador, y `GET /api/p
 (PERSONAS_PORTAL_LLAVE), más la identidad que pone la App: X-Personas-Portal-Quien (quien pide, no vacío) y X-Personas-Portal-Tipo (= el
 tipo de la ruta, «A», «C» o «D»).
 🔴 La llave del portal se mira PRIMERO: sin ella, con otra (la de Mercadeo y la de Registro incluidas) o con la variable vacía: 401,
-y no se lee NocoDB. Con la llave bien pero sin identidad, o con un tipo que no es el de la ruta: 400, y no se lee NocoDB. La cabecera
+y no se lee la base. Con la llave bien pero sin identidad, o con un tipo que no es el de la ruta: 400, y no se lee la base. La cabecera
 de identidad que venga del navegador no decide nada si la llave no es la del portal. La App mira la puerta de sesión antes de
 reenviar; este programa no la ve. Las respuestas: `personas_portal_lectura.py` (copia de la App, `594ec12`), con la foto de
 `contrato/portal_lectura.json`. De las GET del portal y de sesión que la App contesta, ninguna se queda fuera desde la pieza 3c: `entrada/cuadro` la sirve
@@ -88,7 +88,7 @@ la App manda crear y editar al servicio de Personas por red, y este programa no 
 
 LA ENTRADA DE NATALIA (P5a + P5b, `personas_entrada.py`): `POST /api/servicio/personas/entrada` con `{"fila": n}`, cabecera
 X-Personas-Entrada-Llave (PERSONAS_ENTRADA_LLAVE). La llave se mira ANTES del cuerpo: sin ella, con otra o con la variable vacía, 401 y
-ningún pedido a NocoDB. La respuesta y las escrituras en la bandeja y en las fichas son las de `POST /api/fichas/entrada` de la App. Su
+ningún pedido a la base. La respuesta y las escrituras en la bandeja y en las fichas son las de `POST /api/fichas/entrada` de la App. Su
 modo lo da `FICHAS_ENTRADA_MODO` de este proceso (`escribir` escribe; cualquier otra cosa, cuenta).
 
 LA FICHA DEL APRENDIZAJE (P6, tipo «C»): `POST /api/aprendizaje/fichas/<id>/editar` (tabla `APRENDIZAJE_ESCRITURA`). Misma llave del portal
@@ -109,7 +109,7 @@ la llave MERCADEO_ENVIOS_PERSONAS_LLAVE (misma cabecera) y X-Personas-Mercadeo-Q
 
 LA MEMORIA DE NATALIA (P8a-1, `personas_memoria.py`): `POST /api/servicio/personas/memoria` con `{"id", "base", "cambios"}`, cabecera
 X-Personas-Natalia-Llave (PERSONAS_NATALIA_LLAVE) y X-Personas-Natalia-Quien (la identidad; el `quien` del cuerpo no se lee). La llave se
-mira ANTES del cuerpo y de NocoDB: sin ella, con otra o con la variable vacía, 401 y cero pedidos. Sin identidad, 400 y cero pedidos.
+mira ANTES del cuerpo y de la base: sin ella, con otra o con la variable vacía, 401 y cero pedidos. Sin identidad, 400 y cero pedidos.
 Escribe solo los 12 campos de `personas_memoria.MEMORIA_CAMPOS` (no identidad), con la puerta de la edición del portal
 (`personas.editar_memoria_de_natalia`). Respuestas y escrituras: `contrato_dorado/memoria.json`. Nadie la llama todavía (P8a-2).
 
@@ -190,7 +190,7 @@ ERROR_QUIEN_MERCADEO = {"ok": False, "estado": "pedido_malo", "error": "Falta sa
 LLAVE_PERSONAS_NATALIA = os.environ.get("PERSONAS_NATALIA_LLAVE", "").strip()
 MEMORIA_RUTA = "/api/servicio/personas/memoria"
 ERROR_IDENTIDAD_NATALIA = {"error": "identidad de Natalia ausente (X-Personas-Natalia-Quien)"}
-# Salud del proceso para verificar despliegues: sin llave y sin NocoDB.
+# Salud del proceso para verificar despliegues: sin llave y sin la base.
 SALUD_RUTA = "/healthz"
 
 ESCRITURA_RUTAS = {
@@ -222,7 +222,7 @@ REGISTRO_NOMBRES = ("buscar", "bandeja")
 CONFIG_RUTA = "/api/servicio/personas/config"
 # La búsqueda de la página de Proyectos (mudanza de Proyectos, 21-nov-2026): llave PROPIA, ni la de Registro ni la de Mercadeo. Va en su
 # propia tabla, fuera de `LECTURA_POST`, para que las cuatro de Mercadeo y las cuatro de Registro sigan siendo las que son. Con la variable
-# vacía contesta 503 (no hay nada que comparar); con la variable llena y sin la llave buena, 401. Nunca lee NocoDB sin llave.
+# vacía contesta 503 (no hay nada que comparar); con la variable llena y sin la llave buena, 401. Nunca lee la base sin llave.
 LLAVE_PERSONAS_PROYECTOS = os.environ.get("PERSONAS_PROYECTOS_LLAVE", "").strip()
 PROYECTOS_BUSCAR_RUTA = "/api/servicio/personas/proyectos/buscar"
 PROYECTOS_NOMBRES_RUTA = "/api/servicio/personas/proyectos/nombres"
@@ -237,7 +237,7 @@ CABECERA_TEXTOS_LLAVE = "X-Personas-Portal-Llave"
 ERROR_TEXTOS_SIN_LLAVE = {"ok": False, "error": "llave del portal sin configurar en Personas"}
 # Las filas `por_resolver` para Lucy (pieza 1 de `disenos/fichas-por-resolver-lucy`, 10-dic-2026): llave PROPIA (`PERSONAS_LUCY_LLAVE`, cabecera
 # `X-Personas-Lucy-Llave`) que abre SOLO estas rutas: `por-resolver/{casos,resolver,deshacer,resueltas}` (`personas_resolver.py`), `por-resolver/decisiones`, `por-resolver/cerrar` (`personas_por_resolver.py`) y `lucy/buscar` y `lucy/fichas-por-id`; ninguna otra llave las abre ni ella abre otras. Variable
-# vacía: 503, y no se lee NocoDB. Llave mala o ausente: 401, y el cuerpo no se lee.
+# vacía: 503, y no se lee la base. Llave mala o ausente: 401, y el cuerpo no se lee.
 LLAVE_PERSONAS_LUCY = os.environ.get("PERSONAS_LUCY_LLAVE", "").strip()
 POR_RESOLVER_RUTAS = (personas_por_resolver.RUTA_DECISIONES, personas_por_resolver.RUTA_CERRAR) + personas_resolver.RUTAS
 # Lo mismo para el panel (pieza 4), detrás de la cookie y no de la llave: decide la persona, con su nombre.
@@ -246,7 +246,7 @@ UI_RESOLVER_LECTURAS = {"/ui/api/por-resolver/casos": personas_resolver.casos_de
 UI_RESOLVER_ESCRITURAS = {"/ui/api/por-resolver/decidir": personas_resolver.resolver,
                           "/ui/api/por-resolver/deshacer": personas_resolver.deshacer}
 ERROR_LUCY_SIN_LLAVE = {"ok": False, "error": "llave de Lucy sin configurar en Personas"}
-# Lo que Lucy pide a Personas (cierra NocoDB para Lucy): la búsqueda y la ficha por id. Las dos con `PERSONAS_LUCY_LLAVE`, nada más.
+# Lo que Lucy pide a Personas (sin base propia en Lucy): la búsqueda y la ficha por id. Las dos con `PERSONAS_LUCY_LLAVE`, nada más.
 LUCY_BUSCAR_RUTA = "/api/servicio/personas/lucy/buscar"
 LUCY_FICHAS_RUTA = "/api/servicio/personas/lucy/fichas-por-id"
 LUCY_SERVICIO_RUTAS = (LUCY_BUSCAR_RUTA, LUCY_FICHAS_RUTA)
@@ -328,7 +328,7 @@ PORTAL_ESCRITURA = {
     "/api/personas": ("crear_checkin", PORTAL_TIPO_C, True),
 }
 # Parte 7: las escrituras PATCH tienen su tabla hermana, con el mismo formato (el verbo no cabe en las claves de `PORTAL_ESCRITURA`,
-# que son POST). `escrituras_del_portal()` las junta para las pruebas. `(\d+)` como en la App (`re.fullmatch(r"/api/personas/(\d+)", path)`).
+# que son POST). `(\d+)` como en la App (`re.fullmatch(r"/api/personas/(\d+)", path)`).
 PORTAL_ESCRITURA_PATCH = {
     r"/api/personas/(\d+)": ("editar_checkin", PORTAL_TIPO_C, True),
 }
@@ -341,13 +341,6 @@ PORTAL_ESCRITURA_FUERA_DEL_PROGRAMA = {}
 APRENDIZAJE_ESCRITURA = {
     r"/api/aprendizaje/fichas/(\d+|[A-Za-z]{2}\.[A-Za-z0-9]{1,128})/editar": ("editar_aprendizaje", PORTAL_TIPO_C, True),
 }
-
-
-def escrituras_del_portal():
-    """Todas las escrituras que el programa sirve, como `(verbo, patron, (nombre, tipo, exige_identidad))`: primero las POST de
-    `PORTAL_ESCRITURA` y después las PATCH de `PORTAL_ESCRITURA_PATCH`. Las pruebas recorren ESTA lista, no una tecleada."""
-    return ([("POST", patron, valor) for patron, valor in PORTAL_ESCRITURA.items()]
-            + [("PATCH", patron, valor) for patron, valor in PORTAL_ESCRITURA_PATCH.items()])
 
 
 def _portal_entrada(ruta, tabla=None):
@@ -447,7 +440,7 @@ class Manejador(BaseHTTPRequestHandler):
     def _ui(self, ruta, consulta, escribe):
         """Las rutas `/ui/api/…` de las pantallas: la MISMA lógica del portal, detrás de la cookie de Personas y no de la llave. Orden: la
         cookie (401), la ruta permitida (404), y en las escrituras la cabecera `X-Personas-Ui` (403) y el nombre de la cookie (403) ANTES de
-        leer el cuerpo. `quien` sale de la cookie, nunca del cuerpo. Sin llave o sin cookie buena no se toca NocoDB."""
+        leer el cuerpo. `quien` sale de la cookie, nunca del cuerpo. Sin llave o sin cookie buena no se toca la base."""
         if not os.environ.get(personas_pagina.VARIABLE_LLAVE, ""):
             return self._enviar(503, ERROR_UI_SIN_CONFIGURAR)
         yo = personas_pagina.persona_de_cookie(self.headers)
@@ -495,7 +488,7 @@ class Manejador(BaseHTTPRequestHandler):
         return self._enviar(codigo, cuerpo)
 
     def _proyectos_buscar(self):
-        """`POST /api/servicio/personas/proyectos/buscar`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
+        """`POST /api/servicio/personas/proyectos/buscar`. La llave se mira ANTES del cuerpo y de la base. Deja UNA línea
         `[PROYECTOS-BUSCAR]` por pedido, también cuando lo rechaza: sin búsqueda, sin cuerpo y sin datos de ninguna ficha."""
         inicio = time.monotonic()
         # La línea se escribe ANTES de contestar: si fuera después, el cliente podría leer la respuesta antes que la línea.
@@ -511,7 +504,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _proyectos_nombres(self):
         """`POST /api/servicio/personas/proyectos/nombres`. Misma puerta que `_proyectos_buscar`: la llave se mira ANTES del cuerpo y de
-        NocoDB. Deja UNA línea `[PROYECTOS-NOMBRES]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres en la línea."""
+        la base. Deja UNA línea `[PROYECTOS-NOMBRES]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres en la línea."""
         inicio = time.monotonic()
         if not str(LLAVE_PERSONAS_PROYECTOS).strip():
             codigo, cuerpo = 503, ERROR_PROYECTOS_SIN_LLAVE
@@ -538,7 +531,7 @@ class Manejador(BaseHTTPRequestHandler):
         self._enviar(codigo, cuerpo)
 
     def _textos(self):
-        """`POST /api/servicio/personas/textos`. La llave se mira ANTES del cuerpo y de NocoDB (misma puerta que Proyectos, llave
+        """`POST /api/servicio/personas/textos`. La llave se mira ANTES del cuerpo y de la base (misma puerta que Proyectos, llave
         del portal). Deja UNA línea `[TEXTOS]` por pedido, también cuando lo rechaza: sin cuerpo y sin nombres ni teléfonos en la línea."""
         inicio = time.monotonic()
         if not LLAVE_PERSONAS_PORTAL:
@@ -556,7 +549,7 @@ class Manejador(BaseHTTPRequestHandler):
         self._enviar(codigo, cuerpo)
 
     def _por_resolver(self, ruta):
-        """`POST .../por-resolver/decisiones` y `.../cerrar`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea `[POR-RESOLVER]` por
+        """`POST .../por-resolver/decisiones` y `.../cerrar`. La llave se mira ANTES del cuerpo y de la base. Deja UNA línea `[POR-RESOLVER]` por
         pedido, también cuando lo rechaza: la ruta, el código y el tiempo; sin cuerpo, sin nombres, sin teléfonos y sin quién pidió."""
         inicio = time.monotonic()
         if not LLAVE_PERSONAS_LUCY:
@@ -580,7 +573,7 @@ class Manejador(BaseHTTPRequestHandler):
         self._enviar(codigo, cuerpo)
 
     def _lucy_servicio(self, ruta):
-        """`POST .../lucy/buscar` y `POST .../lucy/fichas-por-id`. La llave de Lucy se mira ANTES del cuerpo y de NocoDB (misma puerta que
+        """`POST .../lucy/buscar` y `POST .../lucy/fichas-por-id`. La llave de Lucy se mira ANTES del cuerpo y de la base (misma puerta que
         `por-resolver`). Deja UNA línea `[LUCY-SERVICIO]` por pedido, también cuando lo rechaza: la ruta, el código y el tiempo; sin
         cuerpo, sin nombres, sin teléfonos y sin ids."""
         inicio = time.monotonic()
@@ -609,7 +602,7 @@ class Manejador(BaseHTTPRequestHandler):
         self._enviar(codigo, cuerpo)
 
     def _equipo(self, ruta):
-        """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de NocoDB. Deja UNA línea
+        """`POST .../equipo/miembros` y `POST .../equipo/chat`. La llave se mira ANTES del cuerpo y de la base. Deja UNA línea
         `[EQUIPO]` por pedido, también cuando lo rechaza: el lector (su nombre, no la llave), la ruta, el código y el tiempo. Sin
         cuerpo, sin chat y sin datos de ninguna ficha."""
         inicio = time.monotonic()
@@ -708,7 +701,7 @@ class Manejador(BaseHTTPRequestHandler):
             codigo, cuerpo = personas_entrada.entrada_de_natalia(self._pedido())
             return self._enviar(codigo, cuerpo)
         if ruta == MEMORIA_RUTA:
-            # P8a-1: la llave de Natalia se mira ANTES del cuerpo y de NocoDB; luego la identidad (quien de la cabecera, no vacío).
+            # P8a-1: la llave de Natalia se mira ANTES del cuerpo y de la base; luego la identidad (quien de la cabecera, no vacío).
             if not lucy_llave_valida(self.headers.get("X-Personas-Natalia-Llave"), LLAVE_PERSONAS_NATALIA):
                 return self._enviar(401, ERROR_LLAVE)
             quien = quien_de_la_cabecera(self.headers.get("X-Personas-Natalia-Quien"))
@@ -717,7 +710,7 @@ class Manejador(BaseHTTPRequestHandler):
             codigo, cuerpo = personas_memoria.editar(self._pedido(), quien)
             return self._enviar(codigo, cuerpo)
         if ruta in MERCADEO_RUTAS:
-            # La llave de Mercadeo se mira ANTES de leer el cuerpo y antes de NocoDB. Sin ella, con otra (la de la entrada incluida) o con la variable vacía: 401.
+            # La llave de Mercadeo se mira ANTES de leer el cuerpo y antes de la base. Sin ella, con otra (la de la entrada incluida) o con la variable vacía: 401.
             if not lucy_llave_valida(self.headers.get("X-Personas-Mercadeo-Llave"), LLAVE_PERSONAS_MERCADEO):
                 return self._enviar(401, ERROR_LLAVE)
             codigo, cuerpo = MERCADEO_RUTAS[ruta](self._pedido())
@@ -776,7 +769,7 @@ class Manejador(BaseHTTPRequestHandler):
         return self._portal_escritura(ruta, nombre, tipo, exige_identidad, grupos)
 
     def _portal_escritura(self, ruta, nombre, tipo, exige_identidad, grupos):
-        """Una escritura del portal. Mismo orden que las lecturas: la llave se mira ANTES de leer el cuerpo y antes de NocoDB; con la
+        """Una escritura del portal. Mismo orden que las lecturas: la llave se mira ANTES de leer el cuerpo y antes de la base; con la
         llave bien, la identidad debe venir (quien no vacío, tipo igual al de la ruta). Solo entonces se lee el cuerpo y se escribe.
         `quien` sale SIEMPRE de la cabecera: el `quien` del cuerpo no se mira (`personas_portal_escritura.responder`)."""
         if not lucy_llave_valida(self.headers.get("X-Personas-Portal-Llave"), LLAVE_PERSONAS_PORTAL):
@@ -791,7 +784,7 @@ class Manejador(BaseHTTPRequestHandler):
         return self._enviar(codigo, cuerpo)
 
     def _portal_lectura(self, nombre, tipo, exige_identidad, grupos, consulta):
-        """Una lectura del portal. La llave se mira ANTES que la identidad y que NocoDB. Con la llave bien, la identidad debe venir
+        """Una lectura del portal. La llave se mira ANTES que la identidad y que la base. Con la llave bien, la identidad debe venir
         (quien no vacío y tipo igual al de la ruta). Después, `personas_portal_lectura.responder` (con los errores de la App)."""
         if not lucy_llave_valida(self.headers.get("X-Personas-Portal-Llave"), LLAVE_PERSONAS_PORTAL):
             return self._enviar(401, ERROR_LLAVE)
@@ -807,7 +800,7 @@ class Manejador(BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         ruta = url.path
         if ruta == SALUD_RUTA:
-            # Verifica que el proceso vive. Sin llave y sin NocoDB: no lee ni escribe nada.
+            # Verifica que el proceso vive. Sin llave y sin la base: no lee ni escribe nada.
             return self._enviar(200, {"ok": True})
         # La consulta se lee como la App (`Handler.parse`): `dict(parse_qsl(...))`, sin los valores vacíos.
         consulta = dict(urllib.parse.parse_qsl(url.query))

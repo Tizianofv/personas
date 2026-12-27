@@ -6,8 +6,7 @@
 
 Cada escenario arranca un proceso nuevo y un doble de NocoDB nuevo (`tests/doble_escrituras.py`) con su bandeja de prueba
 (`T_BANDEJA_ENTRADA`, con las filas que el escenario necesita). `escenarios_entrada.ejecutar` devuelve, por paso, el código, la
-respuesta y los pedidos que llegaron al doble en ese paso, y los pedidos que el doble no conoce (`errores`). La foto la saca
-`tools/generar_entrada_de_la_app.py` del lado `app`; la prueba `tests/test_entrada.py` la repite en el lado `programa`.
+respuesta y los pedidos que llegaron al doble en ese paso, y los pedidos que el doble no conoce (`errores`). La foto es lo que contestaba la App; la prueba `tests/test_entrada.py` la repite en el lado `programa`.
 
 Valores de prueba (no son secretos). Sin cabeceras de llave en ningún registro.
 """

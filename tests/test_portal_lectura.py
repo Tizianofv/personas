@@ -4,8 +4,7 @@ buscador `GET /api/personas` y `GET /api/persona-instrumentos`) y la de Google (
 que la App contesta solo al PIN de administración; la llamada a Google es el doble de `tests/doble_google.py`). Pruebas de la llave, la
 identidad y las respuestas.
 
-La foto de referencia es `contrato/portal_lectura.json`, sacada de la App de registro en `594ec12` por
-`tools/generar_portal_de_la_app.py`: `rutas_de_la_app` (las GET del portal, leídas con AST de `portal_personas_get`),
+La foto de referencia es `contrato/portal_lectura.json`, sacada de la App de registro en `594ec12`, cuando la App las servía: `rutas_de_la_app` (las GET del portal, leídas con AST de `portal_personas_get`),
 `rutas_de_sesion_de_la_app` (las GET de tipo C, comprobadas con AST bajo la puerta de `do_GET`) y `pedidos` (una respuesta de la App por
 pedido, con su consulta). Casi todas son 200; los errores son 404 («no_existe»), 502 (caídas del portal) y 500 (caídas de las de sesión,
 que la App contesta así en `do_GET`); cada caída va en su propio doble (`caidas`).
@@ -15,7 +14,7 @@ una identidad usan el tipo de la ruta del pedido, no uno fijo; las que miran el 
 
 Pruebas (las de llave e identidad recorren TODA la tabla `servidor.PORTAL_LECTURA`, no una lista tecleada):
   CP2  la tabla y la foto cubren lo mismo: cada entrada de la tabla tiene un pedido de la foto que casa con ella, y cada pedido
-       casa con una entrada. C2: cada pedido de la foto da el código que fija `generador.RUTAS`; las caídas dan el de su tipo (502 en
+       casa con una entrada. C2: cada pedido de la foto da el código que fija `escenarios.RUTAS`; las caídas dan el de su tipo (502 en
        el portal, 500 en las de sesión, 503 en la de Google).
   C3   las rutas de sesión de la foto (`rutas_de_sesion_de_la_app`) están en la tabla con tipo «C»; las del portal, con tipo «A»; las de
        `rutas_de_tipo_d_de_la_app`, con tipo «D», y cada entrada de tipo «D» de la tabla sale de esa lista.
@@ -40,12 +39,12 @@ Pruebas (las de llave e identidad recorren TODA la tabla `servidor.PORTAL_LECTUR
 Lo que NO ve (declarado):
   - La puerta de sesión de la App (`portal_personas`: 401 sin sesión, 403 sin permiso). El programa no la tiene.
   - La puerta de administración de la ruta de Google (`veredicto().entra`: 401; `veredicto().es_admin`: 403). La App la mira antes de
-    reenviar; el programa no la tiene, y la foto la da por buena en su driver (`DRIVER_D`).
+    reenviar; el programa no la tiene, y la foto la da por buena.
   - Google real: el doble sustituye solo la llamada HTTP (`PEDIR_GOOGLE`). Las credenciales reales y la respuesta real de Google no se
     prueban aquí; la foto tampoco (ver `doble_google.py`, «Lo que NO imita»).
   - Que la App reenvíe la llave y la identidad: eso es de la App; aquí solo se prueba lo que el programa hace con lo que recibe.
   - La respuesta de `portal_unir_revisar` no es la de la App: se sacó de este programa al quitar `Maestro Clientes` e `inscripciones` (25-dic-2026).
-  - Si alguien cambia un cuerpo de la foto, P2 sigue verde mientras servidor y foto coincidan. Quien rehace la foto lo hace desde la App (`tools/generar_portal_de_la_app.py`).
+  - Si alguien cambia un cuerpo de la foto, P2 sigue verde mientras servidor y foto coincidan.
   - Los 400 de validación de la lista (orden, col, desde, limite, ver) y de unir (otra): el código está copiado de la App, pero
     ningún pedido de la foto es un 400 (C2), así que no hay prueba contra la App para esas ramas. Declarado.
   - La rama «resueltos» de por-resolver y la unión de fichas dentro de la ficha (`T_UNIONES_PERSONAS` no se configura en la foto):
@@ -75,8 +74,7 @@ sys.path.insert(0, str(RAIZ))
 
 import doble_nocodb as doble_mod  # noqa: E402
 import test_contrato_rutas as ctr  # noqa: E402  (su `_arrancar` y `_parar`: el mismo arranque que las pruebas de lectura)
-sys.path.insert(0, str(RAIZ / "tools"))
-import generar_portal_de_la_app as generador  # noqa: E402  (la fuente de los escenarios de la foto y de su entorno, `ENTORNO_FOTO`)
+import escenarios_portal_lectura as escenarios  # noqa: E402  (los pedidos de la foto y su entorno)
 import doble_google  # noqa: E402  (el doble de la llamada a Google de la parte 8)
 import google_contactos  # noqa: E402  (las variables y las claves del conteo, las del programa)
 from sin_antes import sin_antes  # noqa: E402
@@ -129,7 +127,7 @@ def _entorno_comun():
         "PERSONAS_REGISTRO_ESCRITURA_LLAVE": LLAVE_ESCRITURA,
         "NOCODB_T_PERSONAS_QUITADAS": doble_mod.T_QUITADAS,
         "NOCODB_T_BANDEJA_PERSONAS": doble_mod.T_BANDEJA,
-    }, **generador.ENTORNO_FOTO)     # las tablas de envíos y de uniones de «borrar/revisar»: las mismas que en la foto
+    }, **escenarios.ENTORNO_FOTO)     # las tablas de envíos y de uniones de «borrar/revisar»: las mismas que en la foto
 
 
 def _tabla():
@@ -206,13 +204,13 @@ class ElPortalDeLectura(unittest.TestCase):
             self.assertIsNotNone(self.ejemplos[patron], "entrada de la tabla sin pedido de la foto: %s" % patron)
         for pedido in self.foto["pedidos"]:
             self.assertTrue(any(re.fullmatch(p, pedido["ruta"]) for p in tabla), "pedido de la foto sin entrada: %s" % pedido["ruta"])
-        # C2: cada pedido da el código que fija el generador (`RUTAS`, el quinto campo). Además, una caída de NocoDB da el código de su
+        # C2: cada pedido da el código que fija `escenarios` (`RUTAS`, el quinto campo). Además, una caída de NocoDB da el código de su
         # tipo (502 en el portal, 500 en las de sesión, como la App en `do_GET`, 503 en la de Google, como su `except Exception`), y la
         # ficha que no existe, 404. Cada caída va en su propio doble.
-        esperados = {nombre: esperado for nombre, _ruta, _consulta, _caidas, esperado in generador.RUTAS}
+        esperados = {nombre: esperado for nombre, _ruta, _consulta, _caidas, esperado in escenarios.RUTAS}
         for pedido in self.foto["pedidos"]:
             with self.subTest(nombre=pedido["nombre"]):
-                self.assertEqual(pedido["status"], esperados[pedido["nombre"]], "C2: la foto no da lo que fija el generador")
+                self.assertEqual(pedido["status"], esperados[pedido["nombre"]], "C2: la foto no da lo que fija `escenarios.RUTAS`")
                 if pedido["caidas"]:
                     esperado = {"C": 500, "D": 503}.get(_tipo_del_pedido(pedido), 502)
                     self.assertEqual(pedido["status"], esperado, "C2: una caída de NocoDB da %s en esta ruta" % esperado)
@@ -484,7 +482,7 @@ class ElConteoDeGoogle(unittest.TestCase):
         self.assertTrue(self.pedidos_d, "la foto no tiene pedidos de tipo D")
         for pedido in self.pedidos_d:
             with self.subTest(nombre=pedido["nombre"]):
-                escenario = generador.ESCENARIO_GOOGLE.get(pedido["nombre"], "ok")
+                escenario = escenarios.ESCENARIO_GOOGLE.get(pedido["nombre"], "ok")
                 proceso, puerto, doble = _arrancar_google(escenario, caidas=tuple(pedido["caidas"]))
                 try:
                     codigo, cuerpo = _pedir(puerto, _url(pedido), _cabeceras(tipo="D"))

@@ -40,7 +40,7 @@ Pruebas:
   (K1, K1b, K3, I1, H1, H2, Q1). Lo que la unión escribe lo prueban `test_union_*` y `test_ficha_union_pg`.
 
   Parte 7 (check-in, tipo C): `crear_checkin` (POST /api/personas) y `editar_checkin` (PATCH /api/personas/<id>, tabla
-  `PORTAL_ESCRITURA_PATCH`) entran en TODAS las pruebas por `servidor.escrituras_del_portal()`, con el tipo de su fila. Ninguna lleva
+  `PORTAL_ESCRITURA_PATCH`) entran en TODAS las pruebas por `escrituras_del_portal()`, con el tipo de su fila. Ninguna lleva
   `quien` (la App no lo escribe).
 
 Lo que NO ve (declarado):
@@ -91,6 +91,13 @@ RUTA_REGISTRO_LECTURA = "/api/servicio/personas/buscar"
 AVISO_DE_PRUEBA = "aviso-" + "d" * 40        # formato válido de aviso (no existe en el doble): va en las tres de unión para la Q1
 
 
+def escrituras_del_portal():
+    """Todas las escrituras que el programa sirve, como `(verbo, patron, (nombre, tipo, exige_identidad))`: primero las POST de
+    `PORTAL_ESCRITURA` y después las PATCH de `PORTAL_ESCRITURA_PATCH`. Las pruebas recorren ESTA lista, no una tecleada."""
+    return ([("POST", patron, valor) for patron, valor in servidor.PORTAL_ESCRITURA.items()]
+            + [("PATCH", patron, valor) for patron, valor in servidor.PORTAL_ESCRITURA_PATCH.items()])
+
+
 def muestra(patron):
     """Una ruta concreta que casa con el patrón de la tabla (el número de la ficha, 2). Sin regex: el patrón es el texto."""
     return patron.replace(r"(\d{1,9})", "2").replace(r"(\d+)", "2")
@@ -126,7 +133,7 @@ def _tipo_pedido(tipo_de_la_fila, tipo):
 def _pasos_de_la_tabla(llave="portal", quien=QUIEN, tipo="fila", cuerpo=None):
     """Un paso por cada escritura que el programa sirve (POST y PATCH), con SU verbo y el tipo de su fila."""
     pasos = []
-    for verbo, patron, (nombre, tipo_de_la_fila, _exige) in servidor.escrituras_del_portal():
+    for verbo, patron, (nombre, tipo_de_la_fila, _exige) in escrituras_del_portal():
         pasos.append({"ruta": muestra(patron), "metodo": verbo, "llave": llave, "quien": quien,
                       "tipo": _tipo_pedido(tipo_de_la_fila, tipo), "cuerpo": cuerpo if cuerpo is not None else cuerpo_de(nombre)})
     return pasos
@@ -207,7 +214,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     def test_K1c_sin_llave_un_cuerpo_que_no_es_json_da_401_no_400(self):
         pasos = [{"ruta": muestra(p), "metodo": v, "llave": None, "quien": QUIEN, "tipo": tipo_fila, "crudo": "no es json"}
-                 for v, p, (_nombre, tipo_fila, _exige) in servidor.escrituras_del_portal()]
+                 for v, p, (_nombre, tipo_fila, _exige) in escrituras_del_portal()]
         real, _ = _correr(pasos)
         for r in real:
             with self.subTest(ruta=r["ruta"]):
@@ -224,7 +231,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     def test_K3_sin_llave_y_sin_identidad_da_401_antes_que_400(self):
         pasos = []
-        for verbo, patron, (nombre, _tipo, _exige) in servidor.escrituras_del_portal():
+        for verbo, patron, (nombre, _tipo, _exige) in escrituras_del_portal():
             pasos.append({"ruta": muestra(patron), "metodo": verbo, "llave": None, "quien": None, "tipo": None,
                           "cuerpo": cuerpo_de(nombre)})
         real, errores = _correr(pasos)
@@ -374,7 +381,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
 
     def test_H1_hermanos_con_llave_e_identidad_bien_llegan_a_la_logica(self):
         real, _ = _correr(_pasos_de_la_tabla())
-        self.assertEqual(len(real), len(servidor.escrituras_del_portal()))
+        self.assertEqual(len(real), len(escrituras_del_portal()))
         for r in real:
             with self.subTest(ruta=r["ruta"]):
                 self.assertNotEqual(r["status"], 401)
@@ -430,7 +437,7 @@ class EscriturasDelPortalEnElPrograma(unittest.TestCase):
         for p in parches:
             p.start()
         try:
-            for _verbo, patron, (nombre, _tipo, _exige) in servidor.escrituras_del_portal():
+            for _verbo, patron, (nombre, _tipo, _exige) in escrituras_del_portal():
                 recibidos.clear()
                 cuerpo = dict(cuerpo_de(nombre), quien="Otra Persona")
                 ruta = muestra(patron)

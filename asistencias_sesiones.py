@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """LAS ASISTENCIAS DE PERSONAS POR SESIONES (cerrar-nocodb, P6; diseño aprobado 18-dic-2026: las asistencias son de Sesiones).
 
-Personas ya no escribe la tabla `asistencias` por NocoDB para crear: pide a Sesiones (la App de registro, `registro-cds`) por las
+Personas no escribe la tabla `asistencias`: pide a Sesiones (la App de registro, `registro-cds`) por las
 rutas que Sesiones publicó (commit `abcbc2aa`, `server.py` → `asistencias_servicio`):
 
   · `GET  /api/asistencias?persona_id=N`   cabecera `X-Personas-Lectura-Llave`   → 200 lista de `{Id, titulo, checkin_at,

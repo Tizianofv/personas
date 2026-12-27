@@ -8,7 +8,6 @@ Las escrituras de verdad son de `personas.py` (`recibir`). Este módulo arma lo 
 como en la App. Los nombres que la App toma de `server.py` y que viven en `personas.py` se enlazan aquí abajo, igual que
 hace la App al final de su `server.py`.
 """
-import re
 
 import personas
 
@@ -29,7 +28,7 @@ def campos_persona(datos, body):
     if "telefono" in datos:
         body["telefono"] = normalizar_telefono(datos.get("telefono"))   # → 18091234567 (wa_id)
     # El SEGUNDO teléfono y el SEGUNDO correo (parte 4 del diseño `registro-dueno-de-las-fichas`): el mismo trato que los
-    # principales. **Las dos columnas tienen que existir en NocoDB** (las crea la sala antes de desplegar): lo que la puerta
+    # principales. **Las dos columnas tienen que existir en la tabla** (las crea la sala antes de desplegar): lo que la puerta
     # lea o escriba de ellas falla si no están. La pantalla solo manda estas dos claves cuando tiene algo que decir de ellas
     # (`06-checkin.js`). Vaciar el segundo desde el check-in SÍ se puede: entonces llega vacío y se escribe `None`, igual que
     # el principal.
@@ -40,7 +39,7 @@ def campos_persona(datos, body):
     for campo in ("instagram", "email", "notas"):
         if campo in datos:
             body[campo] = (datos.get(campo) or "").strip() or None
-    # MultiSelect: NocoDB espera string separado por comas; vacío → null
+    # MultiSelect: se guarda como texto separado por comas; vacío → null
     for campo in ("instrumento", "genero"):
         if campo in datos:
             v = datos.get(campo)
@@ -51,7 +50,7 @@ def campos_persona(datos, body):
     # `proveedor` SOLO cuando hay algo que decir (al crear, marcada; al editar, si la casilla cambió respecto de lo que cargó) y SOLO
     # como booleano de verdad: `true` → «Si» (la única opción de la columna, tal cual), `false` → vacío. Cualquier otra forma
     # (`"false"`, `1`, `"Si"`, una lista, `null`) NO se interpreta: 400, sin escribir nada. Va en `body`, y `_dato_del_checkin` lo
-    # reparte a `otros` → la puerta (`recibir`): no hay otro camino hacia la columna. **La columna tiene que existir en NocoDB.**
+    # reparte a `otros` → la puerta (`recibir`): no hay otro camino hacia la columna. **La columna tiene que existir en la tabla.**
     if "proveedor" in datos:
         marca = datos.get("proveedor")
         if marca is True:
@@ -82,7 +81,7 @@ class PersonaRechazada(Exception):
 # no se guardó nada— la arma `respuesta_de_rechazo`, la misma que usan el portal «Personas» y la ficha del Aprendizaje). Buscar por
 # el número sirve siempre: el buscador del check-in compara dígitos del teléfono (`buscar_personas`), tenga nombre o no la ficha.
 CHECKIN_TELEFONO_QUE_HACER = "Búscala por ese número y regístrala a ella."
-# Y cuando no se pudo comprobar (NocoDB no contestó). Al crear, lo que de verdad funciona sin comprobar es crearla sin número (sin
+# Y cuando no se pudo comprobar (la base no contestó). Al crear, lo que de verdad funciona sin comprobar es crearla sin número (sin
 # teléfono no hay nada que comparar) y ponérselo después; al editar NO se puede decir eso (dejar el campo vacío borraría el número
 # que tiene), así que solo se dice que se reintente: guardar sin cambiar el número tampoco compara, pero eso no lo decide quien lee.
 CHECKIN_SI_NO_SE_PUDO_CREAR = "Inténtalo otra vez en un momento; si hay gente esperando, créala sin número y se lo pones después."
@@ -157,7 +156,7 @@ def editar_persona(persona_id, datos):
     # 🔴 Desde el 8-oct-2026 el check-in escribe por la PUERTA (`recibir`), la misma que el portal y la ficha del Aprendizaje: ella compara un
     # teléfono o un correo NUEVO con TODAS las fichas, con el MISMO candado desde la comprobación hasta el `PATCH` (Tiziano, 7-oct-2026:
     # «9)Si»), y es quien escribe. Vaciar el teléfono o el correo no se comprueba (no se decidió). FRONTERA: el candado es del proceso (un
-    # solo `python3 server.py`); no cubre a Natalia ni a quien escriba en NocoDB directo.
+    # solo `python3 server.py`); no cubre a Natalia ni a quien escriba en la base directo.
     res = recibir(_dato_del_checkin(body, persona_id))
     rechazo = _rechazo_del_checkin(res, "No se guardó nada.", CHECKIN_SI_NO_SE_PUDO_EDITAR)
     if rechazo:

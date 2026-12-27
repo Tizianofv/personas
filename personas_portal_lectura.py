@@ -15,7 +15,7 @@ No se escriben logs (la App imprime el tipo de error; aquí no, para no sacar da
 
 Parte 3c (pantallas, «Qué habría hecho»): `entrada/cuadro` está aquí (`personas_cuadro.cuadro_de_la_entrada`, un port del cuadro de la App
 que lee la bandeja de Personas). `borrar/revisar` sí está (parte 5): la App
-lo contesta con 502 si NocoDB falla al leer la ficha (el 404 de «ficha» es solo para `ficha`, como en la App: su `m` es la ficha).
+lo contesta con 502 si la base falla al leer la ficha (el 404 de «ficha» es solo para `ficha`, como en la App: su `m` es la ficha).
 
 Parte 6 (tipo C): `buscar` (`GET /api/personas?q=`) e `instrumentos` (`GET /api/persona-instrumentos`). No son del portal: la App las
 contesta en `do_GET`, bajo `autorizado()`, y su error no pasa por `portal_personas_get`. Su error es el de `do_GET` de la App: 500 con
@@ -105,7 +105,7 @@ def _borrar_revisar(grupos, consulta):
 def _buscar(grupos, consulta):
     """`GET /api/personas?q=` (tipo C): el buscador del check-in y de los selectores. Igual que la App con la bandera
     `PROGRAMA_REGISTRO_LECTURAS_PERSONAS` APAGADA (su `do_GET`, línea 16226 en 594ec12): con menos de 2 caracteres (ya recortados)
-    contesta `[]` sin leer NocoDB; si no, `personas.buscar_personas`, la función que la App llama en esa ruta. Con la bandera ENCENDIDA
+    contesta `[]` sin leer la base; si no, `personas.buscar_personas`, la función que la App llama en esa ruta. Con la bandera ENCENDIDA
     la App va por `buscar_de_personas` (el servicio de Personas por red); este programa no lo replica: sirve el camino de bandera apagada."""
     busq = (consulta.get("q") or "").strip()
     if len(busq) < 2:

@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Los escenarios de las escrituras de Registro en Personas, y cómo se corren. Lo usan DOS cosas, con la misma lista:
-  · `tools/generar_escrituras_de_la_app.py`: corre la App de registro (copia `git archive 0b48b5d`) contra el doble y guarda lo que
-    contesta y lo que el doble recibe, en `contrato_dorado/escrituras.json`;
-  · `tests/test_escrituras_rutas.py`: corre `servidor.py` del repo contra el mismo doble y compara con ese archivo.
+"""Los escenarios de las escrituras de Registro en Personas, y cómo se corren. `tests/test_escrituras_rutas.py` corre `servidor.py` contra el doble y compara con
+`contrato_dorado/escrituras.json`, que es lo que contestaba la App de registro (`0b48b5d`) a estos mismos pedidos.
 
 Cada escenario arranca un proceso nuevo (App o repo) y un doble nuevo, y corre sus pasos en orden. Un paso es un pedido HTTP
 con una cabecera de llave, cuyo valor se nombra con un SÍMBOLO (`escritura`, `lectura_mercadeo`, `lectura_registro`, `vacia`,

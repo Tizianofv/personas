@@ -4,7 +4,7 @@
 Las llama Mercadeo, cuando pase al programa aparte, con la llave `PERSONAS_LECTURA_LLAVE` (cabecera `X-Personas-Lectura-Llave`,
 permiso `lee_personas_mercadeo`). En P2 nadie las llama todavía.
 
-Rutas (todas de SOLO LECTURA: ninguna escribe, ninguna pasa un `PATCH`, `POST` o `DELETE` a NocoDB):
+Rutas (todas de SOLO LECTURA: ninguna escribe, ninguna pasa un `PATCH`, `POST` o `DELETE` a la base):
   POST /api/servicio/personas/identidad   {"identidad": "<teléfono o ID de WhatsApp>"}  → clave, número y fichas de ESA identidad
   POST /api/servicio/personas/fichas      {}                                             → TODA la tabla de fichas, sin filtrar
   POST /api/servicio/personas/pagina      {q, orden, desde, limite, ver, col}           → una página de la lista (`portal_personas_pagina`)
@@ -21,7 +21,7 @@ Cada función devuelve `(codigo, cuerpo)`. `s` es el módulo `server`: se le pid
 puerta `mercadeo_personas.Puerta`, para que lo que una prueba reemplaza en `server` lo vea la ruta.
 
 Qué sale por cada una (campos exactos):
-  · fichas: todas las columnas que NocoDB devuelve para `personas` sin `fields`, MENOS las de la marca de equipo
+  · fichas: todas las columnas que la puerta de datos devuelve para `personas` sin `fields`, MENOS las de la marca de equipo
     (`personas.sin_columnas_del_equipo`; desde la pieza 1 del equipo, 3-dic-2026, esas columnas existen y no salen aquí), leídas con el
     lector ESTRICTO de Personas (`personas._anotaciones_leer_tabla`, el que usan leads y embudo). Salen TODAS las filas, también las
     unidas y las guardadas (`quitada_el`): el filtro se queda en cada consumidor.
@@ -36,14 +36,14 @@ Qué sale por cada una (campos exactos):
 
 Errores de lectura: `identidad`, `fichas`, `anotaciones` y `pagina` contestan 502 con `ERROR_FIJO_LECTURA` cuando el lector estricto no puede
 dar la tabla COMPLETA (respuesta sin `pageInfo`, total que no cuadra o que no es entero, fila ilegible, páginas que no terminan, error de
-NocoDB): nunca 200 con una lista corta. `pagina` lee también `asistencias` con el lector ESTRICTO (`_portal_leer_asistencias_estricta`):
+la base): nunca 200 con una lista corta. `pagina` lee también `asistencias` con el lector ESTRICTO (`_portal_leer_asistencias_estricta`):
 las da Sesiones en una sola respuesta (P7); si Sesiones no contesta, corta, da 503 o 401, o no manda una lista de filas, el lector levanta
 `PortalNoCargo` y la ruta contesta 502 con el mismo mensaje fijo; nunca 200 con `actividad_vieja` ni con una lista vacía. El lector laxo de
 asistencias (`_portal_leer_asistencias`) es el de la lista de producción y de la ficha abierta, y esta ruta no lo usa.
 
 `where` de anotaciones: lista de tripletas `[campo, operador, valor]`, unidas con `~and`. El campo es un identificador; el operador
 es uno de `OPERADORES`; el valor es texto de hasta `VALOR_MAX` caracteres SIN `(`, `)`, `,` ni `~` (esos caracteres romperían la
-sintaxis de NocoDB). Cualquier otra forma es 400 sin leer nada.
+sintaxis `(campo,op,valor)`). Cualquier otra forma es 400 sin leer nada.
 """
 import re
 
@@ -91,7 +91,7 @@ def identidad(s, cuerpo):
             ids = [f.get("Id") for f in personas._anotaciones_leer_tabla(s.T_PERSONAS, "Id,telefono,quitada_el") if casa(f)]
             if ids:
                 fichas = [personas.sin_columnas_del_equipo(f) for f in personas.fichas_por_numero(ids) if casa(f)]
-    except Exception:                                    # noqa: BLE001 — el texto del error no sale (puede traer datos de NocoDB)
+    except Exception:                                    # noqa: BLE001 — el texto del error no sale (puede traer datos de la base)
         return 502, dict(ERROR_FIJO_LECTURA)
     return 200, {"clave": clave, "numero": numero, "fichas": fichas}
 
@@ -141,7 +141,7 @@ def opciones(s, cuerpo):
 
     200 {"campos": {"<columna>": {"varias": true|false, "opciones": ["…", …]}, …}}. Los campos salen del esquema de Personas
     (`esquema_personas.json`, por `_opciones_select`): todo `SingleSelect` y `MultiSelect`, sin lista escrita aquí. No lee la base ni
-    NocoDB. Si no se puede dar completo (ningún campo de selección, o uno sin opciones): 502 con `ERROR_FIJO_LECTURA`; nunca 200 con
+    la base. Si no se puede dar completo (ningún campo de selección, o uno sin opciones): 502 con `ERROR_FIJO_LECTURA`; nunca 200 con
     un mapa o una lista vacía. `equipo_perfiles` sale con la lista del esquema, pero Personas no valida ese campo contra ella
     (`base.normalizar_perfil`). Otro cuerpo: 400."""
     if cuerpo != {}:
@@ -166,8 +166,8 @@ def columnas(s, cuerpo):
     """POST /api/servicio/personas/columnas con `{}`: TODAS las columnas de la ficha con su tipo.
 
     200 {"columnas": [{"nombre": "<columna>", "tipo": "<tipo>"}, …]}, en el orden del esquema de Personas (`esquema_personas.json`, por
-    `_opciones_select`). `nombre` es el título y `tipo` el `uidt` con el nombre que daba NocoDB (`PhoneNumber`, `MultiSelect`…). No lee
-    la base ni NocoDB. Las opciones de los campos de selección las da `opciones`. Si no se puede dar completo (ninguna columna, una sin
+    `_opciones_select`). `nombre` es el título y `tipo` el `uidt` del esquema (`PhoneNumber`, `MultiSelect`…). No lee
+    la base. Las opciones de los campos de selección las da `opciones`. Si no se puede dar completo (ninguna columna, una sin
     nombre o sin tipo, o un nombre repetido): 502 con `ERROR_FIJO_LECTURA`; nunca 200 con una lista a medias. Otro cuerpo: 400."""
     if cuerpo != {}:
         return 400, {"ok": False, "error": "El pedido de columnas es {}."}

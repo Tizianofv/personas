@@ -24,9 +24,9 @@ Las pantallas (`pagina/`) llaman a `/ui/api/portal-personas…`, que es la MISMA
 y `personas_portal_escritura`) detrás de la cookie en vez de la llave del portal. Solo las rutas de `UI_LECTURAS` y `UI_ESCRITURAS`;
 las demás (por resolver, qué habría hecho…) todavía no existen aquí: 404, no una puerta a medias. Pieza 3: «Nueva persona» (`nueva` y `crear`). Pieza 2: unir (revisar, unir,
 terminar, deshacer), borrar (revisar, borrar, devolver) y Borradas. Borrar, devolver y revisar el borrado piden además el permiso
-`borrar_fichas` de la cookie (403 antes de leer el cuerpo y antes de NocoDB), igual que la App. Las escrituras piden además la
+`borrar_fichas` de la cookie (403 antes de leer el cuerpo y antes de la base), igual que la App. Las escrituras piden además la
 cabecera `X-Personas-Ui: 1` (un formulario de otro sitio no puede ponerla sin permiso del navegador) y firman con `nombre` de la cookie,
-nunca con el `quien` del cuerpo. `GET /ui/api/yo` dice qué permisos trae la cookie (sin NocoDB), para que la pantalla no ofrezca lo
+nunca con el `quien` del cuerpo. `GET /ui/api/yo` dice qué permisos trae la cookie (sin la base), para que la pantalla no ofrezca lo
 que el servidor va a negar.
 
 Variables (solo nombres): CREDENCIALES_CANJE_URL, CREDENCIALES_LLAVE_SERVICIO (la llave del canje), PERSONAS_LLAVE_SESION (la que firma
@@ -115,7 +115,7 @@ UI_LECTURAS = ("lista", "ficha", "nueva", "por_resolver", "unir_revisar", "borra
 UI_ESCRITURAS = ("crear", "editar", "permiso", "resolver", "reabrir", "unir", "continuar", "deshacer", "borrar", "devolver")
 # Lo que además pide la casilla `borrar_fichas` de la cookie (la App lo pide igual antes de reenviar): 403 si no la trae.
 UI_PIDEN_BORRAR = ("borrar", "devolver", "borrar_revisar")
-UI_YO = UI_PREFIJO + "/api/yo"     # quién y con qué permisos: solo lo que trae la cookie, sin NocoDB
+UI_YO = UI_PREFIJO + "/api/yo"     # quién y con qué permisos: solo lo que trae la cookie, sin la base
 PERMISO_BORRAR = "borrar_fichas"
 
 

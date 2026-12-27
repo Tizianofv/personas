@@ -10,7 +10,7 @@ las funciones de la App y las corre con las mismas filas: si dan otra cosa, la p
 Contestación (`cuadro_de_la_entrada` devuelve `(código, cuerpo)`):
   - sin bandeja (`base.T_BANDEJA_PERSONAS` vacío): 503 `CUADRO_SIN_BANDEJA`, sin leer nada;
   - la bandeja no confirma que leyó toda la lista (`_EntradaSinConfirmar`): 503 `CUADRO_SIN_CONFIRMAR`, sin conteo inventado;
-  - cualquier otro fallo de NocoDB: 502 `CUADRO_BANDEJA_CAIDA`;
+  - cualquier otro fallo al leer: 502 `CUADRO_BANDEJA_CAIDA`;
   - 200 con `total`, `personas`, `completo`, `renglones` y `por_resolver`.
 No escribe nada. No escribe logs (la App imprime el tipo del fallo; aquí no, para no sacar datos de clientes).
 """

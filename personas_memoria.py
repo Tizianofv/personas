@@ -7,14 +7,14 @@ Cuerpo: `{"id": <Id de la ficha>, "base": {campo: lo que decía al leer}, "cambi
 `MEMORIA_CAMPOS` (los 12 que no son de identidad de la memoria de Natalia). Identidad (`nombre`, `email`, `nombre_whatsapp`) NO va
 por aquí: va por la entrada (P5a/P5b). El `quien` lo pone la cabecera; el del cuerpo no se lee.
 
-La llave y la identidad las mira `servidor.py` ANTES de leer el cuerpo y antes de NocoDB. Este módulo solo pasa el pedido al motor.
+La llave y la identidad las mira `servidor.py` ANTES de leer el cuerpo y antes de la base. Este módulo solo pasa el pedido al motor.
 """
 import personas
 
-# Los 15 campos de la memoria de Natalia (`natalia/natalia/agent/memoria.py`, `CAMPOS`) menos los 3 de identidad. Lo saca
-# `tools/generar_memoria_de_la_app.py` de ese archivo y lo guarda en `contrato_dorado/memoria.json` (`campos_natalia`); la prueba M2
+# Los 15 campos de la memoria de Natalia (`natalia/natalia/agent/memoria.py`, `CAMPOS`) menos los 3 de identidad. La foto
+# de esa lista está en `contrato_dorado/memoria.json` (`campos_natalia`); la prueba M2
 # compara esta lista con esa foto (solo con la foto: la prueba no abre `natalia/`). Un campo nuevo en Natalia NO pone roja la
-# prueba: hasta regenerar la foto con `tools/generar_memoria_de_la_app.py`, la ruta lo rechaza con 400 `campos_rechazados`, sin escribir.
+# prueba: hasta agregarlo aquí y en la foto, la ruta lo rechaza con 400 `campos_rechazados`, sin escribir.
 MEMORIA_CAMPOS = {
     "instagram": personas.PORTAL_EDITABLES["instagram"],
     "instrumento": personas.PORTAL_EDITABLES["instrumento"],

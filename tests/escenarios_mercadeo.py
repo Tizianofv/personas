@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Los escenarios de MERCADEO hacia PERSONAS (P7): la baja y la foto. Los usan DOS cosas:
-  · `tools/generar_mercadeo_de_la_app.py`: corre la App de registro (`8c9d21a`, copia `git archive`) con sus `Handler.mercadeo_baja` y
-    `Handler.mercadeo_foto` contra el doble, y guarda lo que contesta y lo que el doble recibe (`contrato_dorado/mercadeo.json`);
-  · `tests/test_mercadeo_servicio.py`: corre `servidor.py` del repo contra el mismo doble y compara paso a paso con esa foto.
+"""Los escenarios de MERCADEO hacia PERSONAS (P7): la baja y la foto. `tests/test_mercadeo_servicio.py` corre `servidor.py` contra el doble y compara
+paso a paso con `contrato_dorado/mercadeo.json`: lo que contestaba la App de registro (`8c9d21a`) a estos mismos pedidos.
 
 Cada escenario arranca un proceso nuevo (App o repo) y un doble nuevo, y corre sus pasos en orden.
 Un paso es un POST a una de las dos rutas. Se nombra con un símbolo, no con la ruta: `@baja` y `@foto` (la ruta de cada lado va en

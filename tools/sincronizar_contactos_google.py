@@ -28,7 +28,7 @@ import personas  # noqa: E402
 
 def main():
     # SOLO CUENTA (decisión de la sala): la copia del entorno que recibe `sincronizar` fuerza `contar`, aunque
-    # `CONTACTOS_GOOGLE_MODO` valga `escribir`. Así este guion no llega a ninguna escritura de NocoDB ni de Google.
+    # `CONTACTOS_GOOGLE_MODO` valga `escribir`. Así este guion no llega a ninguna escritura de la base ni de Google.
     entorno = dict(os.environ)
     entorno[google_contactos.VARIABLE_MODO] = "contar"
     try:

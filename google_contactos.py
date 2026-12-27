@@ -407,10 +407,6 @@ def dato_de_contacto(c, indices=None):
     return d
 
 
-def _vacia(celda):
-    return str(celda or "").strip() == ""
-
-
 def _clave_telefono(celda):
     """La clave con que una casilla de la ficha casa con un teléfono de Google, o `None` si no se puede enviar. Es la misma
     regla que `personas._celda_es_el_numero`, en forma de clave: con forma de teléfono (`personas._telefono_de_ficha`), el

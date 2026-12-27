@@ -56,7 +56,7 @@ _RE_BSUID = re.compile(r"\A[A-Z]{2}\.[A-Za-z0-9]{1,128}\Z")
 _RE_IDENTIDAD_DE_CANAL = re.compile(r"\A(ig|fb):[0-9]{1,64}\Z")
 _RE_EMAIL = re.compile(r"^[^@\s]+@[^@\s.]+\.[^@\s]+$")
 ZONA = os.getenv("TZ", "America/Santo_Domingo")
-TABLA_BANDEJA = "bandeja_personas"          # la tabla propia de la bandeja (la misma que `base.T_BANDEJA_PERSONAS` en NocoDB)
+TABLA_BANDEJA = "bandeja_personas"          # la tabla propia de la bandeja (la misma que `base.T_BANDEJA_PERSONAS`)
 
 
 def es_bsuid(x):
@@ -145,7 +145,7 @@ def _columnas_visibles(cur):
 
 
 def _como_fila(visibles, valores):
-    """Una fila de la base como la daba NocoDB: títulos de NocoDB y valores de `_pg_valor`."""
+    """Una fila de la base como la da la puerta de datos: títulos del esquema y valores de `_pg_valor`."""
     return {_base._PG_COLUMNA_A_TITULO.get(c, c): _base.credito_leido(v) if c == "credito" else _base._pg_valor(v)
             for c, v in zip(visibles, valores)}
 
@@ -543,7 +543,7 @@ def _marcadas_por_correo(cur, correo, visibles):
 
 
 # La búsqueda de texto de la App de Natalia (`POST /api/servicio/personas/buscar-texto`, llave de LECTURA). Es la regla que hoy hace
-# `natalia/app_fichas.buscar` por NocoDB: `like` en seis campos, unidos con `~or`; `like` es ILIKE (sin quitar acentos) y `%` y `_`
+# `natalia/app_fichas.buscar` : `like` en seis campos, unidos con `~or`; `like` es ILIKE (sin quitar acentos) y `%` y `_`
 # del texto son comodines. Se toman las primeras 20 que casan (incluidas las marcadas y las quitadas, como hoy) y de esas se sacan
 # las marcadas: el mismo orden de sus pasos. El texto va como parámetro, nunca dentro del SQL.
 BUSCAR_TEXTO_CAMPOS = ("nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "instagram")
@@ -553,7 +553,7 @@ BUSCAR_TEXTO_LIMITE = 20
 
 def buscar_texto(cuerpo):
     """`{"q": "..."}` (3 caracteres o más, sin contar espacios de los extremos). Devuelve `{"personas": [...]}` con las mismas filas
-    que daba la lectura de NocoDB de la App, sin las columnas del equipo. Un error de la base sale 503, no una lista corta."""
+    que daba la lectura de la App, sin las columnas del equipo. Un error de la base sale 503, no una lista corta."""
     if not (isinstance(cuerpo, dict) and set(cuerpo) == {"q"} and isinstance(cuerpo["q"], str)):
         return 400, {"ok": False, "error": "el pedido es {\"q\": \"...\"}"}
     texto = cuerpo["q"].strip()
@@ -579,7 +579,7 @@ def buscar_texto(cuerpo):
 
 def leer_correo(cuerpo):
     """`POST /identidad` con `{"correo": "..."}`: las fichas VIVAS cuyo correo es EXACTAMENTE ese (distingue mayúsculas y no
-    quita espacios), como el `eq` de NocoDB que usa `tools._fichas_con_ese_correo` de Natalia (su `where` es `(email,eq,C)`).
+    quita espacios), como el `eq` que usa `tools._fichas_con_ese_correo` de Natalia (su `where` es `(email,eq,C)`).
     Las unidas no salen (`sin_marcadas`).
     Con `{"correo": "...", "unidas": true}` la respuesta trae además `unidas`: las fichas MARCADAS con ese mismo correo (las que
     `correos_por_encargo._ficha_unida` necesita). Sin `unidas`, la respuesta es la de siempre, byte a byte."""

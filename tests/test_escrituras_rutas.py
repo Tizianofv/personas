@@ -16,8 +16,7 @@
   K4  sin llave, un cuerpo que no es JSON da 401 y no 400. No prueba el orden llave/cuerpo.
 
 Lo que NO ve (declarado): el doble no es NocoDB. No imita sus códigos de error ni sus textos: una operación que cae se simula
-con `caidas` (500 para esa operación). La foto es lo que contestaba la App; quien la rehace la saca de la App copiada
-(`tools/generar_escrituras_de_la_app.py`), no de este repo. Ningún pedido sale a NocoDB real: todo va al doble, en 127.0.0.1.
+con `caidas` (500 para esa operación). La foto es lo que contestaba la App. Ningún pedido sale a NocoDB real: todo va al doble, en 127.0.0.1.
 """
 import json
 import sys

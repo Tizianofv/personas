@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """LO QUE PERSONAS LEE DE LOS DUEÑOS, POR SUS RUTAS (P7 de «Personas sin NocoDB», diseño aprobado 18-dic-2026: cada programa
-lee lo suyo y los demás le piden al dueño; ningún dato de otro dueño se lee ya por NocoDB desde este módulo).
+lee lo suyo y los demás le piden al dueño; ningún dato de otro dueño se lee directo desde este módulo).
 
   · SESIONES (la App de registro): `POST /api/servicio/personas/sesiones`, cabecera `X-Personas-Lectura-Llave`
     (`base.PERSONAS_LECTURA_LLAVE`, la misma que abre `GET /api/asistencias?persona_id=`), cuerpo `{"telefonos": [...]}`

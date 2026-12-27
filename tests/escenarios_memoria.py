@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Los escenarios de la MEMORIA DE NATALIA hacia Personas (P8a-1): `POST /api/servicio/personas/memoria`. Los usan DOS cosas:
-  · `tools/generar_memoria_de_la_app.py`: corre la App de registro (`142d45f`, copia `git archive`) con su `editar` del portal (la
-    misma puerta, `editar_persona_portal`) contra el doble, con los pedidos de `DORADOS`, y guarda lo que contesta
-    (`contrato_dorado/memoria.json`);
-  · `tests/test_memoria_natalia.py`: corre `servidor.py` del repo contra el mismo doble y compara paso a paso con esa foto. Los
-    escenarios que la App no contesta igual (llave, identidad, campos fuera de la lista) son de la prueba, no de la foto.
+"""Los escenarios de la MEMORIA DE NATALIA hacia Personas (P8a-1): `POST /api/servicio/personas/memoria`. `tests/test_memoria_natalia.py` corre `servidor.py` contra el doble y compara
+paso a paso con `contrato_dorado/memoria.json`: lo que contestaba la App de registro (`142d45f`, `editar_persona_portal`) a los pedidos
+de `DORADOS`. Los escenarios que la App no contesta igual (llave, identidad, campos fuera de la lista) son de la prueba, no de la foto.
 
 Llave: cabecera `X-Personas-Natalia-Llave` (`PERSONAS_NATALIA_LLAVE`). Símbolos: `natalia` (la buena), `mala`, `vacia` (cabecera con texto
 vacío), `portal` (la llave de OTRO grupo), o `None` (sin cabecera). Identidad: cabecera `X-Personas-Natalia-Quien`; `None` = sin cabecera.

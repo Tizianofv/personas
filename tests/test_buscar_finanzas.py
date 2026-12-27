@@ -69,8 +69,9 @@ def rutas_del_servidor():
                  servidor.MEMORIA_RUTA, personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA,
                  personas_equipo.EQUIPO_BUSCAR_RUTA, personas_equipo.EQUIPO_ACCESO_RUTA):
         rutas.add(("POST", ruta))
-    for verbo, patron, _ in servidor.escrituras_del_portal():
-        rutas.add((verbo, _concreta(patron)))
+    for verbo, tabla in (("POST", servidor.PORTAL_ESCRITURA), ("PATCH", servidor.PORTAL_ESCRITURA_PATCH)):
+        for patron in tabla:
+            rutas.add((verbo, _concreta(patron)))
     for patron in servidor.APRENDIZAJE_ESCRITURA:
         rutas.add(("POST", _concreta(patron)))
     for patron in servidor.PORTAL_LECTURA:

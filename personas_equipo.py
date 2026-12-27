@@ -165,7 +165,7 @@ def _cuerpo_buscar_valido(cuerpo):
 def buscar(s, cuerpo):
     """`POST .../equipo/buscar`: las fichas que casan con `q` (la regla del buscador de Personas, `personas.buscar_en_fichas`), sin
     unidas ni guardadas aparte. Cada una trae solo `id, nombre, equipo, activo, perfiles`: ni teléfono, ni correo, ni notas.
-    `q` de menos de 2 letras: lista vacía y no se lee NocoDB. Si NocoDB no contesta: 502, nunca una lista vacía falsa."""
+    `q` de menos de 2 letras: lista vacía y no se lee la base. Si la base no contesta: 502, nunca una lista vacía falsa."""
     if not _cuerpo_buscar_valido(cuerpo):
         return 400, {"ok": False, "error": "El pedido de buscar es {\"q\": \"…\", \"limite\": 1 a %d}." % BUSCAR_LIMITE_MAX}
     q = cuerpo["q"].strip()

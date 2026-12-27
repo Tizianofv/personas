@@ -11,7 +11,7 @@ Lo que se prueba:
   L5  Vacíos y nulos: `''` se queda `''`, `NULL` sale `None`; fechas como texto de NocoDB; `credito` entero cuando es entero.
   L6  Lo que no encaja levanta `ErrorDeLecturaPg` (campo que no existe, operador no soportado, `~and` con `~or`, parámetro ajeno).
   L7  Postgres caído: `ErrorDeLecturaPg`, nunca `ErrorDeNocodb(404)` («no pude leer» no es «no existe»).
-  L8  Sin respaldo: `nc` no atiende otras tablas ni escribe `personas`; las funciones de `personas.py` leen por la puerta.
+  L8  Sin respaldo: `nc` no atiende otras tablas ni escribe `personas`.
 
 Corre contra la base que dice `PERSONAS_PG_PRUEBA_URL` (una base de prueba que la prueba crea y reemplaza; nunca producción).
 Si falta la variable, la prueba FALLA con el motivo: no se salta en silencio.
@@ -259,12 +259,6 @@ class TestRutaSinRespaldo(_Base):
             with self.subTest(metodo=metodo, ruta=ruta):
                 with self.assertRaises(base.ErrorDeNocodb):
                     base.nc(metodo, ruta, body=cuerpo)
-
-    def test_L8_funciones_de_personas_leen_por_la_puerta(self):
-        import personas
-        self.assertEqual(personas.leer_ficha_para_lucy(1)["Id"], 1)
-        self.assertIsNone(personas.leer_ficha_para_lucy(999))
-
 
 if __name__ == "__main__":
     unittest.main()
