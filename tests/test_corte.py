@@ -59,7 +59,8 @@ class Falso:
                 pass
 
             def do_POST(self):
-                pedido = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                largo = int(self.headers.get("Content-Length") or 0)        # un GET (una redirección seguida) llega sin cuerpo
+                pedido = json.loads(self.rfile.read(largo)) if largo else {"persona": 7}
                 dueno.llaves.append(self.headers.get("X-Credenciales-Llave"))
                 dueno.pedidos.append((self.path, pedido))
                 dueno.responde_en(self, pedido)
