@@ -14,11 +14,15 @@
   I10 Una ficha que solo tiene Instagram: texto, lista, búsqueda, ficha, unir y contactos de Google no se rompen ni salen vacíos.
   I11 La base caída: 503 y no se dice «guardado». La conexión cortada tras escribir sin confirmar: no queda nada a medias.
 """
+import sys
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
-import test_natalia_escritura as base_nat
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_natalia_escritura as base_nat  # noqa: E402
 from test_natalia_escritura import pn, personas, personas_lectura
 
 import base as s_base  # noqa: E402
