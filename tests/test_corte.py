@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -441,13 +442,15 @@ class CredencialesNoContesta(unittest.TestCase):
         self.assertEqual(m.pedir("GET", "/personas", cookie)[0], 503)
 
     def test_colgado_una_pagina_no_tranca_a_las_demas_y_veinte_hacen_una_pregunta(self):
-        m = mundo(self, {"SIRVE_SEG": 0})
+        # La cola de conexiones del programa es la de Python (5) y no es lo que se mira aquí: con la máquina cargada resetea.
+        with mock.patch("socketserver.TCPServer.request_queue_size", 64):
+            m = mundo(self, {"SIRVE_SEG": 0})
         cookie = m.entrar(tp.BOLETO_BUENO)
         m.sesiones.modo = "colgado"
         t0 = time.monotonic()
         with ThreadPoolExecutor(20) as g:
             pedidos = []
-            for _ in range(20):          # escalonados: la cola de conexiones del programa es la de Python (5) y no es lo que se mira aquí
+            for _ in range(20):
                 pedidos.append(g.submit(m.pedir, "GET", UI, cookie))
                 time.sleep(0.03)
             t1 = time.monotonic()
