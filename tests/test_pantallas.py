@@ -11,6 +11,7 @@ cookie que el programa pone al canjear: nada de la cookie se arma a mano salvo e
   E2  boleto que no sirve (desconocido, ya usado, vacío, sin `c`, Sesiones caído): 401 y SIN cookie. Boleto sin el permiso: 403 y SIN cookie.
   E3  sin cookie, con cookie de firma ajena o con cookie rota: la página manda a la entrada (302) o, sin su dirección, da 401 con el aviso y `/ui/api` da 401, con cero
       pedidos a NocoDB. La llave del portal NO abre `/ui/api` y la cookie NO abre las rutas del portal (`/api/portal-personas`).
+  (El corte al momento, con `/api/pase/vigente`, está en `test_corte.py`; el Sesiones falso de aquí también lo contesta.)
   E4  sin las dos variables: 503 en la entrada y en la página; con la de la llave de sesión vacía, también en `/ui/api`.
   E5  (en proceso) la cookie vencida y la que no trae el permiso no valen; el nombre de la firma pierde el «·».
   L1  la lista y la ficha por `/ui/api` dan EXACTAMENTE lo que da el portal con su llave (`/api/portal-personas`), y la lista respeta
@@ -74,6 +75,15 @@ class SesionesFalso:
             BOLETO_OTRO_MODULO: {"nivel": "total", "chat": 1, "tecnico_id": 9, "nombre": "Sin Personas", "permisos": ["mercadeo"]},
         }
         self.canjes = 0
+        self.cuerpos_de_canje = []
+        # `/api/pase/vigente`, como `credenciales_servicio.pase_vigente`: lo que hoy daría el canje de cada persona, su marca de cierre,
+        # y cómo contesta (`modo`: "" bien; "503", "404", "basura", "colgado", "cortado").
+        self.hoy = {}              # tecnico_id -> lo que dio su último canje; una prueba lo cambia o lo borra (persona de baja)
+        self.marcas = {}           # tecnico_id -> marca del último cierre de sus sesiones
+        self.vigentes = []         # los pedidos que llegaron
+        self.modo = ""
+        self.demora = 0
+        self.soltar = threading.Event()
         self.barra = None          # a dónde reenviar `POST /barra` (`tests/test_barra.py`); sin ello, 404: la barra sale sin lista
         dueno = self
 
@@ -104,12 +114,16 @@ class SesionesFalso:
                     except OSError:
                         pass
                     return
+                if self.path == "/api/pase/vigente":
+                    return self._vigente()
                 dueno.canjes += 1
                 largo = int(self.headers.get("Content-Length") or 0)
                 try:
-                    codigo = json.loads(self.rfile.read(largo)).get("codigo")
+                    pedido = json.loads(self.rfile.read(largo))
+                    codigo = pedido.get("codigo")
                 except ValueError:
-                    codigo = None
+                    pedido, codigo = None, None
+                dueno.cuerpos_de_canje.append(pedido)
                 if self.headers.get("X-Credenciales-Llave") != LLAVE_CANJE:      # el canje exige la llave de servicio, antes de leer el boleto
                     datos = json.dumps({"error": "no_autorizado"}).encode()
                     self.send_response(401)
@@ -119,6 +133,10 @@ class SesionesFalso:
                     self.wfile.write(datos)
                     return
                 b = dueno.boletos.pop(codigo, None) if isinstance(codigo, str) else None
+                if b is not None and "tecnico_id" in b:
+                    dueno.hoy[b["tecnico_id"]] = dict(b)
+                    if pedido.get("corte") is True:
+                        b = dict(b, corte=dueno.marcas.get(b["tecnico_id"], 0))
                 datos = json.dumps(b if b is not None else {"error": "no"}).encode()
                 self.send_response(200 if b is not None else 404)
                 self.send_header("Content-Type", "application/json")
@@ -126,11 +144,47 @@ class SesionesFalso:
                 self.end_headers()
                 self.wfile.write(datos)
 
+        def vigente(self):
+            largo = int(self.headers.get("Content-Length") or 0)
+            pedido = json.loads(self.rfile.read(largo))
+            llave = self.headers.get("X-Credenciales-Llave")
+            dueno.vigentes.append(pedido)
+            if dueno.demora:
+                dueno.soltar.wait(dueno.demora)
+            if dueno.modo == "cortado":
+                self.close_connection = True
+                return
+            if dueno.modo == "colgado":
+                dueno.soltar.wait(30)
+                self.close_connection = True
+                return
+            tid, corte = pedido.get("persona"), pedido.get("corte")
+            if llave != LLAVE_CANJE:
+                codigo, salida = 401, {"error": "no_autorizado"}
+            elif dueno.modo in ("503", "404"):
+                codigo, salida = int(dueno.modo), {"error": "no"}
+            elif tid not in dueno.hoy:
+                codigo, salida = 200, {"vigente": False, "motivo": "sin_acceso"}
+            elif dueno.marcas.get(tid, 0) > corte:
+                codigo, salida = 200, {"vigente": False, "motivo": "cerrada"}
+            else:
+                codigo, salida = 200, dict(dueno.hoy[tid], vigente=True, corte=dueno.marcas.get(tid, 0))
+            datos = b"<html>" if dueno.modo == "basura" else json.dumps(salida).encode()
+            self.send_response(codigo)
+            self.send_header("Content-Length", str(len(datos)))
+            self.end_headers()
+            try:
+                self.wfile.write(datos)
+            except OSError:
+                pass
+
+        H._vigente = vigente
         self.servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.url = "http://127.0.0.1:%d" % self.servidor.server_address[1]
         threading.Thread(target=self.servidor.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True).start()
 
     def parar(self):
+        self.soltar.set()
         self.servidor.shutdown()
         self.servidor.server_close()
 
@@ -169,7 +223,7 @@ def json_de(bruto):
 
 class Mundo:
     """Un servidor de Personas, un doble de NocoDB que escribe y un Sesiones falso."""
-    def __init__(self, entorno_extra=None, con_sesiones=True, doble_kwargs=None):
+    def __init__(self, entorno_extra=None, con_sesiones=True, doble_kwargs=None, plazos=None):
         self.doble = doble_escrituras.DobleEscrituras(**(doble_kwargs or {}))     # `doble_kwargs`: p. ej. {"union": True} (pieza 3c)
         url_doble = self.doble.arrancar()
         self.sesiones = SesionesFalso()
@@ -200,6 +254,10 @@ class Mundo:
         entorno = doble_nocodb.anadir_tablas_vacias(entorno)
         entorno = pg_prueba.con_url(entorno)
         entorno, comando = doble_nocodb.con_esquema_del_doble(entorno, doble_nocodb.comando_servidor(entorno))
+        if plazos:          # `test_corte.py`: los plazos de `vigencia_pase` cambiados en el proceso del programa, antes de arrancarlo
+            comando = [comando[0], "-B", "-c", "import runpy, sys\nsys.path.insert(0, %r)\nimport vigencia_pase\n"
+                       "vars(vigencia_pase).update(%r)\nsys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')"
+                       % (str(RAIZ), dict(plazos))] + comando[2:]
         self.proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno,
                                         stdin=subprocess.DEVNULL, stdout=self.registro, stderr=subprocess.DEVNULL)
         for _ in range(1000):

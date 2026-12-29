@@ -275,6 +275,8 @@ ERROR_IDENTIDAD = {"error": "identidad de portal ausente o no corresponde a la r
 # Las pantallas (`personas_pagina.py`): textos de la puerta de la cookie, para quien ve la pantalla.
 ERROR_UI_SIN_CONFIGURAR = {"error": "la entrada de Personas no está configurada"}
 ERROR_UI_SIN_SESION = {"error": "Tu sesión se cerró."}
+ERROR_UI_SIN_PERMISO = {"error": "Tu acceso no incluye Personas. Si lo necesitas, pídeselo a Rosi o a Tiziano."}
+ERROR_UI_SIN_COMPROBAR = {"error": "No se pudo comprobar tu acceso. No quiere decir que no lo tengas. Inténtalo otra vez en un momento."}
 ERROR_UI_SIN_CABECERA = {"error": "El pedido no vino de la pantalla de Personas. No se guardó nada."}
 ERROR_UI_SIN_NOMBRE = {"error": "Tu entrada no trae tu nombre, y sin él no se puede guardar. Sal y vuelve a entrar."}
 ERROR_UI_SIN_BORRAR = {"error": "Tu acceso no incluye borrar fichas."}
@@ -395,26 +397,48 @@ class Manejador(BaseHTTPRequestHandler):
         pass
 
     def parse_request(self):
-        """EL PUNTO ÚNICO de «Solo ver»: un pedido que no sea GET, con una cookie de Personas que no puede cambiar, se contesta 403
-        aquí, antes de escoger la ruta. Así una ruta o un verbo nuevos nacen cerrados sin anotarlos en ningún lado. Los pedidos sin
-        cookie de Personas (los de las llaves de servicio) pasan como siempre. Una ruta GET que escriba no la cubre esta puerta."""
+        """EL PUNTO ÚNICO de «Solo ver» y de la sesión cortada: un pedido que no sea GET, con una cookie de Personas que no puede
+        cambiar (solo ver, cerrada, sin permiso o sin poder comprobarla), se contesta aquí, antes de escoger la ruta. Así una ruta o un
+        verbo nuevos nacen cerrados sin anotarlos en ningún lado. Los pedidos sin cookie de Personas (los de las llaves de servicio)
+        pasan como siempre y no le preguntan nada a nadie. Una ruta GET que escriba no la cubre esta puerta."""
+        self._la_sesion = None
         if not super().parse_request():
             return False
         if self.command != "GET":
-            yo = personas_pagina.persona_de_cookie(self.headers)
-            if yo is not None and not personas_pagina.puede_cambiar(yo):
+            sesion = self._sesion()
+            if sesion.estado == personas_pagina.DENTRO and personas_pagina.puede_cambiar(sesion.yo):
+                return True
+            if sesion.estado != personas_pagina.SIN_SESION:
                 base.estrenar_la_cuenta_de_escrituras()
-                self._enviar(403, ERROR_UI_SOLO_VER)
+                self._negar_la_sesion(sesion)
                 return False
         return True
 
-    def _enviar(self, codigo, cuerpo):
+    def _sesion(self):
+        """La sesión de ESTE pedido (`personas_pagina.sesion_de`), comprobada una sola vez."""
+        if self._la_sesion is None:
+            self._la_sesion = personas_pagina.sesion_de(self.headers)
+        return self._la_sesion
+
+    def _negar_la_sesion(self, sesion):
+        """La respuesta a un pedido con cookie que no se puede atender. Cerrada: además se borra la cookie. «dentro» aquí es «Solo ver»."""
+        codigo, cuerpo = {personas_pagina.CERRADA: (401, ERROR_UI_SIN_SESION),
+                          personas_pagina.SIN_SESION: (401, ERROR_UI_SIN_SESION),
+                          personas_pagina.SIN_COMPROBAR: (503, ERROR_UI_SIN_COMPROBAR),
+                          personas_pagina.SIN_PERMISO: (403, ERROR_UI_SIN_PERMISO),
+                          personas_pagina.DENTRO: (403, ERROR_UI_SOLO_VER)}[sesion.estado]
+        extra = {"Set-Cookie": personas_pagina.COOKIE_BORRADA} if sesion.estado == personas_pagina.CERRADA else None
+        return self._enviar(codigo, cuerpo, extra)
+
+    def _enviar(self, codigo, cuerpo, cabeceras=None):
         # La puerta única de las respuestas de error (como `send_json` de la App): si el pedido ya escribió, el error se marca.
         cuerpo = base.marcar_fallo_tras_escribir(codigo, cuerpo)
         datos = json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
         self.send_response(codigo)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(datos)))
+        for k, v in (cabeceras or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(datos)
 
@@ -439,13 +463,14 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _ui(self, ruta, consulta, escribe):
         """Las rutas `/ui/api/…` de las pantallas: la MISMA lógica del portal, detrás de la cookie de Personas y no de la llave. Orden: la
-        cookie (401), la ruta permitida (404), y en las escrituras la cabecera `X-Personas-Ui` (403) y el nombre de la cookie (403) ANTES de
+        sesión (`_negar_la_sesion`: 401, 403 o 503), la ruta permitida (404), y en las escrituras la cabecera `X-Personas-Ui` (403) y el nombre de la cookie (403) ANTES de
         leer el cuerpo. `quien` sale de la cookie, nunca del cuerpo. Sin llave o sin cookie buena no se toca la base."""
         if not os.environ.get(personas_pagina.VARIABLE_LLAVE, ""):
             return self._enviar(503, ERROR_UI_SIN_CONFIGURAR)
-        yo = personas_pagina.persona_de_cookie(self.headers)
-        if yo is None:
-            return self._enviar(401, ERROR_UI_SIN_SESION)
+        sesion = self._sesion()
+        if sesion.estado != personas_pagina.DENTRO:
+            return self._negar_la_sesion(sesion)
+        yo = sesion.yo
         if ruta == personas_pagina.UI_YO and not escribe:
             return self._enviar(200, {"permisos": [p for p in personas_pagina.PERMISOS_CONOCIDOS if p in (yo.get("permisos") or [])]})
         interna = ruta[len(personas_pagina.UI_PREFIJO):]

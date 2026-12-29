@@ -33,6 +33,11 @@ Variables (solo nombres): CREDENCIALES_CANJE_URL, CREDENCIALES_LLAVE_SERVICIO (l
 la cookie). Si falta una de las tres: 503 y un aviso en los registros con el nombre de la variable que falta; no se llama a nadie.
 Nada de lo que llega (boleto, cookie, cuerpo) va a registros.
 
+EL CORTE AL MOMENTO (`disenos/credenciales-casillas-de-verdad/CONTRATO-CORTE.md`): el canje pide `corte` y la cookie guarda esa marca.
+Cada página y cada pedido de datos con sesión pasan por `sesion_de`, que le pregunta a Credenciales (`vigencia_pase.py`, con sus
+plazos) si la sesión sigue y qué permisos tiene HOY: con esos se decide, no con los de la cookie. Cerrada o sin acceso: se borra la
+cookie. Sin poder preguntar: no se atiende («No se pudo comprobar tu acceso») y la cookie se queda. Solo «Salir» no pregunta.
+
 SOLO VER (`disenos/solo-ver/CONTRATO.md`, §3.1): el canje puede traer `personas_ver` en vez de `personas`. Con él se entra y se lee lo
 mismo; `puede_cambiar` es falso, `puede_borrar` también (aunque llegara `borrar_fichas`), `servidor.Manejador.parse_request` contesta 403
 a todo pedido con esa cookie que no sea GET, y `app.html` lleva el aviso «Solo ver», por el que el JS no pinta los botones de cambiar.
@@ -63,10 +68,12 @@ import urllib.request
 from typing import NamedTuple
 
 import barra_cliente
+import vigencia_pase
 
 registro = logging.getLogger(__name__)
 
 PERMISO = "personas"
+DESTINO = "personas"                                     # con qué nombre se le pregunta a Credenciales si la sesión sigue valiendo
 PERMISO_VER = "personas_ver"                             # «Solo ver»: entra y lee; no cambia nada
 PERMISOS_CONOCIDOS = ("personas", "personas_ver", "borrar_fichas")      # lo único que pasa del canje a la cookie; lo demás se descarta
 AVISO_SOLO_VER = '<p id="solo-ver" class="aviso" role="status">Solo ver: puedes mirar las fichas, pero no cambiar nada.</p>'
@@ -162,7 +169,8 @@ def emitir_cookie(datos: dict, llave: str, ahora: float | None = None) -> str:
 
 
 def leer_cookie(valor: str | None, llave: str, ahora: float | None = None) -> dict | None:
-    """Los datos de la cookie, o None si falta, no está firmada con esta llave, venció o no tiene `personas` ni `personas_ver`."""
+    """Los datos de la cookie, o None si falta, no está firmada con esta llave, venció o no tiene `personas` ni `personas_ver`.
+    Solo dice lo que la cookie trae: si todavía vale lo dice `sesion_de`."""
     ahora = time.time() if ahora is None else ahora
     if not valor or "." not in valor or not llave:
         return None
@@ -193,7 +201,7 @@ def canjear(codigo: str, base: str, llave: str) -> dict | str | None:
         return SIN_RESPUESTA
     pedido = urllib.request.Request(
         base.rstrip("/") + "/api/pase/canjear",
-        data=json.dumps({"codigo": codigo}).encode("utf-8"),
+        data=json.dumps({"codigo": codigo, "corte": True}).encode("utf-8"),
         headers={"Content-Type": "application/json", CABECERA_LLAVE_CANJE: llave},
         method="POST")
     try:
@@ -277,8 +285,14 @@ def _sin_configurar() -> Respuesta:
 
 def no_existe(cabeceras) -> Respuesta:
     """Una dirección que no es de ninguna página, abierta por una persona."""
-    yo = persona_de_cookie(cabeceras)
-    return aviso(404, "Esa página no existe", "", "Ir a Personas", RUTA_LISTA, yo.get("tecnico_id") if yo else None)
+    sesion = sesion_de(cabeceras)
+    r = aviso(404, "Esa página no existe", "", "Ir a Personas", RUTA_LISTA, sesion.tid if sesion.estado == DENTRO else None)
+    return _sin_la_cookie(r, sesion)
+
+
+def _sin_la_cookie(r: Respuesta, sesion: Sesion) -> Respuesta:
+    """Si Credenciales dijo que ya no, la respuesta además borra la cookie."""
+    return r._replace(cabeceras=dict(r.cabeceras, **{"Set-Cookie": COOKIE_BORRADA})) if sesion.estado == CERRADA else r
 
 
 def _no_se_pudo_comprobar(codigo: int, dentro: dict) -> Respuesta:
@@ -289,6 +303,23 @@ def _no_se_pudo_comprobar(codigo: int, dentro: dict) -> Respuesta:
 def _firma_limpia(nombre) -> str:
     """El nombre que queda escrito en los rastros: el separador `·` se neutraliza (como `sin_separador` de la App) y se corta a 80."""
     return " ".join(str(nombre or "").replace("·", " ").split())[:80]
+
+
+def identidad_de(datos: dict) -> dict | None:
+    """La identidad que sale de una respuesta de Credenciales (la del canje o la de `vigente`): permisos, nombre y número. None si no
+    trae la lista de permisos o con ella no se entra. Es el único sitio que decide qué pasa de Credenciales a Personas."""
+    permisos = datos.get("permisos")
+    if not isinstance(permisos, list) or not puede_entrar(permisos):
+        return None
+    identidad = {"permisos": [p for p in PERMISOS_CONOCIDOS if p in permisos]}
+    if PERMISO_VER in permisos:
+        identidad["permisos"] = [PERMISO_VER]          # de «Solo ver» no pasa nada que permita cambiar
+    nombre = _firma_limpia(datos.get("nombre"))
+    if nombre:
+        identidad["nombre"] = nombre
+    if "tecnico_id" in datos:
+        identidad["tecnico_id"] = datos["tecnico_id"]
+    return identidad
 
 
 def entrar(codigo: str, ahora: float | None = None, a: tuple | list = (), numero: tuple | list = ()) -> Respuesta:
@@ -302,6 +333,7 @@ def entrar(codigo: str, ahora: float | None = None, a: tuple | list = (), numero
     if faltan:
         registro.error("entrada de Personas sin configurar: falta %s; no se deja entrar", ", ".join(faltan))
         return _sin_configurar()
+    desde = vigencia_pase.ahora()
     datos = canjear(codigo, base, llave_canje)
     if datos == SIN_RESPUESTA:
         return _no_se_pudo_comprobar(401, dentro)
@@ -317,19 +349,19 @@ def entrar(codigo: str, ahora: float | None = None, a: tuple | list = (), numero
     if not puede_entrar(permisos):
         return aviso(403, "Tu acceso no incluye Personas", "Si lo necesitas, pídeselo a Rosi o a Tiziano.", "Ir a Inicio", _inicio(),
                      datos.get("tecnico_id"))
-    identidad = {"permisos": [p for p in PERMISOS_CONOCIDOS if p in permisos]}
-    if PERMISO_VER in permisos:
-        identidad["permisos"] = [PERMISO_VER]          # a la cookie de «Solo ver» no pasa nada que permita cambiar
-    nombre = _firma_limpia(datos.get("nombre"))
-    if nombre:
-        identidad["nombre"] = nombre
-    if "tecnico_id" in datos:
-        identidad["tecnico_id"] = datos["tecnico_id"]
-    cookie = emitir_cookie(identidad, llave, ahora)
+    tid, corte = datos.get("tecnico_id"), datos.get("corte")
+    if type(tid) is not int or type(corte) is not int or corte < 0:      # sin ellos no habría cómo preguntar después si sigue valiendo
+        return _no_se_pudo_comprobar(403, dentro)
+    identidad = identidad_de(datos)
+    vigencia_pase.recordar(tid, DESTINO, corte, datos, desde)
+    cookie = emitir_cookie(dict(identidad, corte=corte), llave, ahora)
     return Respuesta(302, "text/plain; charset=utf-8", b"", {
         "Location": ruta_de_dentro(dentro) + "?" + MARCA_DE_VUELTA + "=1",
         "Set-Cookie": f"{NOMBRE_COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={VIDA_COOKIE_S}",
     })
+
+
+COOKIE_BORRADA = f"{NOMBRE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
 
 
 def cookie_de(cabecera_cookie: str | None) -> str | None:
@@ -341,12 +373,49 @@ def cookie_de(cabecera_cookie: str | None) -> str | None:
     return None
 
 
-def persona_de_cookie(cabeceras) -> dict | None:
-    """Quien entró (lo que dio el canje), o None. Sin `PERSONAS_LLAVE_SESION` no hay con qué verificar: None."""
+# Cómo está la sesión de un pedido (`sesion_de`)
+DENTRO = "dentro"                      # sigue valiendo: `yo` es quien es HOY
+SIN_SESION = "sin_sesion"              # no trae una cookie nuestra que valga
+CERRADA = "cerrada"                    # Credenciales dice que ya no: se borra la cookie
+SIN_PERMISO = "sin_permiso"            # sigue dentro, pero hoy no le toca Personas
+SIN_COMPROBAR = "sin_comprobar"        # no se pudo preguntar: no se atiende y la cookie se queda
+
+
+class Sesion(NamedTuple):
+    estado: str
+    yo: dict | None = None
+    tid: int | None = None
+
+
+def _cookie_firmada(cabeceras) -> dict | None:
+    """Lo que trae la cookie, sin preguntar si todavía vale. Sin `PERSONAS_LLAVE_SESION` no hay con qué verificar: None."""
     llave = os.environ.get(VARIABLE_LLAVE, "")
     if not llave:
         return None
     return leer_cookie(cookie_de(cabeceras.get("Cookie")), llave)
+
+
+def sesion_de(cabeceras) -> Sesion:
+    """LA PUERTA ÚNICA DE LA SESIÓN: la cookie firmada y, además, lo que Credenciales dice hoy de esa persona (`vigencia_pase`).
+    La identidad (`yo`) sale de esa respuesta, no de la cookie: de la cookie solo se usan el número y la marca de cierre."""
+    datos = _cookie_firmada(cabeceras)
+    if datos is None:
+        return Sesion(SIN_SESION)
+    tid, corte = datos.get("tecnico_id"), datos.get("corte", 0)      # una cookie de antes del corte no trae marca: 0
+    if type(tid) is not int or type(corte) is not int:
+        return Sesion(SIN_SESION)
+    estado, respuesta = vigencia_pase.preguntar(tid, DESTINO, corte)
+    if estado == vigencia_pase.FUERA:
+        return Sesion(CERRADA, tid=tid)
+    if estado != vigencia_pase.VIGENTE or not isinstance(respuesta.get("permisos"), list):
+        return Sesion(SIN_COMPROBAR, tid=tid)
+    yo = identidad_de(respuesta)
+    return Sesion(SIN_PERMISO, tid=tid) if yo is None else Sesion(DENTRO, yo, tid)
+
+
+def persona_de_cookie(cabeceras) -> dict | None:
+    """Quien está dentro ahora mismo, o None."""
+    return sesion_de(cabeceras).yo
 
 
 def _plantilla(nombre: str) -> str:
@@ -395,11 +464,11 @@ def barra(tid, datos) -> str:
 def salir(t: str, cabeceras) -> Respuesta:
     """`GET /personas/salir?t=`: borra la cookie de Personas solo si `t` es el de la persona de esa cookie, y manda al «Salir» de
     Credenciales (que cierra la sesión de la entrada única)."""
-    yo = persona_de_cookie(cabeceras)
+    yo = _cookie_firmada(cabeceras)          # salir no pregunta: solo borra la cookie propia, y tiene que poder aunque Credenciales no conteste
     borrar, destino = barra_cliente.al_salir(yo.get("tecnico_id") if yo else None, t)
     extra = {"Location": destino, "Cache-Control": "no-store"}
     if borrar:
-        extra["Set-Cookie"] = f"{NOMBRE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+        extra["Set-Cookie"] = COOKIE_BORRADA
     return Respuesta(302, "text/plain; charset=utf-8", b"", extra)
 
 
@@ -412,7 +481,17 @@ def pagina(ruta: str, cabeceras, vuelve: bool = False) -> Respuesta:
     con `vuelve` (ya se venía de la entrada) o sin dirección pública, el aviso con 401, sin redirigir. Sin llave, 503."""
     if not os.environ.get(VARIABLE_LLAVE, ""):
         return _sin_configurar()
-    yo = persona_de_cookie(cabeceras)
+    sesion = sesion_de(cabeceras)
+    if sesion.estado == SIN_COMPROBAR:          # ni se borra la cookie ni se redirige sola: «Volver a intentar» pide esta misma página
+        return aviso(503, "No se pudo comprobar tu acceso", "No quiere decir que no lo tengas. Inténtalo otra vez en un momento.",
+                     "Volver a intentar", ruta, otro=_inicio())
+    if sesion.estado == SIN_PERMISO:
+        return aviso(403, "Tu acceso no incluye Personas", "Si lo necesitas, pídeselo a Rosi o a Tiziano.", "Ir a Inicio", _inicio(),
+                     sesion.tid)
+    return _sin_la_cookie(_pagina_de(ruta, cabeceras, vuelve, sesion.yo), sesion)
+
+
+def _pagina_de(ruta: str, cabeceras, vuelve: bool, yo: dict | None) -> Respuesta:
     entrada = url_entrada(dentro_de_la_ruta(ruta))
     if yo is None:
         if entrada and not vuelve:
