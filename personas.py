@@ -3593,7 +3593,7 @@ def _borrar_mensajes(fila, tels):
             total += n
     igsid = str(fila.get("igsid") or "").strip()
     if igsid:                                               # su conversación de Instagram va por `ig:<id>`, tenga número o no
-        if not id_de_instagram("ig:" + igsid):
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", igsid):
             return None
         n = _contar_conversaciones("ig:" + igsid)
         if n is None:
@@ -3931,7 +3931,7 @@ def _devolver_ocupado(qid, antes):
         raise ValueError("un ID de WhatsApp de antes que no se sabe leer")
     igsid = _union_texto(antes["igsid"])
     if igsid:
-        if not id_de_instagram("ig:" + igsid):
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", igsid):
             raise ValueError("un ID de Instagram de antes que no se sabe leer")
         # Lectura aparte: la puerta no compara `igsid` y no lo pide.
         for f in _anotaciones_leer_tabla(_base.T_PERSONAS, "Id,igsid,unida_a,quitada_el", f"(igsid,eq,{igsid})"):
