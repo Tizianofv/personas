@@ -255,7 +255,7 @@ def fichas_por_telefono(s, cuerpo):
     return 200, {"fichas": salida}
 
 
-TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,unida_a,quitada_el"
+TEXTO_CAMPOS = "Id,nombre,nombre_whatsapp,telefono,igsid,unida_a,quitada_el"
 
 
 def texto_por_id(s, cuerpo, fuera=False):

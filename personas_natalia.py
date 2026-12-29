@@ -2,11 +2,13 @@
 """LAS ESCRITURAS DE NATALIA SOBRE LA FICHA Y LA BANDEJA (encargo ficha-directa, pasos 2 a 4; contrato en la carpeta de la sala).
 
 Rutas (cabecera `X-Personas-Natalia-Escritura-Llave`, variable `PERSONAS_NATALIA_ESCRITURA_LLAVE`; la llave se mira ANTES del cuerpo):
-  POST /api/servicio/personas/natalia/asegurar   {"identidad": "<teléfono o BSUID>"}
+  POST /api/servicio/personas/natalia/asegurar   {"identidad": "<teléfono, BSUID o ig:<id>>"}
        Que la persona tenga ficha. Si hay una viva, la devuelve; si hay dos o más, no crea y avisa con `duplicada`; si no hay,
-       la crea SOLO con su llave (`{telefono}` o `{bsuid}`).
-  POST /api/servicio/personas/natalia/completar  {"id": n, "campos": {telefono|bsuid|email|nombre: valor}}
+       la crea SOLO con su llave (`{telefono}`, `{bsuid}` o `{igsid}`).
+  POST /api/servicio/personas/natalia/completar  {"id": n, "campos": {telefono|bsuid|igsid|email|nombre: valor}}
        Escribe solo lo que la ficha tiene vacío. Lo que ya tiene otro valor no se toca (`distinto`). Ficha unida o quitada: no escribe.
+       `igsid` se pide como `ig:<id>` y no se escribe si otra ficha viva ya lo lleva. En una ficha con `igsid`, un teléfono que es de
+       otra ficha viva sale en `distinto`, con `accion: existia` y `encontrada_por: telefono`.
   POST /api/servicio/personas/natalia/contacto   {"id": n|null, "identidad", "telefono", "bsuid", "nombre", "email", "numero_confirmado": true|false}
        Guarda el contacto en la ficha que Natalia escoge. `telefono` es el número DICTADO (la ruta decide si lo escribe: no si ya
        es el `telefono_2` de esa ficha) y `bsuid` se PISAN (regla de Tiziano, decisión ya tomada);
@@ -15,10 +17,14 @@ Rutas (cabecera `X-Personas-Natalia-Escritura-Llave`, variable `PERSONAS_NATALIA
        Con `id` null crea la ficha como Natalia la crea hoy: por su identidad (BSUID o teléfono) y luego con el número dictado.
        Con BSUID y sin ficha con ese BSUID: si el número está en exactamente una ficha viva, contesta `existia` con esa ficha y no
        escribe; con dos o más, crea una nueva.
+       INSTAGRAM (`identidad` = `ig:<id>`, se guarda en `igsid`): como un BSUID, con esta diferencia. Meta no prueba el número, así que
+       si el teléfono dictado es de una ficha viva que no es la de ese `ig:` (una o varias), contesta `existia` con esa ficha y
+       `encontrada_por: telefono` y no escribe ni crea nada; `numero_confirmado` no lo cambia. Con `id` de una ficha que no lleva ese
+       `igsid`, tampoco escribe (`existia`). El correo dictado no busca ni une fichas.
   POST /api/servicio/personas/natalia/bandeja/buscar  {"clave": "..."}      -> el Id de la fila de la bandeja con esa clave, o null.
   POST /api/servicio/personas/natalia/bandeja/crear   {casillas de Natalia} -> el Id de la fila nueva.
 
-Cada respuesta de asegurar y de contacto trae `encontrada_por` (`telefono` | `telefono_confirmado` | `correo` | `bsuid` |
+Cada respuesta de asegurar y de contacto trae `encontrada_por` (`telefono` | `telefono_confirmado` | `correo` | `bsuid` | `igsid` |
 `duplicada` | null): Natalia la usa para mandar los mismos avisos de hoy. `ajenas` (solo al crear por contacto) cuenta las
 fichas que ya tenían el número dictado.
 
@@ -177,6 +183,10 @@ def _vivas_por_bsuid(cur, bsuid, visibles):
     return _vivas(cur, "bsuid = %s", (bsuid,), visibles)
 
 
+def _vivas_por_igsid(cur, igsid, visibles):
+    return _vivas(cur, "igsid = %s", (igsid,), visibles)
+
+
 def _vivas(cur, condicion, valores, visibles):
     """Las filas vivas que cumplen `condicion`, con las columnas visibles, en UNA sola ida a la base."""
     from psycopg import sql
@@ -205,10 +215,14 @@ def _actualizar(cur, rid, datos):
 
 
 def _identidad(ident):
-    """(clave, columna, valor): la llave con la que se busca y se crea la ficha. `None` si no es ni teléfono válido ni BSUID."""
+    """(clave, columna, valor): la llave con la que se busca y se crea la ficha. `None` si no es teléfono válido, BSUID ni `ig:`
+    (`fb:` no tiene columna)."""
     s = str(ident or "").strip()
     if es_bsuid(s):
         return ("bsuid:" + s, "bsuid", s)
+    ig = _personas.id_de_instagram(s)
+    if ig:
+        return ("ig:" + ig, "igsid", ig)
     tel = normalizar_tel(s)
     if tel and es_valido(s):
         return ("tel:" + tel, "telefono", tel)
@@ -217,7 +231,7 @@ def _identidad(ident):
 
 # ── Rutas ───────────────────────────────────────────────────────────────────────────────────
 def _buscar_por(columna):
-    return _vivas_por_telefono if columna == "telefono" else _vivas_por_bsuid
+    return {"telefono": _vivas_por_telefono, "bsuid": _vivas_por_bsuid, "igsid": _vivas_por_igsid}[columna]
 
 
 def asegurar(cuerpo):
@@ -227,7 +241,7 @@ def asegurar(cuerpo):
     if llave is None:
         return 200, {"accion": "error", "ficha": None, "encontrada_por": None}
     _clave, columna, valor = llave
-    por = columna                                   # «telefono» o «bsuid»: cómo se encontró
+    por = columna                                   # «telefono», «bsuid» o «igsid»: cómo se encontró
     try:
         with _personas._FICHA_TELEFONO_LOCK, _transaccion() as con:
             with con.cursor() as cur:
@@ -248,7 +262,7 @@ def asegurar(cuerpo):
         return 503, {"ok": False, "error": "Personas: no se pudo asegurar la ficha (%s)" % type(e).__name__}
 
 
-CAMPOS_COMPLETAR = ("telefono", "bsuid", "email", "nombre")
+CAMPOS_COMPLETAR = ("telefono", "bsuid", "igsid", "email", "nombre")
 
 
 def _valor_para(campo, crudo):
@@ -257,6 +271,8 @@ def _valor_para(campo, crudo):
         return "" if es_sin_numero(crudo) else normalizar_tel(str(crudo))
     if campo == "bsuid":
         return str(crudo).strip() if es_bsuid(crudo) else ""
+    if campo == "igsid":
+        return _personas.id_de_instagram(crudo)
     if campo == "email":
         return email_valido(crudo).lower()
     return str(crudo).strip()
@@ -294,6 +310,31 @@ def _aplicar_completar(cur, fila, campos, visibles):
     return res, patch
 
 
+def _numero_de_otras(cur, fila, tel, visibles):
+    """Las fichas vivas, distintas de `fila`, que llevan ese número, cuando `fila` todavía no lo tiene. `[]` si ya es suyo."""
+    if not tel or tel in (normalizar_tel(fila.get("telefono")), normalizar_tel(fila.get("telefono_2"))):
+        return []
+    return [f for f in _vivas_por_telefono(cur, tel, visibles) if f.get("Id") != fila.get("Id")]
+
+
+def _frenar_lo_de_instagram(cur, fila, res, patch, visibles):
+    """Lo que `completar` no escribe por Instagram: un `igsid` que ya lleva otra ficha viva y, en una ficha con `igsid`, un teléfono
+    que es de otra (Meta no prueba el número). Lo frenado sale en `distinto`. Devuelve las claves que se suman a la respuesta."""
+    extra = {}
+
+    def frenar(campo):
+        del patch[campo]
+        res["escrito"].remove(campo)
+        res["distinto"].append(campo)
+
+    if "igsid" in patch and [f for f in _vivas_por_igsid(cur, patch["igsid"], visibles) if f.get("Id") != fila.get("Id")]:
+        frenar("igsid")
+    if "telefono" in patch and (fila.get("igsid") or patch.get("igsid")) and _numero_de_otras(cur, fila, patch["telefono"], visibles):
+        frenar("telefono")
+        extra = {"accion": "existia", "encontrada_por": "telefono"}
+    return extra
+
+
 def _ficha_viva_de(cur, fila, visibles):
     """Para una ficha unida: la ficha a la que la unió (`unida_a`), si esa está viva. `None` si no hay."""
     if fila is None or not fila.get("unida_a"):
@@ -306,7 +347,7 @@ def completar(cuerpo):
     if not (isinstance(cuerpo, dict) and set(cuerpo) == {"id", "campos"} and isinstance(cuerpo["id"], int)
             and not isinstance(cuerpo["id"], bool) and cuerpo["id"] >= 1 and isinstance(cuerpo["campos"], dict)
             and set(cuerpo["campos"]) <= set(CAMPOS_COMPLETAR)):
-        return 400, {"ok": False, "error": "el pedido es {\"id\": n, \"campos\": {telefono|bsuid|email|nombre}}"}
+        return 400, {"ok": False, "error": "el pedido es {\"id\": n, \"campos\": {telefono|bsuid|igsid|email|nombre}}"}
     rid = cuerpo["id"]
     try:
         with _personas._FICHA_TELEFONO_LOCK, _personas._candado_de_ficha(rid), _transaccion() as con:
@@ -319,9 +360,10 @@ def completar(cuerpo):
                     viva = _ficha_viva_de(cur, fila, visibles)
                     return 409, {"ok": False, "estado": "no_viva", "viva": viva}
                 res, patch = _aplicar_completar(cur, fila, cuerpo["campos"], visibles)
+                extra = _frenar_lo_de_instagram(cur, fila, res, patch, visibles)
                 if patch:
                     _actualizar(cur, rid, patch)
-                return 200, dict(res, id=rid, ficha=_fila(cur, rid, visibles))
+                return 200, dict(res, id=rid, ficha=_fila(cur, rid, visibles), **extra)
     except _SinBase as e:
         return 503, {"ok": False, "error": "Personas: %s" % e}
     except Exception as e:  # noqa: BLE001
@@ -345,6 +387,18 @@ def _encontrada_por(fila, ident_bsuid, tel, correo):
     return None
 
 
+def _ajena_para_instagram(cur, fila, ident_ig, tel, correo, visibles):
+    """La respuesta `existia` cuando un pedido de `ig:` tocaría la ficha de otro: `fila` no lleva ese `igsid`, o el número dictado es
+    de otra ficha. `None` si se puede guardar. Quien llama no escribe nada cuando hay respuesta."""
+    if str(fila.get("igsid") or "") != ident_ig:
+        por = _encontrada_por(fila, "", tel, correo)
+        return {"accion": "existia", "ficha": fila, "escrito": [], "encontrada_por": "telefono" if por == "telefono_confirmado" else por}
+    otras = _numero_de_otras(cur, fila, tel, visibles)
+    if otras:
+        return {"accion": "existia", "ficha": otras[0], "escrito": [], "encontrada_por": "telefono", "ajenas": len(otras)}
+    return None
+
+
 def contacto(cuerpo):
     if not (isinstance(cuerpo, dict) and set(cuerpo) == set(CAMPOS_CONTACTO)):
         return 400, {"ok": False, "error": "el pedido trae exactamente: id, identidad, telefono, bsuid, nombre, email, numero_confirmado"}
@@ -358,8 +412,9 @@ def contacto(cuerpo):
         return 200, {"accion": "error", "ficha": None, "escrito": [], "encontrada_por": None}
     _clave, columna, ident = llave
     ident_bsuid = ident if columna == "bsuid" else ""
+    ident_ig = ident if columna == "igsid" else ""
     tel = normalizar_tel(cuerpo["telefono"]) if es_valido(cuerpo["telefono"]) else ""
-    bsuid = str(cuerpo["bsuid"]).strip() if cuerpo["bsuid"] and es_bsuid(cuerpo["bsuid"]) else ""
+    bsuid = str(cuerpo["bsuid"]).strip() if not ident_ig and cuerpo["bsuid"] and es_bsuid(cuerpo["bsuid"]) else ""
     correo = email_valido(cuerpo["email"]).lower()
     try:
         candado_ficha = _personas._candado_de_ficha(rid) if rid is not None else contextlib.nullcontext()
@@ -373,19 +428,25 @@ def contacto(cuerpo):
                     return 404, {"ok": False, "error": "no existe la ficha"}
                 if fila.get("unida_a") or fila.get("quitada_el"):
                     return 409, {"ok": False, "estado": "no_viva", "viva": _ficha_viva_de(cur, fila, visibles)}
+                if ident_ig:
+                    ajena = _ajena_para_instagram(cur, fila, ident_ig, tel, correo, visibles)
+                    if ajena:
+                        return 200, ajena
                 # Decisión 4 (guardar_contacto): no se le quita el BSUID a otra cuenta sin que el cliente lo confirme. Se mira con la
                 # ficha recién leída, dentro del candado; sin confirmar no se escribe nada.
                 otro_bsuid = str(fila.get("bsuid") or "").strip()
                 if bsuid and otro_bsuid and otro_bsuid != bsuid and not cuerpo["numero_confirmado"]:
                     return 200, {"accion": "rechazado", "motivo": "numero_de_otro_usuario", "ficha": None, "escrito": [],
                                  "encontrada_por": None}
-                encontrada = _encontrada_por(fila, ident_bsuid, tel, correo)
+                encontrada = "igsid" if ident_ig else _encontrada_por(fila, ident_bsuid, tel, correo)
                 datos = {}
                 if bsuid:
                     datos["bsuid"] = bsuid                       # se pisa (regla de Tiziano)
                 # El número dictado se escribe (se pisa, regla de Tiziano), salvo que ya sea el `telefono_2` de esa ficha: igual que
                 # `guardar_contacto` (`numero_ya_es_su_segundo`), una escritura de Natalia nunca cambia de casilla un número.
                 es_segundo = encontrada in ("telefono", "telefono_confirmado") and normalizar_tel(fila.get("telefono")) != tel
+                if ident_ig:
+                    es_segundo = tel == normalizar_tel(fila.get("telefono_2")) and normalizar_tel(fila.get("telefono")) != tel
                 if tel and not es_segundo:
                     datos["telefono"] = tel
                 res, patch = _aplicar_completar(cur, fila, {k: v for k, v in (("nombre", cuerpo["nombre"]), ("email", cuerpo["email"])) if v},
@@ -403,22 +464,26 @@ def contacto(cuerpo):
 
 def _contacto_nueva(cur, visibles, cuerpo, columna, ident, tel):
     """`id` null: crea la ficha como Natalia la crea hoy (`fichas.asegurar` con su identidad y luego `completar`). La llave es la
-    IDENTIDAD (BSUID o teléfono). Dos o más fichas con esa identidad: `duplicada`, y no crea. Con identidad BSUID y sin ficha con ese
+    IDENTIDAD (BSUID, `ig:` o teléfono). Dos o más fichas con esa identidad: `duplicada`, y no crea. Con identidad BSUID y sin ficha con ese
     BSUID: si el número dictado está en EXACTAMENTE una ficha viva (`telefono` o `telefono_2`), no crea ni escribe: contesta `existia`
     con esa ficha (`encontrada_por` telefono) para que Natalia decida. Con dos o más fichas con el número, crea una nueva (como
-    `guardar_contacto`). Con ninguna, crea. Todo esto bajo el candado de teléfono que ya toma `contacto`."""
+    `guardar_contacto`). Con ninguna, crea. Con identidad `ig:`, una o más fichas con el número dan `existia` y no se escribe ni se crea
+    (nadie prueba que el número sea suyo). Todo esto bajo el candado de teléfono que ya toma `contacto`."""
     vivas = _buscar_por(columna)(cur, ident, visibles)
     if len(vivas) > 1:
         return 200, {"accion": "duplicada", "ficha": None, "escrito": [], "encontrada_por": "duplicada"}
     if vivas:
         return 200, {"accion": "existia", "ficha": vivas[0], "escrito": [], "encontrada_por": columna}
     con_ese_numero = _vivas_por_telefono(cur, tel, visibles) if tel else []
+    if columna == "igsid" and con_ese_numero:
+        return 200, {"accion": "existia", "ficha": con_ese_numero[0], "escrito": [], "encontrada_por": "telefono",
+                     "ajenas": len(con_ese_numero)}
     if columna == "bsuid" and len(con_ese_numero) == 1:
         return 200, {"accion": "existia", "ficha": con_ese_numero[0], "escrito": [], "encontrada_por": "telefono"}
     ajenas = len(con_ese_numero)
     datos = {columna: ident}
-    if tel and columna == "bsuid":
-        datos["telefono"] = tel                  # Natalia completa el número dictado después de crear con el BSUID
+    if tel and columna in ("bsuid", "igsid"):
+        datos["telefono"] = tel                  # Natalia completa el número dictado después de crear con su identidad
     for campo, crudo in (("nombre", cuerpo["nombre"]), ("email", cuerpo["email"])):
         if str(crudo or "").strip():
             valor_c = _valor_para(campo, crudo)

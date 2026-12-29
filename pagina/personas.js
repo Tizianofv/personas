@@ -201,7 +201,7 @@
       var nom = nombre ? h("b", { texto: nombre }) : (wa ? h("b", { class: "vacio", title: "Nombre en WhatsApp", texto: wa + " (WhatsApp)" }) : h("b", { class: "vacio", texto: "(sin nombre)" }));
       var cred = dinero(f.credito);
       return h("a", { class: "fila", href: "/personas/" + encodeURIComponent(f.Id) }, [
-        nom, celda(texto(f.telefono)), celda(texto(f.email)), celda(ig ? "@" + ig : ""), celda(texto(f.Cumpleanos)),
+        nom, celda(texto(f.telefono)), celda(texto(f.email)), celda(ig ? "@" + ig : (f.por_instagram ? "escribe por Instagram" : "")), celda(texto(f.Cumpleanos)),
         celda(f.Visitas == null ? "" : String(f.Visitas)), celda(fecha(f.Ultima_visita)), celda(cred, cred === NO_SE_SABE ? "vacio" : "verde")]);
     }
     function pintar() {

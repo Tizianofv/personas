@@ -144,6 +144,20 @@ def es_bsuid(x):
 #   · la ficha tiene el teléfono vacío o algo que no es un teléfono.
 # El BSUID nunca se pasa por `solo_digitos()` (ver arriba): un teléfono de la ficha que sean
 # dieciséis dígitos —el BSUID pelado— no se acepta como número.
+RE_INSTAGRAM = re.compile(r"\Aig:([0-9]{1,64})\Z")
+
+
+def id_de_instagram(x):
+    """El id de una identidad de Instagram (`ig:<id>`), que es lo que guarda `personas.igsid`; `""` si no lo es."""
+    m = RE_INSTAGRAM.match(str(x or "").strip())
+    return m.group(1) if m else ""
+
+
+def campos_de_identidad(campos, identidades):
+    """`campos` más `igsid` cuando entre las `identidades` hay alguna de Instagram (las demás lecturas piden lo de siempre)."""
+    return campos + ",igsid" if any(id_de_instagram(i) for i in identidades) else campos
+
+
 _TEL_FICHA_MIN, _TEL_FICHA_MAX = 8, 15     # E.164: un teléfono internacional tiene ≤ 15 dígitos
 
 
@@ -159,8 +173,8 @@ def _telefono_de_ficha(celda):
 
 
 def _numeros_de_identidades(idents, leer_fichas, tragar):
-    """EL CUERPO ÚNICO de la regla (`{identidad: número o None}`): un número es él mismo; un ID de WhatsApp da el teléfono de la ÚNICA ficha que lo tiene, si es válido; todo lo demás, `None`.
-    `leer_fichas(where)` devuelve las filas de `personas` (`Id,telefono,bsuid`) para ese `where` (por cada 80 BSUID distintos, nunca una por conversación). `tragar`: si la lectura levanta, `True` = se
+    """EL CUERPO ÚNICO de la regla (`{identidad: número o None}`): un número es él mismo; un ID de WhatsApp (o un `ig:<id>`, por `igsid`) da el teléfono de la ÚNICA ficha que lo tiene, si es válido; todo lo demás, `None`.
+    `leer_fichas(where)` devuelve las filas de `personas` (`Id,telefono,bsuid`, y `igsid` si se pregunta por él) para ese `where` (por cada 80 BSUID distintos, nunca una por conversación). `tragar`: si la lectura levanta, `True` = se
     imprime un aviso y esas identidades quedan en `None` (lo de siempre); `False` = el error sube (quien llama no puede dar por buena una lista corta)."""
     idents = [str(i or "").strip() for i in idents]
     salida = {}
@@ -174,6 +188,24 @@ def _numeros_de_identidades(idents, leer_fichas, tragar):
                 bsuids.append(i)
         else:
             salida[i] = None
+    instagram = list(dict.fromkeys(i for i in idents if id_de_instagram(i)))
+    for k in range(0, len(instagram), 80):
+        lote = {id_de_instagram(i): i for i in instagram[k:k + 80]}
+        try:
+            fichas = leer_fichas("~or".join(f"(igsid,eq,{x})" for x in lote))
+        except Exception as e:
+            if not tragar:
+                raise
+            print(f"[aviso] no se pudo leer la ficha por Instagram ({type(e).__name__}): se muestra la identidad")
+            continue
+        por_ig = {}
+        for f in fichas:
+            x = str(f.get("igsid") or "")
+            if x in lote:
+                por_ig.setdefault(x, []).append(f)
+        for x, fs in por_ig.items():
+            if len(fs) == 1:
+                salida[lote[x]] = _telefono_de_ficha(fs[0].get("telefono"))
     for k in range(0, len(bsuids), 80):
         lote = bsuids[k:k + 80]
         where = "~or".join(f"(bsuid,eq,{b})" for b in lote)
@@ -202,7 +234,8 @@ def _numeros_de_identidades(idents, leer_fichas, tragar):
 
 
 def _leer_fichas_por_bsuid(where):
-    return _base.nc_list_all(_base.T_PERSONAS, {"where": where, "fields": "Id,telefono,bsuid"})
+    campos = "Id,telefono,bsuid,igsid" if "(igsid," in where else "Id,telefono,bsuid"
+    return _base.nc_list_all(_base.T_PERSONAS, {"where": where, "fields": campos})
 
 
 def numeros_de_identidades(idents):
@@ -347,6 +380,7 @@ PORTAL_COLUMNAS_VISIBLES = tuple(llave for _, campos in PORTAL_FICHA_GRUPOS for 
 # y porque buscar en la lista tiene que encontrar el segundo número y el segundo correo (`_portal_preparar`).
 PORTAL_LISTA_CAMPOS = ("Id", "nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "instagram", "Cumpleanos", "Visitas",
                        "Ultima_visita", "credito")
+PORTAL_LISTA_DE_APOYO = ("unida_a", "quitada_el", "igsid")     # se leen para decidir; el `igsid` no sale en la fila
 PORTAL_COLUMNAS_NO_DATO = frozenset({
     "Id", "CreatedAt", "UpdatedAt",
     "pagos", "sesiones", "asistencias_link",                   # enlaces a otras tablas
@@ -405,7 +439,7 @@ def _portal_leer_todas():
     filas, desde, total = [], 0, None
     while True:
         pag = _base.nc("GET", f"/api/v2/tables/{_base.T_PERSONAS}/records",
-                 query={"fields": ",".join(PORTAL_LISTA_CAMPOS + ("unida_a", "quitada_el")),
+                 query={"fields": ",".join(PORTAL_LISTA_CAMPOS + PORTAL_LISTA_DE_APOYO),
                         "limit": _base.limite_de_pagina(_base.T_PERSONAS), "offset": desde})
         info = pag.get("pageInfo") if isinstance(pag, dict) else None
         if not isinstance(info, dict) or not isinstance(info.get("isLastPage"), bool):
@@ -427,7 +461,7 @@ def _portal_leer_todas_estricta():
     """Lo mismo que `_portal_leer_todas` (los mismos campos, las mismas fichas fuera), pero con el lector ESTRICTO de Personas
     (`_anotaciones_leer_tabla`): da TODAS las personas o levanta `_NoSeSupo`. No tiene el `while True` de `_portal_leer_todas`: el tope de
     páginas es `ANOTACIONES_PAGINAS_MAX`. La usa solo la ruta de Mercadeo (`personas_lectura.pagina`), por `portal_personas_pagina(leer=...)`."""
-    filas = _anotaciones_leer_tabla(_base.T_PERSONAS, ",".join(PORTAL_LISTA_CAMPOS + ("unida_a", "quitada_el")))
+    filas = _anotaciones_leer_tabla(_base.T_PERSONAS, ",".join(PORTAL_LISTA_CAMPOS + PORTAL_LISTA_DE_APOYO))
     return [f for f in filas if not ficha_fuera(f)]
 
 
@@ -642,6 +676,8 @@ def _portal_preparar(fila):
     publica = {k: fila.get(k) for k in PORTAL_LISTA_CAMPOS}
     nombre = str(fila.get("nombre") or "").strip()
     ig = normalizar(fila.get("instagram")).lstrip("@")
+    if not ig and str(fila.get("igsid") or "").strip():
+        publica["por_instagram"] = True        # sin usuario anotado, pero escribe por Instagram: la casilla no sale vacía
     # El texto y los teléfonos de la búsqueda llevan las DOS casillas de cada clase: el segundo número y el segundo correo son
     # de esta persona igual que los primeros (parte 4). Los teléfonos van en una lista aparte, nunca pegados: dos números
     # distintos concatenados formarían un número que no existe.
@@ -1761,6 +1797,7 @@ def clave_nombre(celda):
 SIN_NOMBRE_EN_FICHA = "Sin nombre en la ficha"
 SIN_NUMERO_EN_FICHA = "sin número"
 SIN_DATOS_DE_CONTACTO = "Sin datos de contacto"
+POR_INSTAGRAM = "escribe por Instagram"
 
 
 def _texto_limpio(celda):
@@ -1769,20 +1806,21 @@ def _texto_limpio(celda):
 
 
 def persona_para_mostrar(ficha):
-    """Dada una ficha (dict con `nombre`, `nombre_whatsapp` y `telefono`), devuelve `{nombre, perfil, numero, texto}`.
+    """Dada una ficha (dict con `nombre`, `nombre_whatsapp` y `telefono`), devuelve `{nombre, perfil, numero, texto}` (mira también `igsid`).
 
     `nombre`, `perfil` y `numero` son el dato limpio o `None` si falta (un espacio solo cuenta como falta). `numero` sale solo si
     `telefono` da un teléfono válido (`_telefono_de_ficha`); si no, `None`. `texto` es lo que cualquier programa muestra tal cual:
       · con nombre: «<nombre> · perfil <perfil> · <número>» (el perfil, si existe; el número, o «sin número»);
       · sin nombre: «Sin nombre en la ficha» en lugar del nombre, con el mismo resto;
-      · sin nombre, sin perfil y sin número: «Sin datos de contacto».
+      · sin nombre, sin perfil y sin número: «Sin datos de contacto», salvo que la ficha tenga `igsid`: «Sin nombre en la ficha ·
+        escribe por Instagram».
     """
     f = ficha or {}
     nombre = _texto_limpio(f.get("nombre"))
     perfil = _texto_limpio(f.get("nombre_whatsapp"))
     numero = _texto_limpio(f.get("telefono")) if _telefono_de_ficha(f.get("telefono")) is not None else None
     if nombre is None and perfil is None and numero is None:
-        texto = SIN_DATOS_DE_CONTACTO
+        texto = SIN_NOMBRE_EN_FICHA + " · " + POR_INSTAGRAM if _texto_limpio(f.get("igsid")) else SIN_DATOS_DE_CONTACTO
     else:
         partes = [nombre or SIN_NOMBRE_EN_FICHA]
         if perfil is not None:
@@ -3463,7 +3501,7 @@ def _union_revisar_completo(id_a, id_b):
 # Diseño `disenos/registro-borrar-fichas/DISENO.md` §5.2 (las paradas) y §7 P2. Esta sección SOLO LEE: dice si la ficha se
 # podría borrar y, si no, por qué. Lo que no se pudo medir frena (falla cerrado): nunca vale 0 por defecto.
 # Lo que cuelga se le pide a su dueño (Sesiones, Mercadeo, Caja, Natalia).
-BORRAR_CAMPOS_DE_LA_FICHA = ("nombre", "telefono", "telefono_2", "bsuid", "credito", "unida_a", "quitada_el")
+BORRAR_CAMPOS_DE_LA_FICHA = ("nombre", "telefono", "telefono_2", "bsuid", "igsid", "credito", "unida_a", "quitada_el")
 # Estados de un envío que ya no pueden salir. Todo lo demás de `MERCADEO_ENVIO_ESTADOS` (y lo que no esté en esa lista) frena.
 BORRAR_ENVIOS_FINALES = ("aceptado", "no_salio", "quitado")
 BORRAR_PERMISOS_QUE_FRENAN = ("no", "baja")
@@ -3533,7 +3571,7 @@ def _borrar_telefonos(fila):
 
 
 def _borrar_mensajes(fila, tels):
-    """Cuántos mensajes de chat cuelgan de la ficha: por cada teléfono (`medir_atado_al_telefono`) y por su ID de WhatsApp si lo tiene.
+    """Cuántos mensajes de chat cuelgan de la ficha: por cada teléfono (`medir_atado_al_telefono`) y por su ID de WhatsApp o de Instagram si los tiene.
     `None` si alguna de las lecturas no se pudo hacer."""
     total = 0
     for t in tels:
@@ -3553,6 +3591,14 @@ def _borrar_mensajes(fila, tels):
             if n is None:
                 return None
             total += n
+    igsid = str(fila.get("igsid") or "").strip()
+    if igsid:                                               # su conversación de Instagram va por `ig:<id>`, tenga número o no
+        if not id_de_instagram("ig:" + igsid):
+            return None
+        n = _contar_conversaciones("ig:" + igsid)
+        if n is None:
+            return None
+        total += n
     return total
 
 
@@ -3845,7 +3891,7 @@ def quitar_ficha(ficha_id, clave, quien):
 DEVOLVER_ESTADOS_ACTIVOS = (QUITAR_ESTADO_BORRADA, "quitando", "devolviendo")
 _DEVOLVER_TEXTO_SIN_CONFIRMAR = ("No se pudo confirmar la devolución. La ficha puede haber quedado a medias: ábrela y mira antes de darla por "
                                  "devuelta. Repite la misma devolución para terminarla; no la des por devuelta todavía.")
-_DEVOLVER_TEXTO_OCUPADO = ("No se devolvió: el teléfono, el correo o el ID de WhatsApp de esa persona ya los tiene otra ficha. Si es la misma "
+_DEVOLVER_TEXTO_OCUPADO = ("No se devolvió: el teléfono, el correo o el ID de WhatsApp o de Instagram de esa persona ya los tiene otra ficha. Si es la misma "
                            "persona, borra o une la otra ficha primero. No se hizo nada.")
 _DEVOLVER_TEXTO_CAMBIO = "Algo cambió mientras la devolvías. No se terminó: ábrela y mira antes de volver a intentar."
 
@@ -3865,7 +3911,7 @@ def _devolver_cuerpo_de_la_ficha(antes):
 
 
 def _devolver_ocupado(qid, antes):
-    """El `Id` de OTRA ficha viva que ya tiene un teléfono, un correo o un ID de WhatsApp de `antes`, o `None`. Lo decide la misma regla
+    """El `Id` de OTRA ficha viva que ya tiene un teléfono, un correo o un ID de WhatsApp o de Instagram de `antes`, o `None`. Lo decide la misma regla
     que la puerta (`_puerta_ficha_tiene`, que mira las dos casillas de cada clase). Un dato de `antes` que no se sabe leer levanta: lado estricto."""
     telefonos = []
     for c in ("telefono", "telefono_2"):
@@ -3883,6 +3929,14 @@ def _devolver_ocupado(qid, antes):
     bsuid = _union_texto(antes["bsuid"])
     if bsuid and clave_id(bsuid) is None:
         raise ValueError("un ID de WhatsApp de antes que no se sabe leer")
+    igsid = _union_texto(antes["igsid"])
+    if igsid:
+        if not id_de_instagram("ig:" + igsid):
+            raise ValueError("un ID de Instagram de antes que no se sabe leer")
+        # Lectura aparte: la puerta no compara `igsid` y no lo pide.
+        for f in _anotaciones_leer_tabla(_base.T_PERSONAS, "Id,igsid,unida_a,quitada_el", f"(igsid,eq,{igsid})"):
+            if f.get("Id") != qid and not ficha_fuera(f) and str(f.get("igsid") or "") == igsid:
+                return int(f["Id"])
     for f in _leer_fichas_de_la_puerta():             # solo fichas vivas: una guardada aparte ya no tiene teléfono ni correo
         if f.get("Id") == qid:
             continue
@@ -5642,12 +5696,13 @@ def _baja_pedido(cuerpo):
 
 def _baja_fichas_de(identidad):
     """Los `Id` de las fichas de esa identidad, de menor a mayor (puede ser `[]`). La regla de Leads: la identidad da UN número (`numeros_de_identidades_estricto`) y una ficha es de esa identidad si
-    ese número es la clave de alguna de sus casillas de teléfono. Lectura estricta de `personas`: si no se puede leer completa, LEVANTA (nunca se anota sobre una lista corta)."""
-    filas = _anotaciones_leer_tabla(_base.T_PERSONAS, "Id,telefono,telefono_2,bsuid")
+    ese número es la clave de alguna de sus casillas de teléfono (con `ig:`, además las fichas que llevan ese `igsid`, tengan número o no). Lectura estricta de `personas`: si no se puede leer completa, LEVANTA (nunca se anota sobre una lista corta)."""
+    filas = _anotaciones_leer_tabla(_base.T_PERSONAS, campos_de_identidad("Id,telefono,telefono_2,bsuid", [identidad]))
     clave = clave_telefono(numeros_de_identidades_estricto([identidad], lambda _donde: filas)[identidad])
+    ig = id_de_instagram(identidad)
+    ids = {_anotaciones_entero(f.get("Id")) for f in filas if ig and str(f.get("igsid") or "") == ig} - {None}
     if not clave:
-        return []
-    ids = set()
+        return sorted(ids)
     for f in filas:
         i = _anotaciones_entero(f.get("Id"))
         if i is not None and clave in {clave_telefono(f.get(c)) for c in _base.LEADS_CASILLAS_DE_TELEFONO}:

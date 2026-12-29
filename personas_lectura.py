@@ -66,8 +66,9 @@ def _pedido_identidad(cuerpo):
 
 
 def _fichas_para_numero(s, where):
-    """Lo que pide la regla de identidades para sacar el número (`Id`, `telefono`, `bsuid`), con el lector ESTRICTO de Personas."""
-    return personas._anotaciones_leer_tabla(s.T_PERSONAS, "Id,telefono,bsuid", where)
+    """Lo que pide la regla de identidades para sacar el número (`Id`, `telefono`, `bsuid`; `igsid` si se pregunta por él), con el lector ESTRICTO de Personas."""
+    campos = "Id,telefono,bsuid,igsid" if "(igsid," in where else "Id,telefono,bsuid"
+    return personas._anotaciones_leer_tabla(s.T_PERSONAS, campos, where)
 
 
 def identidad(s, cuerpo):
@@ -323,7 +324,8 @@ def reglas(s, cuerpo):
 
         def tabla():
             if not leida:
-                leida.append(personas._anotaciones_leer_tabla(s.T_PERSONAS, REGLAS_PIDE_FICHAS))
+                leida.append(personas._anotaciones_leer_tabla(
+                    s.T_PERSONAS, personas.campos_de_identidad(REGLAS_PIDE_FICHAS, identidades)))
             return leida[0]
 
         quitadas, numeros = {}, {}
