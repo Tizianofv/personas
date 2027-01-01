@@ -336,6 +336,14 @@ PORTAL_FICHA_GRUPOS = (
         ("Cumpleanos", "Cumpleaños", "texto"),
         ("instrumento", "Instrumento", "texto"),
         ("genero", "Género", "texto"),
+        ("empresa", "Empresa", "texto"),
+        ("cargo", "Cargo", "texto"),
+        ("rnc", "RNC", "texto"),
+        ("direccion", "Dirección", "texto"),
+        ("web", "Web", "texto"),
+        ("idioma", "Idioma", "texto"),
+        ("recomendado_por", "Recomendado por", "texto"),
+        ("es_cliente", "Es cliente", "texto"),
     )),
     ("Perfil", (
         ("Tono", "Tono", "largo"),
@@ -1095,7 +1103,9 @@ FICHA_EDITABLES = {
 # la ficha se lee ENTERA de la tabla (`PORTAL_FICHA_GRUPOS`), así que ahí se ven y se editan siempre, como sus principales.
 PORTAL_EDITABLES = dict(FICHA_EDITABLES, telefono_2="Teléfono 2", email_2="Email 2",
                         instrumento="Instrumento", genero="Género",
-                        Posible_proveedor="Posible proveedor", Precio_referencia="Precio de referencia")
+                        Posible_proveedor="Posible proveedor", Precio_referencia="Precio de referencia",
+                        empresa="Empresa", cargo="Cargo", rnc="RNC", direccion="Dirección", web="Web", idioma="Idioma",
+                        recomendado_por="Recomendado por", es_cliente="Es cliente")
 
 # Cuántos caracteres admite un valor de texto (un `Resumen` largo cabe de sobra).
 FICHA_TEXTO_MAX = 4000
@@ -3224,6 +3234,9 @@ UNION_CLASES = {
     "Fuentes": "texto", "Riesgo_noshow": "texto", "Agendo": "texto",
     "Ultima_visita": "texto", "Maestro_id": "texto",
     "Posible_proveedor": "texto",
+    # Columnas de correo (E1): texto corto, como `Forma_pago`. Dos valores distintos chocan y la persona escoge; una vacía se completa.
+    "empresa": "texto", "cargo": "texto", "rnc": "texto", "direccion": "texto", "web": "texto", "idioma": "texto",
+    "recomendado_por": "texto", "es_cliente": "texto",
     "Precio_referencia": "numero",       # se compara por su valor: `1500`, `1500.0` y `1500.00` son el mismo precio (no chocan)
     "Visitas": "visitas",
     "notas": "largo", "Tono": "largo", "Clave": "largo", "Resumen": "largo", "Comportamiento_reserva": "largo",

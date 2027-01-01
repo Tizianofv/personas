@@ -27,9 +27,9 @@ NO_DATO = frozenset({"ID", "CreatedTime", "LastModifiedTime", "CreatedBy", "Last
 
 
 class EsquemaPersonas(unittest.TestCase):
-    def test_el_archivo_tiene_las_56_columnas_y_titulos_unicos(self):
+    def test_el_archivo_tiene_las_64_columnas_y_titulos_unicos(self):
         titulos = [c["title"] for c in base._ESQUEMA_PERSONAS]
-        self.assertEqual(len(titulos), 56)
+        self.assertEqual(len(titulos), 64)
         self.assertEqual(len(set(titulos)), len(titulos), "títulos repetidos en el esquema")
 
     def test_cada_tipo_es_de_nocodb_conocido_o_de_no_dato(self):
@@ -40,13 +40,13 @@ class EsquemaPersonas(unittest.TestCase):
     def test_las_listas_cerradas_traen_sus_opciones_y_solo_ellas(self):
         con_opciones = [c["title"] for c in base._ESQUEMA_PERSONAS if "options" in c]
         self.assertEqual(sorted(con_opciones), sorted(["Agendo", "Posible_proveedor", "Riesgo_noshow", "equipo_perfiles",
-                                                        "genero", "instrumento"]))
+                                                        "genero", "instrumento", "es_cliente"]))
         for c in base._ESQUEMA_PERSONAS:
             self.assertEqual("options" in c, c["uidt"] in ("SingleSelect", "MultiSelect"), c["title"])
 
     def test_la_forma_de_siempre_con_opciones_en_colOptions(self):
         todas = base._opciones_select(base.T_PERSONAS, None, columnas=base.TODAS_LAS_COLUMNAS)
-        self.assertEqual(len(todas), 56)
+        self.assertEqual(len(todas), 64)
         por_titulo = {c["title"]: c for c in todas}
         self.assertEqual(por_titulo["genero"]["colOptions"]["options"][0], {"title": "Bachata"})
         self.assertNotIn("colOptions", por_titulo["telefono"])

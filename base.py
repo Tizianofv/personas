@@ -784,6 +784,7 @@ PG_FICHA_DE_UNION = frozenset({
     "Preferencias_operativas", "Sensibilidad_precio", "Consumo", "instrumento", "genero",
     "quitada_el", "unida_a",
     "antes_total_rd", "antes_total_hojas_rd", "antes_fechas_visita", "antes_servicios", "antes_otros",
+    "empresa", "cargo", "rnc", "direccion", "web", "idioma", "recomendado_por", "es_cliente",
 })
 PG_FICHA_DIRECTO = frozenset({"google_id", "google_visto"} | set(EQUIPO_COLUMNAS.values())) | PG_FICHA_DE_UNION
 

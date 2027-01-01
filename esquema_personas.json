@@ -520,5 +520,73 @@
   "dt": "text",
   "system": false,
   "pv": null
+ },
+ {
+  "title": "empresa",
+  "column_name": "empresa",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "cargo",
+  "column_name": "cargo",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "rnc",
+  "column_name": "rnc",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "direccion",
+  "column_name": "direccion",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "web",
+  "column_name": "web",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "idioma",
+  "column_name": "idioma",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "recomendado_por",
+  "column_name": "recomendado_por",
+  "uidt": "SingleLineText",
+  "dt": "text",
+  "system": false,
+  "pv": null
+ },
+ {
+  "title": "es_cliente",
+  "column_name": "es_cliente",
+  "uidt": "SingleSelect",
+  "dt": "text",
+  "system": false,
+  "pv": null,
+  "options": [
+   "si",
+   "no"
+  ]
  }
 ]

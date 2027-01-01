@@ -46,8 +46,9 @@ DDL_COLUMNAS = """
  "Cumpleanos_ca17mkpi82kc5er_backup_miwv1b" date, credito numeric, bsuid text, caras text, telefono_2 varchar, email_2 varchar,
  unida_a bigint, "Posible_proveedor" text, "Precio_referencia" numeric, quitada_el text, equipo_miembro boolean DEFAULT false,
  equipo_perfiles text, equipo_chat text, equipo_activo boolean DEFAULT false, igsid text,
- antes_total_rd numeric, antes_fechas_visita text, antes_servicios text, antes_total_hojas_rd numeric, antes_otros text
-"""
+ antes_total_rd numeric, antes_fechas_visita text, antes_servicios text, antes_total_hojas_rd numeric, antes_otros text,
+ empresa text, cargo text, rnc text, direccion text, web text, idioma text, recomendado_por text, es_cliente text
+"""  # las ocho de correo (E1, tools/columnas_correo.sql) van al final: la base de prueba las tiene como producción después de la migración
 # La vista de Caja de la que Personas lee el saldo, como nace en el paso 1 (sobre la casilla): copia de
 # `caja_credito.vista_casilla()` de Caja.
 VISTA_CREDITO = (
