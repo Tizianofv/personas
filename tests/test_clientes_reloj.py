@@ -248,9 +248,16 @@ class Puntos(Clientes):
             self.assertIn("caidas=- ", salida)                         # ninguna fuente cayó: Proyectos no es falla
             hilos = []
             with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
-                _, aviso = _callado(reloj.arrancar_reloj)
+                _, aviso = _callado(reloj.arrancar_reloj, {reloj.VARIABLE_RELOJ: reloj.RELOJ_ENCENDIDO})
         self.assertEqual(aviso.count("Proyectos no se pregunta"), 1)
         self.assertEqual(len(hilos), 1)
+
+    def test_P0_apagado_no_arranca_ni_lee(self):
+        hilos = []
+        with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
+            for env in ({}, {reloj.VARIABLE_RELOJ: ""}, {reloj.VARIABLE_RELOJ: "Encendido"}, {reloj.VARIABLE_RELOJ: " encendido"}):
+                self.assertIsNone(_callado(reloj.arrancar_reloj, env)[0])
+        self.assertEqual(hilos, [])
 
     def test_P11_dos_vueltas_una_sola_escritura(self):
         with mock.patch.object(personas_lucy_correo, "_subir_a_cliente", wraps=personas_lucy_correo._subir_a_cliente) as sube:
@@ -276,7 +283,7 @@ class Fallas(Clientes):
         hilos = []
         with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
             t0 = time.monotonic()
-            _callado(reloj.arrancar_reloj)
+            _callado(reloj.arrancar_reloj, {reloj.VARIABLE_RELOJ: reloj.RELOJ_ENCENDIDO})
         self.assertLess(time.monotonic() - t0, 2)
 
     def test_F2_cortada_en_proyectos_no_se_sabe_y_queda_no(self):

@@ -24,12 +24,16 @@ import time
 import urllib.error
 import urllib.request
 
+import os
+
 import base as _base
 import pagos_caja
 import personas
 import personas_lucy_correo
 
 ETIQUETA = "[CLIENTES-RELOJ]"
+VARIABLE_RELOJ = "PERSONAS_CLIENTES_RELOJ"   # apagado si no vale exactamente «encendido» (como CONTACTOS_GOOGLE_RELOJ)
+RELOJ_ENCENDIDO = "encendido"
 INTERVALO_SEG = 900                     # cada 15 minutos (número de la sala, no medido)
 TOPE_PROYECTOS_SEG = 10                 # tope de espera a Proyectos (número de diseño, no medido)
 PROYECTOS_RUTA = "/lectura/clientes/%d/proyectos"
@@ -206,9 +210,17 @@ def reloj(pausa=None, intervalo=INTERVALO_SEG, vueltas=None):
         pausa(intervalo)
 
 
-def arrancar_reloj():
-    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Sin Proyectos configurado se dice una vez, aquí.
-    Devuelve el hilo (daemon): el arranque y las páginas no esperan a nadie."""
+def reloj_encendido(env):
+    """`True` solo si `PERSONAS_CLIENTES_RELOJ` vale exactamente `encendido`. Ausente, vacía o en otras mayúsculas: apagado."""
+    valor = env.get(VARIABLE_RELOJ)
+    return isinstance(valor, str) and valor == RELOJ_ENCENDIDO
+
+
+def arrancar_reloj(env=None):
+    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Apagado: ningún hilo y nada se lee. Encendido: un hilo daemon.
+    Sin Proyectos configurado se dice una vez, aquí. Devuelve el hilo, o `None` si está apagado."""
+    if not reloj_encendido(os.environ if env is None else env):
+        return None
     faltan = [n for n, v in (("PROYECTOS_URL", _base.PROYECTOS_URL),
                              ("PERSONAS_PROYECTOS_LECTURA_LLAVE", _base.PERSONAS_PROYECTOS_LECTURA_LLAVE)) if not v]
     if faltan:
