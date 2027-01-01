@@ -337,6 +337,95 @@ class TestFichaDeCorreo(_Base):
         self.assertEqual(self._fichas_con("caida@ejemplo.invalid"), 0)
 
 
+class TestArreglos(_Base):
+    def _corto(self, mid, **kw):
+        """Deja el pedido a medias: se corta antes de escribir la ficha."""
+        original = L._continuar
+        L._continuar = lambda v, r: (_ for _ in ()).throw(ConnectionError("corte"))
+        try:
+            self.assertEqual(L.ficha_de_correo(_pedido(mensaje_id=mid, **kw))[0], 502)
+        finally:
+            L._continuar = original
+
+    def test_A1_correo_nuevo_con_telefono_de_otra_ficha_queda_sin_ficha(self):
+        self._sembrar_ficha(20, "Duenno", "8095552001")
+        antes = self._total()
+        apuntados = []
+        original = L._apuntar
+        L._apuntar = lambda v, a: (apuntados.append(a), original(v, a))
+        try:
+            for mid, conf, estado in (("a-1", True, "por_resolver"), ("a-1b", False, "sin_confirmar")):
+                c, r = L.ficha_de_correo(_pedido(mensaje_id=mid, confirmado=conf, correo="ajeno@ejemplo.invalid", nombre="Otra",
+                                                 telefono="8095552001", datos={"empresa": "Ajena SRL"}))
+                self.assertEqual((c, r["estado"], r["ficha_id"], r["creada"], r["distinto"]), (200, estado, None, False, []))
+        finally:
+            L._apuntar = original
+        f = self._ficha(20)
+        self.assertEqual((f["email"], f["empresa"], f["es_cliente"], self._total()), (None, None, None, antes))
+        self.assertEqual([[x["tipo"] for x in a] for a in apuntados], [["telefono_ajeno"]])
+        filas = base.nc("GET", "/api/v2/tables/%s/records" % base.T_BANDEJA_PERSONAS,
+                        query={"where": "(tipo_aviso,eq,telefono_ajeno)", "fields": "Id,estado,otra_ficha_id", "limit": 5})["list"]
+        self.assertEqual([(x["estado"], x["otra_ficha_id"]) for x in filas], [("por_resolver", 20)])
+
+    def test_A2_correo_en_dos_fichas_con_telefono_de_una_no_escribe(self):
+        self._sembrar_ficha(21, "Uno", "8095552101", "par@ejemplo.invalid")
+        self._sembrar_ficha(22, "Dos", "8095552201", "par@ejemplo.invalid")
+        c, r = L.ficha_de_correo(_pedido(mensaje_id="a-2", correo="par@ejemplo.invalid", telefono="8095552101",
+                                         datos={"empresa": "Par SRL"}))
+        self.assertEqual((c, r["estado"], r["ficha_id"]), (200, "por_resolver", None))
+        self.assertIsNone(self._ficha(21)["empresa"])
+
+    def test_A3_corregir_la_clase_sube_a_si_y_no_toca_nada_mas(self):
+        kw = dict(mensaje_id="a-3", correo="clase@ejemplo.invalid", telefono=None)
+        _, r1 = L.ficha_de_correo(_pedido(clase="otro", **kw))
+        total = self._total()
+        c2, r2 = L.ficha_de_correo(_pedido(clase="cliente", datos={"empresa": "No entra"}, **kw))
+        self.assertEqual((c2, r2), (200, r1))
+        f = self._ficha(r1["ficha_id"])
+        self.assertEqual((f["es_cliente"], f["empresa"], self._total()), ("si", None, total))
+        L.ficha_de_correo(_pedido(clase="otro", **kw))
+        self.assertEqual(self._ficha(r1["ficha_id"])["es_cliente"], "si")
+        self._ejecutar('UPDATE "%s"."personas" SET es_cliente = %%s WHERE id = %%s' % base.PG_ESQUEMA, ("no", r1["ficha_id"]))
+        L.ficha_de_correo(_pedido(clase="cliente", **kw))               # ya anotado: no vuelve a pisar lo puesto a mano
+        self.assertEqual(self._ficha(r1["ficha_id"])["es_cliente"], "no")
+
+    def test_A4_corregir_la_clase_de_una_ficha_que_se_unio_sube_la_que_quedo(self):
+        _, r1 = L.ficha_de_correo(_pedido(mensaje_id="a-4", clase="otro", correo="union@ejemplo.invalid", telefono=None))
+        self._sembrar_ficha(23, "Quedo", es_cliente="no")
+        self._ejecutar('UPDATE "%s"."personas" SET unida_a = 23 WHERE id = %%s' % base.PG_ESQUEMA, (r1["ficha_id"],))
+        c, _ = L.ficha_de_correo(_pedido(mensaje_id="a-4", correo="union@ejemplo.invalid", telefono=None))
+        self.assertEqual((c, self._ficha(23)["es_cliente"]), (200, "si"))
+
+    def test_A5_a_medias_y_la_ficha_paso_al_equipo_termina(self):
+        self._sembrar_ficha(24, "Eq", "8095552401", "pasa@ejemplo.invalid")
+        self._corto("a-5", correo="pasa@ejemplo.invalid", telefono=None, datos={"empresa": "X"})
+        self._ejecutar('UPDATE "%s"."personas" SET equipo_miembro = true WHERE id = 24' % base.PG_ESQUEMA)
+        c, r = L.ficha_de_correo(_pedido(mensaje_id="a-5", correo="pasa@ejemplo.invalid", telefono=None, datos={"empresa": "X"}))
+        self.assertEqual((c, r["estado"], r["ficha_id"]), (200, "sin_confirmar", 24))
+        self.assertIsNone(self._ficha(24)["empresa"])
+
+    def test_A6_lo_puesto_a_mano_entre_el_calculo_y_la_escritura_no_se_pisa(self):
+        self._sembrar_ficha(25, "Mano", "8095552501", "mano@ejemplo.invalid", es_cliente="no")
+        original = personas.recibir
+        una = {"falta": True}
+
+        def a_mano_antes(dato, solo_contar=False, antes_de_escribir=None):
+            if not solo_contar and una["falta"]:
+                una["falta"] = False
+                self._ejecutar('UPDATE "%s"."personas" SET empresa = %%s WHERE id = 25' % base.PG_ESQUEMA, ("A mano",))
+            return original(dato, solo_contar=solo_contar, antes_de_escribir=antes_de_escribir)
+        personas.recibir = a_mano_antes
+        try:
+            c, r = L.ficha_de_correo(_pedido(mensaje_id="a-6", correo="mano@ejemplo.invalid", telefono=None,
+                                             datos={"empresa": "Del correo", "cargo": "Gerente"}))
+        finally:
+            personas.recibir = original
+        f = self._ficha(25)
+        self.assertEqual((c, f["empresa"], f["cargo"], f["es_cliente"]), (200, "A mano", "Gerente", "si"))
+        self.assertIn("empresa", r["distinto"])
+        self.assertFalse(personas._candado_de_ficha(25).locked())
+
+
 class TestServidor(unittest.TestCase):
     """La ruta de punta a punta: llave (503 y 401 antes de leer el cuerpo), 200, y UNA línea por pedido sin datos."""
 

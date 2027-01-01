@@ -10,9 +10,13 @@ Lo que hace, en este orden, bajo un candado de proceso (un pedido a la vez):
      ya tenían otro dato. Esa respuesta se guarda en `datos_de_correo` ANTES de escribir la ficha, con `aplicado` en falso.
   4. Escribe la ficha por la puerta (`personas.recibir`, origen `correo`), con las columnas de `datos` que la ficha tiene vacías
      (`otros`), y solo entonces marca `aplicado` con la ficha que quedó. Si algo corta en medio, el siguiente pedido con el mismo
-     `mensaje_id` retoma desde el paso 4 con la respuesta ya guardada: la ficha no se duplica y la respuesta es la misma.
+     `mensaje_id` retoma desde el paso 4 con las reglas miradas otra vez: la ficha no se duplica.
 
 Reglas del contrato:
+  · Solo el CORREO liga con una ficha que ya existe: si la puerta la señala por el teléfono y ella no tiene ese correo, o el correo
+    está en varias fichas, no se escribe ni se da ficha (`ficha_id` nulo): `por_resolver` con su aviso en la bandeja
+    (`sin_confirmar` y sin aviso si `confirmado` es falso y lo que coincide es el teléfono).
+  · El mismo `mensaje_id` ya aplicado con `clase` «otro» que vuelve con «cliente» sube `es_cliente` de «no» a «si», y nada más.
   · `confirmado` falso: si ya hay una ficha de esa persona (por correo o por teléfono), no se escribe ni se crea nada: `sin_confirmar`
     con su `ficha_id`. Si no hay ninguna, sí se crea.
   · La ficha de alguien del equipo (`equipo_miembro`) no se completa ni se cambia: `sin_confirmar` con su `ficha_id`.
@@ -36,7 +40,8 @@ COLUMNAS_DATOS = ("empresa", "cargo", "rnc", "direccion", "web", "idioma", "reco
 # Lo que no tiene columna: se guarda tal cual en `datos_de_correo`.
 SOLO_DATOS = ("a_quien_representa", "que_hace", "otros_telefonos", "otros_correos", "redes")
 TOPE_TEXTO = 200
-CAMPOS_LEER = ("Id", "equipo_miembro", "es_cliente") + COLUMNAS_DATOS
+CAMPOS_LEER = ("Id", "equipo_miembro", "es_cliente", "nombre", "telefono", "telefono_2", "email", "email_2", "unida_a",
+               "quitada_el") + COLUMNAS_DATOS
 ERROR_BASE = {"ok": False, "error": "no se pudo leer ni guardar en Personas; Lucy reintenta con el mismo mensaje_id"}
 ERROR_PEDIDO = {"ok": False, "error": "el pedido de ficha de correo no tiene la forma que pide el contrato C1"}
 
@@ -182,6 +187,98 @@ def _vacio(x):
     return str(x or "").strip() == ""
 
 
+def _es_no(fila):
+    return str(fila.get("es_cliente") or "").strip() == "no"
+
+
+def _sin_ficha(v, r0, fid, fila):
+    """Los avisos por los que el pedido se queda sin ficha aunque la puerta señale una, o None."""
+    if r0.get("estado") == "rechazado":
+        return None
+    repetido = [a for a in r0.get("avisos") or [] if a.get("tipo") == "llave_repetida" and a.get("llave") == "correo"]
+    if repetido:
+        return repetido
+    if fid is not None and not (v["correo"] and personas._puerta_ficha_tiene(fila, "correo", v["correo"])):
+        return [personas._puerta_aviso("telefono_ajeno", None, fid)]
+    return None
+
+
+def _estado_sin_ficha(v, avisos):
+    return "sin_confirmar" if (not v["confirmado"] and avisos[0]["tipo"] == "telefono_ajeno") else "por_resolver"
+
+
+def _apuntar(v, avisos):
+    """El renglón de «Por resolver» de un pedido que se quedó sin ficha, con el mismo escritor de avisos de la puerta."""
+    E = personas._puerta_leer_entrada(_dato_de_la_puerta(v, {}))
+    personas._puerta_apuntar_en_bandeja(E, {"estado": "por_resolver", "accion": "no_tocada", "valores": {},
+                                            "avisos": [dict(a) for a in avisos]})
+
+
+def _escribir_sin_pisar(v, fid, otros):
+    """Escribe por la puerta. Ya decidido qué y justo antes de guardar, con el candado de la ficha (el que toma una edición a mano),
+    la relee: si algo de lo que se iba a llenar ya no está vacío, no escribe (`detenido`) y quien llama vuelve a calcular."""
+    tomado = []
+
+    def sigue_vacia(plan):
+        pid = plan.get("ficha_id")
+        if pid != fid:
+            return "cambio"
+        if pid is None:
+            return None
+        candado = personas._candado_de_ficha(pid)
+        candado.acquire()
+        tomado.append(candado)
+        fila = _ficha_actual(pid)
+        if _es_del_equipo(fila):
+            return "equipo"
+        for col in set(plan.get("escrito") or ()) | set(otros):
+            if not (_es_no(fila) if col == "es_cliente" else _vacio(fila.get(col))):
+                return "cambio"
+        return None
+    try:
+        return personas.recibir(_dato_de_la_puerta(v, otros), antes_de_escribir=sigue_vacia)
+    finally:
+        for candado in tomado:
+            candado.release()
+
+
+def _subir_a_cliente(fid):
+    """`es_cliente` «no» pasa a «si» en esa ficha (o en la que quedó, si se unió). No toca nada más y nunca crea."""
+    try:
+        fila = _ficha_actual(fid)
+        for _ in range(10):
+            if not personas.ficha_unida(fila):
+                break
+            fid = int(float(fila.get("unida_a")))
+            fila = _ficha_actual(fid)
+    except _base.ErrorDeNocodb as e:
+        if e.status == 404:
+            return
+        raise
+    if personas.ficha_fuera(fila) or _es_del_equipo(fila) or not _es_no(fila):
+        return
+
+    def sigue_en_no(_plan):
+        hoy = _ficha_actual(fid)
+        return None if _es_no(hoy) and not _es_del_equipo(hoy) else "cambio"
+    r = personas.recibir({"origen": "correo", "pantalla": True, "ficha_id": fid, "otros": {"es_cliente": "si"}},
+                         antes_de_escribir=sigue_en_no)
+    if r.get("excepcion") is not None or r.get("estado") not in ("aplicado", "detenido"):
+        raise _NoSeConfirmo(str(r.get("estado")))
+
+
+def _anotar_clase(v, datos):
+    """Deja en `datos_de_correo` que ese correo ya es de cliente: otro repetido no vuelve a tocar la ficha."""
+    nuevo = dict(datos, datos=dict(datos.get("datos") or {}, clase=v["clase"]))
+    con = _conectar()
+    try:
+        with con.cursor() as cur:
+            cur.execute("UPDATE %s SET datos = %%s::jsonb WHERE mensaje_id = %%s" % _tabla(), (_json(nuevo), v["mensaje_id"]))
+        con.commit()
+    finally:
+        con.close()
+
+
 def _analizar(v):
     """Lo que la puerta haría, sin escribir: `(fid, fila, otros, distinto, r0)`. `fid` es None si la ficha nacería."""
     r0 = personas.recibir(_dato_de_la_puerta(v, {}), solo_contar=True)
@@ -207,8 +304,11 @@ def _analizar(v):
 def _calcular(v):
     """La respuesta que daría este pedido, calculada una vez (luego se guarda y se repite tal cual)."""
     fid, fila, otros, distinto, r0 = _analizar(v)
+    avisos = _sin_ficha(v, r0, fid, fila)
     if r0.get("estado") == "rechazado":
         estado = "rechazado"
+    elif avisos is not None:
+        estado, fid, distinto = _estado_sin_ficha(v, avisos), None, []
     elif fid is not None and (not v["confirmado"] or _es_del_equipo(fila)):
         estado = "sin_confirmar"
     elif r0.get("estado") == "por_resolver":
@@ -228,17 +328,31 @@ _ESTADO_DE_PUERTA = {"aplicado": "aplicado", "por_resolver": "por_resolver", "re
 
 
 def _continuar(v, respuesta):
-    """Escribe la ficha (si la respuesta lo pide) y marca la fila. Devuelve la respuesta final."""
+    """Escribe la ficha (si la respuesta lo pide) y marca la fila. Devuelve la respuesta final. Las reglas se miran con las fichas de
+    AHORA: un pedido que quedó a medias termina aunque la ficha haya pasado a ser del equipo, se uniera o el correo se repitiera."""
     if respuesta["estado"] not in ("aplicado", "por_resolver"):
         _marcar_aplicado(v, respuesta)
         return respuesta
-    fid, fila, otros, _distinto, _r0 = _analizar(v)
-    if fid is not None and _es_del_equipo(fila):
-        raise _NoSeConfirmo("equipo")
-    r = personas.recibir(_dato_de_la_puerta(v, otros))
-    if r.get("excepcion") is not None or r.get("estado") in ("sin_confirmar", "detenido") or r.get("estado") not in _ESTADO_DE_PUERTA:
+    for _intento in range(3):
+        fid, fila, otros, distinto, r0 = _analizar(v)
+        avisos = _sin_ficha(v, r0, fid, fila)
+        if avisos is not None:
+            final = dict(respuesta, estado=_estado_sin_ficha(v, avisos), ficha_id=None, creada=False, distinto=[])
+            if final["estado"] == "por_resolver":
+                _apuntar(v, avisos)
+            _marcar_aplicado(v, final)
+            return final
+        if fid is not None and _es_del_equipo(fila):
+            final = dict(respuesta, estado="sin_confirmar", ficha_id=fid, creada=False)
+            _marcar_aplicado(v, final)
+            return final
+        r = _escribir_sin_pisar(v, fid, otros)
+        if r.get("estado") != "detenido":
+            break
+    if r.get("excepcion") is not None or r.get("estado") not in _ESTADO_DE_PUERTA:
         raise _NoSeConfirmo(str(r.get("estado")))
-    final = dict(respuesta, estado=_ESTADO_DE_PUERTA[r["estado"]], ficha_id=r.get("ficha_id") or respuesta.get("ficha_id"))
+    final = dict(respuesta, estado=_ESTADO_DE_PUERTA[r["estado"]], ficha_id=r.get("ficha_id") or respuesta.get("ficha_id"),
+                 distinto=sorted(set(respuesta.get("distinto") or []) | set(distinto)))
     if final["estado"] == "rechazado":
         final["ficha_id"] = None
     _marcar_aplicado(v, final)
@@ -259,7 +373,12 @@ def ficha_de_correo(cuerpo):
                 fila = _leer_fila(v["mensaje_id"])
             datos = fila["datos"]
             if datos.get("aplicado") is True:
-                return 200, datos["respuesta"]
+                resp = datos["respuesta"]
+                if v["clase"] == "cliente" and (datos.get("datos") or {}).get("clase") == "otro":      # Lucy corrigió la clase
+                    if resp.get("estado") in ("aplicado", "por_resolver") and resp.get("ficha_id") is not None:
+                        _subir_a_cliente(resp["ficha_id"])
+                    _anotar_clase(v, datos)
+                return 200, resp
             return 200, _continuar(v, datos["respuesta"])
         except Exception:                                # noqa: BLE001 — la base o la puerta no contestaron: nada se dice guardado
             return 502, dict(ERROR_BASE)
