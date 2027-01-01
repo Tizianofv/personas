@@ -141,7 +141,6 @@ import personas_lucy_correo
 import personas_equipo
 import personas_escritura_rutas
 import personas_escrituras
-import personas_clientes_reloj
 import personas_lectura
 import personas_memoria
 import personas_mercadeo
@@ -888,6 +887,7 @@ def arrancar(host=None, puerto=None):
 
 
 if __name__ == "__main__":
+    import personas_clientes_reloj          # aquí y no arriba: al importar el servidor no cambia nada de lo que ya carga
     servidor = arrancar()
     google_contactos.arrancar_reloj(os.environ)      # contactos de Google cada hora; apagado sin CONTACTOS_GOOGLE_RELOJ=encendido
     personas_clientes_reloj.arrancar_reloj()         # clientes: un «no» con reserva, pago o proyecto pasa a «si», cada 15 minutos
