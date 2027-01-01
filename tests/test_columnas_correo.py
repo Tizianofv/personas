@@ -24,7 +24,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import personas  # noqa: E402
 import pg_prueba  # noqa: E402
-from test_ficha_columnas_pg import _Base  # noqa: E402
+
+# Filas de partida SIN google_id: `reiniciar` agrega a la tabla las columnas que traen las filas, y una columna que no es de
+# producción (google_id) quedaría para la prueba que corre después (test_esquema_personas compara con producción).
+FILAS = [
+    dict(Id=1, nombre="Ana Prueba", telefono="8095550001", caras="", equipo_miembro=False, equipo_activo=False,
+         equipo_perfiles=None, equipo_chat=None, credito=0, unida_a=None, quitada_el=None),
+]
+
+
+class _Base(unittest.TestCase):
+    def setUp(self):
+        self._viejo = os.environ.get("DATABASE_URL")
+        url = pg_prueba.url()
+        if url is None:
+            self.fail("sin Postgres de prueba: " + pg_prueba.motivo())
+        os.environ["DATABASE_URL"] = url
+        base._pg_hilo.conn = None
+        pg_prueba.STORE.reiniciar([dict(f) for f in FILAS])
+        base.estrenar_la_cuenta_de_escrituras()
+
+    def tearDown(self):
+        base._pg_cortar_conexion()
+        if self._viejo is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = self._viejo
+
+    def fila(self, pid):
+        return base.leer_personas_pg("/api/v2/tables/%s/records/%d" % (base.T_PERSONAS, pid), {})
 
 NUEVAS = ("empresa", "cargo", "rnc", "direccion", "web", "idioma", "recomendado_por", "es_cliente")
 MIGRACION = RAIZ / "tools" / "columnas_correo.sql"
