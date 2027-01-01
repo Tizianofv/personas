@@ -383,11 +383,11 @@ PORTAL_FICHA_GRUPOS = (
     )),
 )
 PORTAL_COLUMNAS_VISIBLES = tuple(llave for _, campos in PORTAL_FICHA_GRUPOS for llave, _, _ in campos)
-# Lo que lleva cada fila de la lista (las ocho columnas de la maqueta; una persona se identifica por `Id`). `telefono_2` y
+# Lo que lleva cada fila de la lista (las ocho columnas de la maqueta, y `es_cliente` para Mercadeo (E25a); una persona se identifica por `Id`). `telefono_2` y
 # `email_2` no se pintan en la lista: viajan porque «Por resolver» calcula sus grupos de estas mismas filas (`por_resolver_grupos`)
 # y porque buscar en la lista tiene que encontrar el segundo número y el segundo correo (`_portal_preparar`).
 PORTAL_LISTA_CAMPOS = ("Id", "nombre", "nombre_whatsapp", "telefono", "telefono_2", "email", "email_2", "instagram", "Cumpleanos", "Visitas",
-                       "Ultima_visita", "credito")
+                       "Ultima_visita", "credito", "es_cliente")
 PORTAL_LISTA_DE_APOYO = ("unida_a", "quitada_el", "igsid")     # se leen para decidir; el `igsid` no sale en la fila
 PORTAL_COLUMNAS_NO_DATO = frozenset({
     "Id", "CreatedAt", "UpdatedAt",

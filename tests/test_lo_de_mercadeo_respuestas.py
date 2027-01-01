@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ))
 
 import datos_lo_de_mercadeo as datos  # noqa: E402
+from sin_antes import sin_antes  # noqa: E402
 
 FOTO = json.loads((Path(__file__).resolve().parent / "foto_lo_de_mercadeo.json").read_text(encoding="utf-8"))
 
@@ -41,7 +42,9 @@ class Respuestas(unittest.TestCase):
         for (metodo, ruta, cuerpo, cabeceras), foto in zip(buenos, FOTO["buenos"]):
             codigo, respuesta = self._pedir(metodo, ruta, cuerpo, cabeceras())
             self.assertEqual(codigo, 200, (ruta, cuerpo, respuesta))
-            self.assertEqual([codigo, respuesta], foto, (ruta, cuerpo))
+            # La foto es de antes de las columnas de correo (E25a: `es_cliente` sale en la lista). `sin_antes` las quita de la
+            # respuesta, como en las otras fotos de la App, y solo esas.
+            self.assertEqual([codigo, sin_antes(respuesta)], foto, (ruta, cuerpo))
             hubo.setdefault(ruta, []).append(respuesta)
         # Que la foto no sea de vacíos.
         self.assertEqual(sorted(hubo), sorted(datos.RUTAS))
