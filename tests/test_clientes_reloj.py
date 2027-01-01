@@ -65,7 +65,7 @@ def puerto_cerrado():
 class DobleProyectos:
     """Proyectos de mentira (`GET /lectura/clientes/{id}/proyectos`). `con_proyecto` son los Ids que tienen proyectos.
     `modo`: ok | caida (cierra el puerto) | corta (lee el pedido y corta sin contestar) | lenta (contesta después de `pausa`) |
-    no_lista (200 con algo que no es una lista) | redirige (302 a la misma ruta, que daría un «si» si se siguiera)."""
+    no_lista (200 con algo que no es una lista) | redirige (302 a la misma ruta con ?v=2, que daría un «si» si se siguiera)."""
 
     def __init__(self, con_proyecto=(), modo="ok", pausa=3.0):
         self.con_proyecto, self.modo, self.pausa = set(con_proyecto), modo, pausa
@@ -78,13 +78,13 @@ class DobleProyectos:
 
             def do_GET(self):
                 import re
-                m = re.fullmatch(r"/lectura/clientes/(\d+)/proyectos", self.path)
+                m = re.fullmatch(r"/lectura/clientes/(\d+)/proyectos", self.path.split("?")[0])
                 doble.pedidos.append(self.path)
                 doble.llaves.append(self.headers.get("X-Proyectos-Llave"))
                 if not m:
                     self.send_response(404); self.end_headers(); return
-                if doble.modo == "redirige":
-                    self.send_response(302); self.send_header("Location", self.path)
+                if doble.modo == "redirige" and "v=2" not in self.path:
+                    self.send_response(302); self.send_header("Location", self.path + "?v=2")
                     self.send_header("Content-Length", "0"); self.end_headers(); return
                 if doble.modo == "corta":
                     self.connection.close(); return
