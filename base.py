@@ -51,6 +51,12 @@ CAJA_URL = os.environ.get("CAJA_URL", "").strip().rstrip("/")
 PERSONAS_CAJA_LLAVE = os.environ.get("PERSONAS_CAJA_LLAVE", "").strip()
 CAJA_TOPE_SEG = 10
 
+# Proyectos (E28b, `personas_clientes_reloj.py`): el reloj pregunta si un «no» tiene proyectos del cliente, por `GET /lectura/clientes/{id}/proyectos`
+# con la cabecera `X-Proyectos-Llave`. La llave es la de Personas para esa ruta (no `PERSONAS_PROYECTOS_LLAVE`, que va al revés).
+# Sin dirección o sin llave, el reloj no pregunta a Proyectos y eso no es una falla.
+PROYECTOS_URL = os.environ.get("PROYECTOS_URL", "").strip().rstrip("/")
+PERSONAS_PROYECTOS_LECTURA_LLAVE = os.environ.get("PERSONAS_PROYECTOS_LECTURA_LLAVE", "").strip()
+
 # Mercadeo (P7, `lecturas_duenos.py`): los envíos por salir de una ficha los pide Personas a su ruta. La dirección es la misma
 # variable que usan Natalia y la App (`MERCADEO_URL`); sin valor, la ruta nace cerrada. La llave es la de Personas para esa
 # ruta (no `PERSONAS_MERCADEO_LLAVE`, que es la otra puerta de Mercadeo hacia Personas).
