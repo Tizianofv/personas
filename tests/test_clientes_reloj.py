@@ -23,6 +23,7 @@ Roturas que cada una nota: ver `mutaciones.py` y su salida en la carpeta de prue
 import contextlib
 import io
 import json
+import os
 import socket
 import sys
 import threading
@@ -38,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import corrida_union as cu  # noqa: E402
 import doble_nocodb  # noqa: E402
+import personas  # noqa: E402
 import personas_clientes_reloj as reloj  # noqa: E402
 import personas_lucy_correo  # noqa: E402
 import pg_prueba  # noqa: E402
@@ -248,16 +250,79 @@ class Puntos(Clientes):
             self.assertIn("caidas=- ", salida)                         # ninguna fuente cayó: Proyectos no es falla
             hilos = []
             with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
-                _, aviso = _callado(reloj.arrancar_reloj, {reloj.VARIABLE_RELOJ: reloj.RELOJ_ENCENDIDO})
+                _, aviso = _callado(reloj.arrancar_reloj)
         self.assertEqual(aviso.count("Proyectos no se pregunta"), 1)
         self.assertEqual(len(hilos), 1)
 
-    def test_P0_apagado_no_arranca_ni_lee(self):
+    def test_P0_corre_siempre_sin_apagador(self):
         hilos = []
-        with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
-            for env in ({}, {reloj.VARIABLE_RELOJ: ""}, {reloj.VARIABLE_RELOJ: "Encendido"}, {reloj.VARIABLE_RELOJ: " encendido"}):
-                self.assertIsNone(_callado(reloj.arrancar_reloj, env)[0])
-        self.assertEqual(hilos, [])
+        with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]), \
+                mock.patch.dict(os.environ, {}, clear=True):
+            _callado(reloj.arrancar_reloj)
+        self.assertEqual([h["target"] for h in hilos], [reloj.reloj])
+        fuente = open(os.path.join(os.path.dirname(__file__), "..", "servidor.py"), encoding="utf-8").read()
+        self.assertIn("    personas_clientes_reloj.arrancar_reloj()", fuente)
+
+    def test_P0b_al_arrancar_no_lee_primero_espera(self):
+        orden = []
+        with mock.patch.object(reloj, "correr_una_vez", lambda: orden.append("vuelta")):
+            reloj.reloj(pausa=lambda s: orden.append(s), vueltas=2)
+        self.assertEqual(orden, [900, "vuelta", 900, "vuelta"])
+
+    def test_A1_no_a_mano_desde_la_pantalla_no_se_toca(self):
+        base_de = {"es_cliente": "si"}
+        self.poner(11, es_cliente="si")
+        codigo, datos = _callado(personas.editar_persona_portal, 11,
+                                 {"id": 11, "cambios": {"es_cliente": "no"}, "base": base_de}, "Rosi")[0]
+        self.assertEqual((codigo, datos.get("estado"), self.es_cliente(11)), (200, "guardado", "no"), datos)
+        self.assertEqual([(f["ficha_id"], f["resuelto_por"], bool(f["resuelto_en"])) for f in self.marcas()], [(11, "Rosi", True)])
+        _, salida = self.vuelta()
+        self.assertEqual(self.es_cliente(11), "no")
+        self.assertEqual(self.es_cliente(12), "si")          # los demás «no» siguen subiendo
+        self.assertIn("a_mano=1", salida)
+
+    def test_A2_si_no_se_puede_apuntar_no_se_guarda(self):
+        self.poner(11, es_cliente="si")
+        with mock.patch.object(personas, "apuntar_es_cliente_a_mano", return_value=False):
+            codigo, datos = _callado(personas.editar_persona_portal, 11,
+                                     {"id": 11, "cambios": {"es_cliente": "no"}, "base": {"es_cliente": "si"}}, "Rosi")[0]
+        self.assertEqual((codigo, datos.get("estado"), self.es_cliente(11)), (502, "no_guardado", "si"), datos)
+
+    def test_A3_creada_en_la_pantalla_con_no_queda_no(self):
+        codigo, datos = _callado(personas.crear_persona_portal, {"cambios": {"nombre": "Nueva Prueba", "telefono": "8095550999",
+                                                                           "es_cliente": "no"}}, "Rosi")[0]
+        self.assertEqual(codigo, 201, datos)
+        self.c.doble.tablas[doble_nocodb.T_SESIONES].append(self._sesion("8095550999", "2027-01-11"))
+        self.vuelta()
+        self.assertEqual(self.es_cliente(datos["id"]), "no")
+
+    def test_A4_marca_de_una_ficha_unida_protege_a_la_que_queda(self):
+        self.assertTrue(_callado(personas.apuntar_es_cliente_a_mano, 14, "Rosi")[0])
+        self.poner(14, unida_a=11)
+        self.vuelta()
+        self.assertEqual(self.es_cliente(11), "no")
+
+    def test_A5_sin_poder_leer_las_marcas_no_se_toca_nada(self):
+        with mock.patch.object(personas, "es_cliente_puesto_a_mano", side_effect=OSError("corte")):
+            estado, _ = self.vuelta()
+        self.assertEqual((estado, self.es_cliente(11), self.es_cliente(12)), ("error", "no", "no"))
+
+    def test_G1_pago_anulado_o_duplicado_no_cuenta(self):
+        for estado, espera in (("rechazado", "no"), ("duplicado", "no"), ("", "no"), ("por verificar", "si")):
+            with self.subTest(estado=estado):
+                self.poner(12, es_cliente="no")
+                self.c.doble.caja.filas = {7: {"estado_pagos": estado}}
+                self.vuelta()
+                self.assertEqual(self.es_cliente(12), espera)
+
+    def test_G2_reserva_cancelada_cuenta(self):
+        self.c.doble.tablas[doble_nocodb.T_SESIONES][0]["estado"] = "CANCELADA"
+        self.vuelta()
+        self.assertEqual(self.es_cliente(11), "si")
+
+    def marcas(self):
+        return [f for f in self.c.doble.tablas.get(base.T_BANDEJA_PERSONAS, [])
+                if f.get("origen") == personas.ES_CLIENTE_A_MANO_ORIGEN]
 
     def test_P11_dos_vueltas_una_sola_escritura(self):
         with mock.patch.object(personas_lucy_correo, "_subir_a_cliente", wraps=personas_lucy_correo._subir_a_cliente) as sube:
@@ -283,7 +348,7 @@ class Fallas(Clientes):
         hilos = []
         with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
             t0 = time.monotonic()
-            _callado(reloj.arrancar_reloj, {reloj.VARIABLE_RELOJ: reloj.RELOJ_ENCENDIDO})
+            _callado(reloj.arrancar_reloj)
         self.assertLess(time.monotonic() - t0, 2)
 
     def test_F2_cortada_en_proyectos_no_se_sabe_y_queda_no(self):

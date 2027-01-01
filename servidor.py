@@ -890,5 +890,5 @@ if __name__ == "__main__":
     import personas_clientes_reloj          # aquí y no arriba: al importar el servidor no cambia nada de lo que ya carga
     servidor = arrancar()
     google_contactos.arrancar_reloj(os.environ)      # contactos de Google cada hora; apagado sin CONTACTOS_GOOGLE_RELOJ=encendido
-    personas_clientes_reloj.arrancar_reloj(os.environ)   # clientes: un «no» con reserva, pago o proyecto pasa a «si», cada 15 minutos; apagado sin PERSONAS_CLIENTES_RELOJ=encendido
+    personas_clientes_reloj.arrancar_reloj()            # clientes: un «no» con reserva, pago o proyecto pasa a «si», cada 15 minutos
     servidor.serve_forever()

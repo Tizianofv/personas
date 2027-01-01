@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """EL RELOJ DE CLIENTES (E28b, `disenos/correos-de-clientes-flujo/CONSTRUIR-PRECISO-3.md`): una ficha que dice «no» en `es_cliente`
-y tiene una reserva a su teléfono, un pago en Caja o un proyecto de Proyectos pasa a «si».
+y tiene una reserva a su teléfono, un pago en Caja o un proyecto de Proyectos pasa a «si». Un «no» que una persona puso en la pantalla
+(`personas.es_cliente_puesto_a_mano`) no se toca. Corre siempre: no tiene apagador.
 
 Cada vuelta mira las fichas vivas (no unidas, no quitadas, no del equipo) con `es_cliente` = «no», y pregunta a tres dueños:
   · reserva: Sesiones, por teléfono (`base._sesiones_por_telefono`, la misma lectura que el borrado). La asistencia a una sesión no cuenta.
-  · pago: Caja (`pagos_caja.leer`).
+  · pago: Caja (`pagos_caja.leer_que_cuentan`: confirmados o por verificar; los anulados y los duplicados no).
   · proyecto: Proyectos, `GET /lectura/clientes/{id}/proyectos` (cabecera `X-Proyectos-Llave`, `base.PERSONAS_PROYECTOS_LECTURA_LLAVE`,
     dirección `base.PROYECTOS_URL`). Sin esas dos variables no se pregunta (no cuenta como falla).
 
@@ -24,16 +25,12 @@ import time
 import urllib.error
 import urllib.request
 
-import os
-
 import base as _base
 import pagos_caja
 import personas
 import personas_lucy_correo
 
 ETIQUETA = "[CLIENTES-RELOJ]"
-VARIABLE_RELOJ = "PERSONAS_CLIENTES_RELOJ"   # apagado si no vale exactamente «encendido» (como CONTACTOS_GOOGLE_RELOJ)
-RELOJ_ENCENDIDO = "encendido"
 INTERVALO_SEG = 900                     # cada 15 minutos (número de la sala, no medido)
 TOPE_PROYECTOS_SEG = 10                 # tope de espera a Proyectos (número de diseño, no medido)
 PROYECTOS_RUTA = "/lectura/clientes/%d/proyectos"
@@ -89,7 +86,7 @@ def _preguntar(fuente, ficha_id, fila):
     if fuente == "reserva":
         return bool(_base._sesiones_por_telefono(personas._borrar_telefonos(fila)))
     if fuente == "pago":
-        return bool(pagos_caja.leer(ficha_id))
+        return bool(pagos_caja.leer_que_cuentan(ficha_id))
     return bool(proyectos_de(ficha_id))
 
 
@@ -137,15 +134,38 @@ def _fuera_del_reloj(fila):
     return personas.ficha_fuera(fila) or personas_lucy_correo._es_del_equipo(fila)
 
 
+def _con_no_a_mano():
+    """Las fichas cuyo «no» puso una persona: la marcada y, si se unió a otra, aquella donde terminó. Solo lee; si no se pudo, levanta."""
+    marcadas = personas.es_cliente_puesto_a_mano()
+    for fid in list(marcadas):
+        for _ in range(_base.SALTOS_DE_UNION):
+            try:
+                fila = personas_lucy_correo._ficha_actual(fid)
+            except _base.ErrorDeNocodb as e:
+                if e.status == 404:
+                    break
+                raise
+            if not personas.ficha_unida(fila):
+                break
+            fid = int(float(fila.get("unida_a")))
+            marcadas.add(fid)
+    return marcadas
+
+
 def _vuelta():
     """Una pasada por las fichas «no». Devuelve las cuentas (solo números y nombres de fuentes)."""
-    cuentas = {"fichas": 0, "si": 0, "no": 0, "no_se_supo": 0, "subidas": 0, "fallas": 0, "fuera": 0, "parada": None}
+    cuentas = {"fichas": 0, "si": 0, "no": 0, "no_se_supo": 0, "subidas": 0, "fallas": 0, "fuera": 0, "a_mano": 0, "parada": None}
     caidas = set()
-    for fila in _fichas_en_no():
+    filas = _fichas_en_no()
+    a_mano = _con_no_a_mano() if filas else set()     # DESPUÉS de las fichas: la marca se escribe antes que el «no»
+    for fila in filas:
         if _fuera_del_reloj(fila):
             cuentas["fuera"] += 1
             continue
         ficha_id = int(fila["Id"])
+        if ficha_id in a_mano:
+            cuentas["a_mano"] += 1
+            continue
         cuentas["fichas"] += 1
         estado, _ = revisar_una(ficha_id, fila, caidas)
         cuentas[estado] += 1
@@ -201,26 +221,19 @@ def correr_una_vez():
 
 
 def reloj(pausa=None, intervalo=INTERVALO_SEG, vueltas=None):
-    """El hilo: una vuelta, una pausa de `intervalo` segundos y otra vez. `vueltas` y `pausa` existen para las pruebas."""
+    """El hilo: una pausa de `intervalo` segundos, una vuelta y otra vez. La primera vuelta NO corre al arrancar (el arranque no lee
+    nada). `vueltas` y `pausa` existen para las pruebas."""
     pausa = pausa or time.sleep
     n = 0
     while vueltas is None or n < vueltas:
         n += 1
-        correr_una_vez()
         pausa(intervalo)
+        correr_una_vez()
 
 
-def reloj_encendido(env):
-    """`True` solo si `PERSONAS_CLIENTES_RELOJ` vale exactamente `encendido`. Ausente, vacía o en otras mayúsculas: apagado."""
-    valor = env.get(VARIABLE_RELOJ)
-    return isinstance(valor, str) and valor == RELOJ_ENCENDIDO
-
-
-def arrancar_reloj(env=None):
-    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Apagado: ningún hilo y nada se lee. Encendido: un hilo daemon.
-    Sin Proyectos configurado se dice una vez, aquí. Devuelve el hilo, o `None` si está apagado."""
-    if not reloj_encendido(os.environ if env is None else env):
-        return None
+def arrancar_reloj():
+    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Un hilo daemon, siempre.
+    Sin Proyectos configurado se dice una vez, aquí. Devuelve el hilo."""
     faltan = [n for n, v in (("PROYECTOS_URL", _base.PROYECTOS_URL),
                              ("PERSONAS_PROYECTOS_LECTURA_LLAVE", _base.PERSONAS_PROYECTOS_LECTURA_LLAVE)) if not v]
     if faltan:

@@ -81,6 +81,20 @@ def leer(persona_id):
     return sorted({p["Id"] for p in pagos})
 
 
+ESTADOS_QUE_CUENTAN = ("confirmado", "por verificar")     # «rechazado» (anulado) y «duplicado» no son un pago del cliente
+
+
+def leer_que_cuentan(persona_id):
+    """Como `leer`, pero solo los pagos confirmados o por verificar. Los pagos de Caja son cobros (lo que el estudio paga va aparte,
+    sin ficha). Un pago sin `estado_pagos` no cuenta."""
+    r = _pedir("GET", "%s?persona=%d" % (RUTA, int(persona_id)))
+    pagos = r.get("pagos")
+    if r.get("leido") is not True or r.get("persona") != int(persona_id) or not isinstance(pagos, list) \
+            or not all(isinstance(p, dict) and _es_numero(p.get("Id")) for p in pagos):
+        raise CajaNoContesto("Caja no mandó la lista de pagos")
+    return sorted({p["Id"] for p in pagos if str(p.get("estado_pagos") or "").strip().lower() in ESTADOS_QUE_CUENTAN})
+
+
 def cambiar(cambios):
     """Manda `cambios` (la forma del contrato) en un solo pedido. Devuelve el conjunto de pagos que Caja dice que ya no existen."""
     r = _pedir("POST", RUTA + "/enlaces", {"cambios": cambios})

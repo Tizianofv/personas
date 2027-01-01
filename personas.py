@@ -929,6 +929,44 @@ def _portal_con_ficha_releida(datos, persona_id):
     return datos
 
 
+# ---------- EL «NO ES CLIENTE» QUE PUSO UNA PERSONA (E28b) ----------
+# El reloj de clientes (`personas_clientes_reloj`) no toca un «no» que puso una persona. Quién y cuándo quedan en una fila de la bandeja
+# (como «no son la misma»): origen y estado propios, que ninguna otra lectura de la bandeja pide. Sin columna ni tabla nuevas.
+ES_CLIENTE_A_MANO_ORIGEN = "es-cliente-a-mano"
+ES_CLIENTE_A_MANO_ESTADO = "es_cliente_no"
+ES_CLIENTE_SIN_APUNTAR = "No se pudo apuntar quién puso «no» en «Es cliente»."
+
+
+def apuntar_es_cliente_a_mano(ficha_id, quien):
+    """Deja apuntado que una persona puso «no» en `es_cliente` de esa ficha. Devuelve si quedó apuntado; ya apuntado es sí."""
+    try:
+        tabla = "/api/v2/tables/%s/records" % _base.T_BANDEJA_PERSONAS
+        clave = "%s-%d" % (ES_CLIENTE_A_MANO_ORIGEN, int(ficha_id))
+
+        def esta():
+            ya = _base.nc("GET", tabla, query={"where": f"(clave,eq,{clave})", "fields": "Id", "limit": 1})
+            if not isinstance(ya, dict) or not isinstance(ya.get("list"), list):
+                raise ValueError("la bandeja no vino como lista")
+            return bool(ya["list"])
+        if not esta():
+            _base.nc("POST", tabla, body={"clave": clave, "origen": ES_CLIENTE_A_MANO_ORIGEN, "estado": ES_CLIENTE_A_MANO_ESTADO,
+                                          "ficha_id": int(ficha_id), "resuelto_por": quien, "resuelto_en": _ahora_utc()})
+        return esta()
+    except _base.SoloLectura:
+        raise
+    except Exception as e:                                   # noqa: BLE001
+        print(f"[warn] es cliente a mano: no se pudo apuntar ({type(e).__name__})")
+        return False
+
+
+def es_cliente_puesto_a_mano():
+    """Los números de ficha con un «no» puesto por una persona. Levanta si no se pudo leer: nunca un conjunto corto."""
+    filas = _base.nc_list_all(_base.T_BANDEJA_PERSONAS, {"where": f"(origen,eq,{ES_CLIENTE_A_MANO_ORIGEN})", "fields": "Id,ficha_id"})
+    if not isinstance(filas, list):
+        raise ValueError("la bandeja no vino como lista")
+    return {int(f["ficha_id"]) for f in filas if f.get("ficha_id") not in (None, "")}
+
+
 def editar_persona_portal(persona_id, cuerpo, quien):
     """Guarda cambios desde el portal: la misma puerta que la ficha del Aprendizaje (`_guardar_edicion_de_persona`),
     con la fila leída por `Id` y `PORTAL_EDITABLES`. Devuelve `(codigo, dict)`; si se guardó (o ya estaba así) trae la
@@ -1038,11 +1076,15 @@ def crear_persona_portal(cuerpo, quien):
                      "error": "La persona se creó (ficha n.º %s), pero no se pudo confirmar que sus datos quedaron bien guardados. NO la crees otra vez: "
                               "búscala por su nombre y revisa cómo quedó." % res["ficha_id"]}
     nuevo_id = res["ficha_id"]
+    apuntado = nuevos.get("es_cliente") != "no" or apuntar_es_cliente_a_mano(nuevo_id, quien)      # E28b: antes de que el reloj la vea
     print(f"[PORTAL-PERSONA-CREADA] persona_id={nuevo_id} quien={quien} campos={','.join(sorted(nuevos))}")
     datos = {"ok": True, "estado": "creada", "id": nuevo_id}
     if res["avisos"]:
         datos["avisos"] = avisos_para_la_pantalla(res)
     _portal_con_ficha_releida(datos, nuevo_id)
+    if not apuntado:
+        datos["aviso"] = (ES_CLIENTE_SIN_APUNTAR + " La persona se creó, pero el sistema puede cambiarle «Es cliente» a «sí». "
+                          "Ábrela, pon «sí», guarda, y vuelve a poner «no».")
     datos["en_lista"] = _portal_en_lista(nuevo_id, cuerpo)
     return 201, datos
 
@@ -1575,7 +1617,14 @@ def _guardar_edicion_de_persona(cuerpo, quien, editables, leer_filas, rastro, po
     # comparte) y no cubre a Natalia ni a nadie que escriba en la base por otro lado.
     def confirmar_el_cambio_de_telefono(_plan):
         """Corre DENTRO del candado, ya decidido que el número está libre y antes del `PATCH`: cambiar el teléfono de quien ya tenía uno
-        necesita la confirmación de ESE cambio exacto."""
+        necesita la confirmación de ESE cambio exacto. Un «no» en «Es cliente» se apunta aquí, antes del `PATCH` (E28b)."""
+        rechazo_del_telefono = confirmar_solo_el_telefono()
+        if rechazo_del_telefono is None and not solo_contar and a_escribir.get("es_cliente") == "no" \
+                and not apuntar_es_cliente_a_mano(pedida, quien):
+            return 502, {"estado": "no_guardado", "sin_confirmar": True, "error": ES_CLIENTE_SIN_APUNTAR + " " + FICHA_ERROR_SIN_ESCRIBIR}
+        return rechazo_del_telefono
+
+    def confirmar_solo_el_telefono():
         if "telefono" not in a_escribir:
             return None
         nuevo = a_escribir["telefono"]

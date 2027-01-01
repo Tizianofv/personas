@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import base  # noqa: E402
 import personas  # noqa: E402
 import pg_prueba  # noqa: E402
+import doble_nocodb  # noqa: E402,F401  (registra las tablas propias, la bandeja entre ellas)
 
 # Filas de partida SIN google_id: `reiniciar` agrega a la tabla las columnas que traen las filas, y una columna que no es de
 # producción (google_id) quedaría para la prueba que corre después (test_esquema_personas compara con producción).
@@ -92,6 +93,10 @@ class _BaseCorreo(_Base):
 
 
 class TestLeerYEditar(_BaseCorreo):
+    def setUp(self):
+        super().setUp()
+        pg_prueba.PROPIAS_POR_NOMBRE["bandeja_personas"].reemplazar([])      # E28b: un «no» en «Es cliente» se apunta en la bandeja
+
     def test_E1_la_ficha_las_muestra_en_contacto_con_su_valor(self):
         self._ejecutar('UPDATE "%s"."personas" SET ' % base.PG_ESQUEMA + ", ".join('%s = %%s' % c for c in NUEVAS) + " WHERE id = 1",
                        tuple(VALORES_1[c] for c in NUEVAS))

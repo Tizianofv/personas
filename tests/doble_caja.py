@@ -54,7 +54,7 @@ class DobleCaja:
             if metodo == "GET" and ruta == "/api/servicio/personas/pagos":
                 persona = int(urllib.parse.parse_qs(consulta)["persona"][0])
                 ids = sorted(self.enlaces.get(CLAVE_ENLACE + (persona,), set()) - self.borrados)
-                return 200, {"ok": True, "leido": True, "persona": persona, "cuantos": len(ids), "pagos": [{"Id": i} for i in ids]}
+                return 200, {"ok": True, "leido": True, "persona": persona, "cuantos": len(ids), "pagos": [dict({"Id": i, "estado_pagos": "confirmado"}, **getattr(self, "filas", {}).get(i, {})) for i in ids]}
             if metodo == "POST" and ruta == "/api/servicio/personas/pagos/enlaces":
                 no_existen = set()
                 for c in cuerpo["cambios"]:
