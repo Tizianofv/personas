@@ -312,6 +312,20 @@ class TestFichaDeCorreo(_Base):
         self.assertEqual(reintento[0], 200)
         self.assertEqual(self._fichas_con("lenta@ejemplo.invalid"), 1)
 
+    def test_C21_repetido_ya_aplicado_no_llama_a_la_puerta(self):
+        c1, r1 = L.ficha_de_correo(_pedido(mensaje_id="m-21", correo="repite@ejemplo.invalid", telefono=None))
+        original = personas.recibir
+
+        def no_se_llama(dato, solo_contar=False, antes_de_escribir=None):
+            raise AssertionError("el repetido ya aplicado no debe llamar a la puerta")
+        personas.recibir = no_se_llama
+        try:
+            c2, r2 = L.ficha_de_correo(_pedido(mensaje_id="m-21", correo="repite@ejemplo.invalid", telefono=None))
+        finally:
+            personas.recibir = original
+        self.assertEqual((c1, c2), (200, 200))
+        self.assertEqual(r1, r2)
+
     def test_C19_base_caida_da_502_y_no_escribe(self):
         viejo = os.environ["DATABASE_URL"]
         os.environ["DATABASE_URL"] = pg_prueba.URL_CAIDA
