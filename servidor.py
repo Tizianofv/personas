@@ -137,6 +137,7 @@ import barra_cliente
 import base
 import google_contactos
 import personas_entrada
+import personas_lucy_correo
 import personas_equipo
 import personas_escritura_rutas
 import personas_escrituras
@@ -614,6 +615,20 @@ class Manejador(BaseHTTPRequestHandler):
         print("[LUCY-SERVICIO] ruta=%s codigo=%s ms=%d" % (ruta.rsplit("/", 1)[1], codigo, ms), flush=True)
         self._enviar(codigo, cuerpo)
 
+    def _lucy_ficha_correo(self):
+        """`POST .../lucy/ficha-de-correo` (contrato C1 de `disenos/correos-de-clientes-flujo`). La llave de Lucy se mira ANTES del cuerpo y
+        de la base (misma puerta que `lucy/buscar`). Deja UNA línea `[LUCY-FICHA-CORREO]` por pedido: el código y el tiempo; sin cuerpo."""
+        inicio = time.monotonic()
+        if not LLAVE_PERSONAS_LUCY:
+            codigo, cuerpo = 503, ERROR_LUCY_SIN_LLAVE
+        elif not lucy_llave_valida(self.headers.get(personas_por_resolver.CABECERA_LLAVE), LLAVE_PERSONAS_LUCY):
+            codigo, cuerpo = 401, ERROR_LLAVE
+        else:
+            codigo, cuerpo = personas_lucy_correo.ficha_de_correo(self._pedido())
+        ms = int((time.monotonic() - inicio) * 1000)
+        print("[LUCY-FICHA-CORREO] codigo=%s ms=%d" % (codigo, ms), flush=True)
+        self._enviar(codigo, cuerpo)
+
     def _reconocimiento(self, ruta):
         """`POST .../reconocimiento/buscar`, `/fichas-por-id` y `/crear`. La llave se mira ANTES del cuerpo y de la base; vacía, 401.
         Deja UNA línea `[RECONOCIMIENTO]` por pedido, también cuando lo rechaza: la ruta, el código y el tiempo; sin datos."""
@@ -707,6 +722,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self._por_resolver(ruta)
         if ruta in LUCY_SERVICIO_RUTAS:
             return self._lucy_servicio(ruta)
+        if ruta == personas_lucy_correo.RUTA:
+            return self._lucy_ficha_correo()
         if ruta in personas_reconocimiento.RUTAS:
             return self._reconocimiento(ruta)
         if ruta in (personas_equipo.EQUIPO_MIEMBROS_RUTA, personas_equipo.EQUIPO_CHAT_RUTA, personas_equipo.EQUIPO_BUSCAR_RUTA,
