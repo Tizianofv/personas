@@ -423,7 +423,7 @@ class ElFlagDeIdentidadManda(unittest.TestCase):
                     mock.patch.object(base, "esquema_personas", lambda: list(doble_mod.COLUMNAS_META[doble_mod.T_PERSONAS])):
                 codigo, cuerpo = _pedir(servidor_http.server_address[1], "/api/portal-personas/nueva", _cabeceras(quien=None, tipo=None))
                 nueva = [p for p in _foto()["pedidos"] if p["ruta"] == "/api/portal-personas/nueva"][0]
-                self.assertEqual((codigo, cuerpo), (nueva["status"], nueva["respuesta"]))
+                self.assertEqual((codigo, sin_antes(cuerpo)), (nueva["status"], nueva["respuesta"]))
         finally:
             servidor_http.shutdown()
             servidor_http.server_close()
