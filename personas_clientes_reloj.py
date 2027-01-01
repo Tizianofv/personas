@@ -228,16 +228,22 @@ def reloj(pausa=None, intervalo=INTERVALO_SEG, vueltas=None):
     while vueltas is None or n < vueltas:
         n += 1
         pausa(intervalo)
+        if n == 1:
+            _decir_lo_que_falta()
         correr_una_vez()
 
 
-def arrancar_reloj():
-    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Un hilo daemon, siempre.
-    Sin Proyectos configurado se dice una vez, aquí. Devuelve el hilo."""
+def _decir_lo_que_falta():
+    """Sin Proyectos configurado se dice una sola vez, con la primera vuelta."""
     faltan = [n for n, v in (("PROYECTOS_URL", _base.PROYECTOS_URL),
                              ("PERSONAS_PROYECTOS_LECTURA_LLAVE", _base.PERSONAS_PROYECTOS_LECTURA_LLAVE)) if not v]
     if faltan:
         print("%s Proyectos no se pregunta: faltan %s (reserva y pago siguen)" % (ETIQUETA, ", ".join(faltan)), flush=True)
+
+
+def arrancar_reloj():
+    """Lo llama `servidor.py` al arrancar como programa (NO al importarlo). Un hilo daemon, siempre. No lee ni imprime nada al
+    arrancar. Devuelve el hilo."""
     hilo = threading.Thread(target=reloj, daemon=True, name="personas-clientes-reloj")
     hilo.start()
     return hilo

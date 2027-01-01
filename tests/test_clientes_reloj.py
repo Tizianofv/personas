@@ -249,10 +249,9 @@ class Puntos(Clientes):
             self.assertEqual(self.es_cliente(12), "si")               # pago sigue
             self.assertIn("caidas=- ", salida)                         # ninguna fuente cayó: Proyectos no es falla
             hilos = []
-            with mock.patch.object(reloj.threading, "Thread", lambda **k: (hilos.append(k), mock.Mock())[1]):
-                _, aviso = _callado(reloj.arrancar_reloj)
+            with mock.patch.object(reloj, "correr_una_vez", lambda: None):
+                _, aviso = _callado(reloj.reloj, pausa=lambda s: None, vueltas=2)
         self.assertEqual(aviso.count("Proyectos no se pregunta"), 1)
-        self.assertEqual(len(hilos), 1)
 
     def test_P0_corre_siempre_sin_apagador(self):
         hilos = []
