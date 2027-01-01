@@ -3415,6 +3415,12 @@ def _union_contacto(grupo, q, s):
     return salida
 
 
+def _union_cliente_gana(q, s):
+    """`es_cliente`: si exactamente una de las dos fichas dice «no» y la otra dice otra cosa (o nada), lo que queda es «si»: la persona
+    ya fue cliente para el otro dato. Dos «no» siguen siendo «no» (suma, como hoy)."""
+    return (_union_texto(q.get("es_cliente")) == "no") != (_union_texto(s.get("es_cliente")) == "no")
+
+
 def _union_casillas(clases, q, s):
     """Una entrada por casilla (o por grupo de teléfonos y de correos), en el orden de la ficha del portal.
     Una columna de `PORTAL_COLUMNAS_NO_DATO` no se enseña ni choca: sale `se_conserva`, sin valores."""
@@ -3425,6 +3431,9 @@ def _union_casillas(clases, q, s):
         clase = clases[col]
         if col in PORTAL_COLUMNAS_NO_DATO:
             salida.append({"casilla": col, "clase": clase, "estado": "se_conserva"})
+        elif col == "es_cliente" and _union_cliente_gana(q, s):
+            # «no» con otra cosa no choca: lo que queda es «si» (E28a). Sin opciones: la pantalla no deja escoger «no».
+            salida.append({"casilla": col, "clase": clase, "estado": "suma", "por_que": "gana_cliente", "resultado": "si"})
         elif clase in UNION_GRUPOS:
             if clase not in hechas:
                 hechas.add(clase)
@@ -4182,6 +4191,9 @@ def _union_resolver(casillas, q, s, resoluciones):
                 cuerpo[nombre] = nuevo or None
         elif clase in antes_del_sistema.CLASES:
             if not antes_del_sistema.dice_lo_mismo(nombre, c["resultado"], q.get(nombre)):
+                cuerpo[nombre] = c["resultado"]
+        elif c.get("por_que") == "gana_cliente":          # E28a: antes de la rama de «suma», que pondría el «no» de la que sobra
+            if _union_texto(q.get(nombre)) != c["resultado"]:
                 cuerpo[nombre] = c["resultado"]
         elif estado in ("suma", "se_conserva"):
             if not _union_texto(q.get(nombre)) and _union_texto(s.get(nombre)):
