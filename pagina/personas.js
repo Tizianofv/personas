@@ -933,7 +933,7 @@
           nodos.push(h("div", { class: "cho", role: esContacto(c) ? "group" : "radiogroup", "aria-label": nombreCasilla }, [h("span", { class: "lbl", texto: nombreCasilla }), h("div", { class: "ops" }, ops)]));
         });
       }
-      var sumas = r.casillas.filter(function (c) { return c.estado === "suma" && sumaAlgo(c); }).map(function (c) { return etiquetaDe(c.casilla); });
+      var sumas = r.casillas.filter(function (c) { return c.estado === "suma" && sumaAlgo(c); }).map(function (c) { return etiquetaDe(c.casilla) + (c.por_que === "gana_cliente" ? " (queda «sí»)" : ""); });
       if (sumas.length) nodos.push(h("p", { class: "mudo chico", texto: "Se suma solo: " + (sumas.length > 1 ? sumas.slice(0, -1).join(", ") + " y " + sumas[sumas.length - 1] : sumas[0]) + "." }));
       if (r.nota_actividad && choques.some(function (c) { return c.casilla === "Visitas" || c.casilla === "Ultima_visita"; })) nodos.push(h("p", { class: "mudo chico", texto: r.nota_actividad }));
       if (U.errorEnvio) nodos.push(h("div", { class: "error", role: "alert", texto: U.errorEnvio }));
