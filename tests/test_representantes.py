@@ -319,6 +319,7 @@ class TestServidor(unittest.TestCase):
     def setUp(self):
         self._dir = tempfile.mkdtemp(prefix="representantes-")
         self._viejo = os.environ.get("DATABASE_URL")
+        pg_prueba.STORE.reiniciar([])                 # crea el esquema y la tabla personas de prueba, como en el resto
         import psycopg
         with psycopg.connect(self.url, autocommit=True) as c:
             c.execute('DROP TABLE IF EXISTS "%s"."representantes"' % base.PG_ESQUEMA)
