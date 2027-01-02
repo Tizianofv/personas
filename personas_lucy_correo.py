@@ -23,7 +23,7 @@ Reglas del contrato:
   · Ficha nueva: `es_cliente` «si» si la clase es cliente, «no» si es otro. Ficha que ya existe: «no» pasa a «si» si la clase es
     cliente; «si» y vacío no se tocan.
   · `a_quien_representa` y `que_hace` no tienen columna: van en `datos_de_correo`; `falta_confirmar_representacion` es verdadero si
-    vino `a_quien_representa`. `otros_telefonos`, `otros_correos` y `redes` van solo a `datos_de_correo`.
+    vino `a_quien_representa` y el par no está «si» (E27p, `representa`). `otros_telefonos`, `otros_correos` y `redes` van solo a `datos_de_correo`.
   · Lo que no cabe o no tiene forma válida (no es texto, vacío, o más de 200 caracteres, o con salto de línea) no tumba lo demás:
     va en `datos_de_correo` y no en la ficha.
 """
@@ -32,6 +32,7 @@ import threading
 
 import base as _base
 import personas
+import personas_representantes
 
 RUTA = "/api/servicio/personas/lucy/ficha-de-correo"
 CLASES = ("cliente", "otro")
@@ -327,23 +328,40 @@ def _es_del_equipo(fila):
 _ESTADO_DE_PUERTA = {"aplicado": "aplicado", "por_resolver": "por_resolver", "rechazado": "rechazado"}
 
 
+def _con_representa(v, final):
+    """E27p: si dijo a quién representa y la ficha que escribió es de un cliente o de alguien que no es del equipo, Personas anota el
+    par (`personas_representantes.anotar`) y la respuesta trae `representa` {ficha_id, estado}. `falta_confirmar_representacion` es
+    falso solo con estado «si». Sin tabla (anotar da None) la respuesta queda como hoy."""
+    fid = final.get("ficha_id")
+    rep = None
+    if fid is not None and v["a_quien_representa"] is not None and not _es_del_equipo(_ficha_actual(fid)):
+        anotado = personas_representantes.anotar(fid, v["a_quien_representa"])
+        if anotado is not None:
+            rep = {"ficha_id": anotado["ficha_id"], "estado": anotado["estado"]}
+    out = dict(final, falta_confirmar_representacion=v["a_quien_representa"] is not None and not (rep and rep["estado"] == "si"))
+    if rep is not None:
+        out["representa"] = rep
+    return out
+
+
 def _continuar(v, respuesta):
     """Escribe la ficha (si la respuesta lo pide) y marca la fila. Devuelve la respuesta final. Las reglas se miran con las fichas de
     AHORA: un pedido que quedó a medias termina aunque la ficha haya pasado a ser del equipo, se uniera o el correo se repitiera."""
     if respuesta["estado"] not in ("aplicado", "por_resolver"):
-        _marcar_aplicado(v, respuesta)
-        return respuesta
+        final = _con_representa(v, respuesta)
+        _marcar_aplicado(v, final)
+        return final
     for _intento in range(3):
         fid, fila, otros, distinto, r0 = _analizar(v)
         avisos = _sin_ficha(v, r0, fid, fila)
         if avisos is not None:
-            final = dict(respuesta, estado=_estado_sin_ficha(v, avisos), ficha_id=None, creada=False, distinto=[])
+            final = _con_representa(v, dict(respuesta, estado=_estado_sin_ficha(v, avisos), ficha_id=None, creada=False, distinto=[]))
             if final["estado"] == "por_resolver":
                 _apuntar(v, avisos)
             _marcar_aplicado(v, final)
             return final
         if fid is not None and _es_del_equipo(fila):
-            final = dict(respuesta, estado="sin_confirmar", ficha_id=fid, creada=False)
+            final = _con_representa(v, dict(respuesta, estado="sin_confirmar", ficha_id=fid, creada=False))
             _marcar_aplicado(v, final)
             return final
         r = _escribir_sin_pisar(v, fid, otros)
@@ -355,6 +373,7 @@ def _continuar(v, respuesta):
                  distinto=sorted(set(respuesta.get("distinto") or []) | set(distinto)))
     if final["estado"] == "rechazado":
         final["ficha_id"] = None
+    final = _con_representa(v, final)
     _marcar_aplicado(v, final)
     return final
 
