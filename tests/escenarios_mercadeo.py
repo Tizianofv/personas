@@ -48,6 +48,7 @@ IDENTIDAD_GRUPO = "18097770001"
 IDENTIDAD_NINGUNA = "18090009999"
 
 BAJA_OK = {"identidad": IDENTIDAD_UNA, "dicho_el": DIA, "clave": "baja-prueba-0001"}
+BAJA_FICHA = {"ficha": 2, "dicho_el": DIA, "clave": "baja-ficha-0001"}
 FOTO_NO = {"identidad": IDENTIDAD_UNA, "valor": "no"}
 FOTO_SI = {"identidad": IDENTIDAD_UNA, "valor": "si"}
 
@@ -105,6 +106,26 @@ ESCENARIOS = [
     {"nombre": "foto_lectura_caida", "caidas": ["GET"], "pasos": [_f(FOTO_NO)]},
     {"nombre": "foto_escritura_caida", "caidas": ["POST"], "pasos": [_f(FOTO_NO)]},
     {"nombre": "foto_reintento_tras_fallo", "caidas_una_vez": ["POST"], "pasos": [_f(FOTO_NO), _f(FOTO_NO)]},
+    # La baja por FICHA (`{ficha, dicho_el, clave}`, canal `correo`): la ficha 2 viva, la 4 unida a la 1 (va a la que quedó), la 3 quitada, la 999 no existe.
+    {"nombre": "baja_ficha_ok", "pasos": [_b(BAJA_FICHA), _b(BAJA_FICHA)]},
+    {"nombre": "baja_ficha_unida", "pasos": [_b(dict(BAJA_FICHA, ficha=4))]},
+    {"nombre": "baja_ficha_quitada", "pasos": [_b(dict(BAJA_FICHA, ficha=3))]},
+    {"nombre": "baja_ficha_no_existe", "pasos": [_b(dict(BAJA_FICHA, ficha=999))]},
+    {"nombre": "baja_ficha_errores", "pasos": [
+        _b({"ficha": True, "dicho_el": DIA, "clave": "baja-ficha-0001"}),
+        _b({"ficha": "2", "dicho_el": DIA, "clave": "baja-ficha-0001"}),
+        _b(dict(BAJA_FICHA, ficha=0)),
+        _b(dict(BAJA_FICHA, ficha=-1)),
+        _b(dict(BAJA_FICHA, ficha=2.0)),
+        _b(dict(BAJA_FICHA, identidad=IDENTIDAD_UNA)),
+        _b({"dicho_el": DIA, "clave": "baja-ficha-0001"}),
+        _b({"ficha": 2, "dicho_el": DIA}),
+        _b(dict(BAJA_FICHA, extra=1)),
+    ]},
+    {"nombre": "baja_ficha_sin_tabla", "entorno": {"NOCODB_T_PERSONAS_ANOTACIONES": ""}, "pasos": [_b(BAJA_FICHA)]},
+    {"nombre": "baja_ficha_lectura_caida", "caidas": ["GET"], "pasos": [_b(BAJA_FICHA)]},
+    {"nombre": "baja_ficha_escritura_caida", "caidas": ["POST"], "pasos": [_b(BAJA_FICHA)]},
+    {"nombre": "baja_ficha_reintento_tras_fallo", "caidas_una_vez": ["POST"], "pasos": [_b(BAJA_FICHA), _b(BAJA_FICHA)]},
 ]
 
 # GUARDA (solo el programa): llave ausente, mala, vacía, la de otro grupo, o la variable vacía. Cada paso tiene que dar 401 y NO llegar

@@ -1716,6 +1716,931 @@
           "status": 200
         }
       ]
+    },
+    {
+      "nombre": "baja_ficha_ok",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 200,
+          "respuesta": {
+            "ok": true,
+            "estado": "anotado",
+            "fichas": 1
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,2)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "POST",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {},
+              "cuerpo": {
+                "clase": "permiso",
+                "valor": "baja",
+                "canal": "correo",
+                "dicho_el": "<hoy>",
+                "quien": "Natalia",
+                "cuando": "<ahora>",
+                "ficha_id": 2
+              }
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 200,
+          "respuesta": {
+            "ok": true,
+            "estado": "ya_estaba",
+            "fichas": 1
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,2)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_unida",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 200,
+          "respuesta": {
+            "ok": true,
+            "estado": "anotado",
+            "fichas": 1
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,4)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,1)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "POST",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {},
+              "cuerpo": {
+                "clase": "permiso",
+                "valor": "baja",
+                "canal": "correo",
+                "dicho_el": "<hoy>",
+                "quien": "Natalia",
+                "cuando": "<ahora>",
+                "ficha_id": 4
+              }
+            },
+            {
+              "metodo": "POST",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {},
+              "cuerpo": {
+                "clase": "permiso",
+                "valor": "baja",
+                "canal": "correo",
+                "dicho_el": "<hoy>",
+                "quien": "Natalia",
+                "cuando": "<ahora>",
+                "ficha_id": 1
+              }
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 4,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_quitada",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 404,
+          "respuesta": {
+            "ok": false,
+            "estado": "sin_ficha",
+            "error": "No hay ninguna ficha con ese número, o está quitada. No se anotó nada."
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,3)"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 3,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_no_existe",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 404,
+          "respuesta": {
+            "ok": false,
+            "estado": "sin_ficha",
+            "error": "No hay ninguna ficha con ese número, o está quitada. No se anotó nada."
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,999)"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 999,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_errores",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "`ficha` tiene que ser un número entero mayor que cero. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": true,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "`ficha` tiene que ser un número entero mayor que cero. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": "2",
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "`ficha` tiene que ser un número entero mayor que cero. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": 0,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "`ficha` tiene que ser un número entero mayor que cero. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": -1,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "`ficha` tiene que ser un número entero mayor que cero. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": 2.0,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "Con `ficha` el pedido tiene que traer exactamente: ficha, dicho_el, clave (sin identidad). No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001",
+            "identidad": "18097770002"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "El pedido tiene que traer exactamente: identidad, dicho_el, clave. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "Con `ficha` el pedido tiene que traer exactamente: ficha, dicho_el, clave (sin identidad). No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 400,
+          "respuesta": {
+            "ok": false,
+            "estado": "pedido_malo",
+            "error": "Con `ficha` el pedido tiene que traer exactamente: ficha, dicho_el, clave (sin identidad). No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001",
+            "extra": 1
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_sin_tabla",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 503,
+          "respuesta": {
+            "ok": false,
+            "estado": "sin_tabla",
+            "error": "Todavía no hay dónde guardar el permiso. No se anotó nada."
+          },
+          "pedidos": [],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_lectura_caida",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 502,
+          "respuesta": {
+            "ok": false,
+            "estado": "sin_confirmar",
+            "error": "No se pudo leer la ficha. No se anotó nada."
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,2)"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_escritura_caida",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 502,
+          "respuesta": {
+            "ok": false,
+            "estado": "sin_confirmar",
+            "error": "Algo falló mientras se guardaba, y no se puede confirmar si lo que mandaste quedó guardado. NO lo repitas todavía: abre la cuenta (o el pago, o la caja) y mira si ya aparece. Solo si no aparece, vuelve a hacerlo. Detalle técnico: No se pudo confirmar que quedó anotado. NO lo des por anotado.",
+            "sin_confirmar": true
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,2)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "POST",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {},
+              "cuerpo": {
+                "clase": "permiso",
+                "valor": "baja",
+                "canal": "correo",
+                "dicho_el": "<hoy>",
+                "quien": "Natalia",
+                "cuando": "<ahora>",
+                "ficha_id": 2
+              }
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "baja_ficha_reintento_tras_fallo",
+      "pasos": [
+        {
+          "ruta": "@baja",
+          "status": 502,
+          "respuesta": {
+            "ok": false,
+            "estado": "sin_confirmar",
+            "error": "Algo falló mientras se guardaba, y no se puede confirmar si lo que mandaste quedó guardado. NO lo repitas todavía: abre la cuenta (o el pago, o la caja) y mira si ya aparece. Solo si no aparece, vuelve a hacerlo. Detalle técnico: No se pudo confirmar que quedó anotado. NO lo des por anotado.",
+            "sin_confirmar": true
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,2)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "POST",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {},
+              "cuerpo": {
+                "clase": "permiso",
+                "valor": "baja",
+                "canal": "correo",
+                "dicho_el": "<hoy>",
+                "quien": "Natalia",
+                "cuando": "<ahora>",
+                "ficha_id": 2
+              }
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        },
+        {
+          "ruta": "@baja",
+          "status": 200,
+          "respuesta": {
+            "ok": true,
+            "estado": "anotado",
+            "fichas": 1
+          },
+          "pedidos": [
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "limit": "200",
+                "offset": "0",
+                "where": "(Id,eq,2)"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "POST",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {},
+              "cuerpo": {
+                "clase": "permiso",
+                "valor": "baja",
+                "canal": "correo",
+                "dicho_el": "<hoy>",
+                "quien": "Natalia",
+                "cuando": "<ahora>",
+                "ficha_id": 2
+              }
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/mhh7qqeru2ez8q1/records",
+              "query": {
+                "fields": "Id,unida_a",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            },
+            {
+              "metodo": "GET",
+              "ruta": "/api/v2/tables/tabla-anotaciones-prueba/records",
+              "query": {
+                "fields": "Id,ficha_id,clase,valor,canal,dicho_el,quien,cuando",
+                "limit": "200",
+                "offset": "0"
+              },
+              "cuerpo": null
+            }
+          ],
+          "cuerpo": {
+            "ficha": 2,
+            "dicho_el": "<hoy>",
+            "clave": "baja-ficha-0001"
+          }
+        }
+      ]
     }
   ],
   "fuente": "App de registro, commit feb87a5: server.py (Handler.mercadeo_baja y Handler.mercadeo_foto, con sus rutas MERCADEO_BAJA_RUTA y MERCADEO_FOTO_RUTA) y personas.py (baja_de_natalia, foto_de_natalia, anotar_permiso, anotar_foto)",

@@ -5746,26 +5746,48 @@ def anotar_permiso_de_formulario(ficha_id, canal=FORMULARIO_PERMISO_CANAL):
 # lo que decide es lo que la tabla lee AHORA, no una clave guardada. Las fichas que comparten el número se anotan todas; si una falla, se contesta `sin_confirmar` y repetir completa las que falten.
 BAJA_NATALIA_QUIEN = "Natalia"
 BAJA_NATALIA_CLAVES = ("identidad", "dicho_el", "clave")
+BAJA_NATALIA_CLAVES_FICHA = ("ficha", "dicho_el", "clave")     # la misma baja, en UNA ficha (canal `correo`): `ficha` o `identidad`, nunca las dos
+BAJA_NATALIA_CANAL_FICHA = "correo"
 BAJA_NATALIA_CLAVE_MAX = 200            # decisión de diseño (no una medición): el largo de la `clave`, en caracteres
 _BAJA_SIN = "No se anotó nada."
 
 
-def _baja_pedido(cuerpo):
-    """Valida el pedido SIN leer ni escribir. `(pedido, None)` o `(None, frase)`: solo las tres claves, `identidad` y `clave` texto no vacío, `dicho_el` con la regla de `_anotar_pedido`."""
-    if not isinstance(cuerpo, dict) or set(cuerpo) != set(BAJA_NATALIA_CLAVES):
-        return None, "El pedido tiene que traer exactamente: %s." % ", ".join(BAJA_NATALIA_CLAVES)
-    identidad, clave = cuerpo.get("identidad"), cuerpo.get("clave")
-    if not isinstance(identidad, str) or not identidad.strip():
-        return None, "`identidad` tiene que ser el número o el ID de WhatsApp de quien pidió la baja."
+def _baja_clave_y_dicho(cuerpo):
+    """`clave` (texto no vacío, hasta BAJA_NATALIA_CLAVE_MAX) y `dicho_el` (la regla de `_anotar_pedido`). `None` si están bien, o la frase."""
+    clave = cuerpo.get("clave")
     if not isinstance(clave, str) or not clave.strip() or len(clave) > BAJA_NATALIA_CLAVE_MAX:
-        return None, "`clave` tiene que ser un texto de hasta %d caracteres." % BAJA_NATALIA_CLAVE_MAX
+        return "`clave` tiene que ser un texto de hasta %d caracteres." % BAJA_NATALIA_CLAVE_MAX
     dicho = cuerpo.get("dicho_el")
     if not isinstance(dicho, str):
-        return None, "`dicho_el` tiene que ser un día escrito AAAA-MM-DD."
+        return "`dicho_el` tiene que ser un día escrito AAAA-MM-DD."
     _, error = _anotar_pedido({"valor": "baja", "canal": "whatsapp", "dicho_el": dicho, "visto": None})
+    return error
+
+
+def _baja_pedido(cuerpo):
+    """Valida el pedido SIN leer ni escribir. `(pedido, None)` o `(None, frase)`. Dos formas, NUNCA las dos ni ninguna:
+    · `{identidad, dicho_el, clave}`: la baja en todas las fichas de esa identidad (canal `whatsapp`);
+    · `{ficha, dicho_el, clave}`: la baja solo en esa ficha (canal `correo`); `ficha` es un entero mayor que cero (no `bool`, no texto).
+    `clave` texto no vacío y `dicho_el` con la regla de `_anotar_pedido`."""
+    if isinstance(cuerpo, dict) and "ficha" in cuerpo:
+        if set(cuerpo) != set(BAJA_NATALIA_CLAVES_FICHA):
+            return None, "Con `ficha` el pedido tiene que traer exactamente: %s (sin identidad)." % ", ".join(BAJA_NATALIA_CLAVES_FICHA)
+        ficha = cuerpo["ficha"]
+        if isinstance(ficha, bool) or not isinstance(ficha, int) or ficha <= 0:
+            return None, "`ficha` tiene que ser un número entero mayor que cero."
+        error = _baja_clave_y_dicho(cuerpo)
+        if error:
+            return None, error
+        return {"ficha": ficha, "dicho_el": cuerpo["dicho_el"]}, None
+    if not isinstance(cuerpo, dict) or set(cuerpo) != set(BAJA_NATALIA_CLAVES):
+        return None, "El pedido tiene que traer exactamente: %s." % ", ".join(BAJA_NATALIA_CLAVES)
+    identidad = cuerpo.get("identidad")
+    if not isinstance(identidad, str) or not identidad.strip():
+        return None, "`identidad` tiene que ser el número o el ID de WhatsApp de quien pidió la baja."
+    error = _baja_clave_y_dicho(cuerpo)
     if error:
         return None, error
-    return {"identidad": identidad.strip(), "dicho_el": dicho}, None
+    return {"identidad": identidad.strip(), "dicho_el": cuerpo["dicho_el"]}, None
 
 
 def _baja_fichas_de(identidad):
@@ -5784,13 +5806,37 @@ def _baja_fichas_de(identidad):
     return sorted(ids)
 
 
-def _baja_anotar_una(ficha, dicho_el):
+def _baja_anotar_una(ficha, dicho_el, canal="whatsapp"):
     """`anotar_permiso(baja)` en esa ficha, sin `visto` del que llama (`anotar_permiso_sin_visto`)."""
-    return anotar_permiso_sin_visto(ficha, {"valor": "baja", "canal": "whatsapp", "dicho_el": dicho_el}, BAJA_NATALIA_QUIEN)
+    return anotar_permiso_sin_visto(ficha, {"valor": "baja", "canal": canal, "dicho_el": dicho_el}, BAJA_NATALIA_QUIEN)
+
+
+def _baja_por_ficha(pedido):
+    """La baja de UNA ficha (`{ficha, dicho_el}`), con la resolución de las demás puertas (`personas_servicio_rutas._dato_para_pedido`): una ficha
+    viva se anota; una unida se anota en la que quedó (`unida_a`, siguiendo la cadena); una quitada o que no existe es 404 `sin_ficha`; si la cadena
+    no se resuelve o no se puede leer, 502 `sin_confirmar`. Se importa aquí porque ese módulo importa este."""
+    import personas_servicio_rutas as rutas
+    try:
+        dato = rutas._dato_para_pedido(pedido["ficha"], rutas._fichas_y_donde_quedaron([pedido["ficha"]]))
+    except Exception as e:  # noqa: BLE001
+        print(f"[PERSONAS-BAJA] no se pudo leer la ficha ({type(e).__name__})")
+        return 502, {"ok": False, "estado": "sin_confirmar", "error": "No se pudo leer la ficha. " + _BAJA_SIN}
+    if dato.get("estado") in ("no_existe", "quitada"):
+        return 404, {"ok": False, "estado": "sin_ficha", "error": "No hay ninguna ficha con ese número, o está quitada. " + _BAJA_SIN}
+    if dato.get("estado") != "viva":
+        print("[PERSONAS-BAJA] la cadena de uniones no se resolvió")
+        return 502, {"ok": False, "estado": "sin_confirmar", "error": "No se pudo saber en qué ficha quedó. NO lo des por anotado."}
+    codigo, datos = _baja_anotar_una(dato["id"], pedido["dicho_el"], canal=BAJA_NATALIA_CANAL_FICHA)
+    if codigo != 200 or datos.get("estado") not in ("anotado", "ya_estaba"):
+        print(f"[PERSONAS-BAJA] sin confirmar por ficha codigo={codigo} estado={datos.get('estado')}")
+        return 502, {"ok": False, "estado": "sin_confirmar", "error": "No se pudo confirmar que quedó anotado. NO lo des por anotado."}
+    print(f"[PERSONAS-BAJA] {datos['estado']} por ficha")
+    return 200, {"ok": True, "estado": datos["estado"], "fichas": 1}
 
 
 def baja_de_natalia(cuerpo):
-    """`POST /api/servicio/mercadeo/baja` -> `(codigo, dict)`. Ya pasó la llave. El orden: pedido (400, sin leer nada); sin tabla de anotaciones (503); las fichas de la identidad (502 si no se pudieron leer
+    """`POST /api/servicio/mercadeo/baja` -> `(codigo, dict)`. Ya pasó la llave. Dos formas: `{identidad, dicho_el, clave}` (todas las fichas de la identidad, canal `whatsapp`) o
+    `{ficha, dicho_el, clave}` (esa ficha, canal `correo`, con `_baja_por_ficha`). El orden: pedido (400, sin leer nada); sin tabla de anotaciones (503); con `identidad`, las fichas de la identidad (502 si no se pudieron leer
     completas; 404 `sin_ficha` si no hay ninguna); cada ficha con `anotar_permiso`. Contesta 200 `anotado` solo si CADA ficha quedó en baja y lo comprobó su relectura, y 200 `ya_estaba` si todas ya
     estaban; si alguna no se pudo anotar o confirmar, 502 `sin_confirmar` (con las que sí se anotaron ya escritas: repetir completa). Nunca viaja un dato de la persona."""
     pedido, error = _baja_pedido(cuerpo)
@@ -5802,6 +5848,8 @@ def baja_de_natalia(cuerpo):
         tabla = ""
     if not tabla:
         return 503, {"ok": False, "estado": "sin_tabla", "error": "Todavía no hay dónde guardar el permiso. " + _BAJA_SIN}
+    if "ficha" in pedido:
+        return _baja_por_ficha(pedido)
     try:
         fichas = _baja_fichas_de(pedido["identidad"])
     except Exception as e:  # noqa: BLE001
