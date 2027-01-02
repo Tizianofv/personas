@@ -120,6 +120,9 @@ class TestAnotar(_Base):
         self.assertEqual(R.anotar(ESCRIBE, "Juan Perez Soto"), {"ficha_id": None, "estado": "por_confirmar"})
         self.assertEqual(R.anotar(ESCRIBE, "Maria Nadie Nunca"), {"ficha_id": None, "estado": "por_confirmar"})
         self.assertEqual(R.anotar(ESCRIBE, "Juan"), {"ficha_id": None, "estado": "por_confirmar"})
+        self._sembrar(7, "Juan")                                   # una sola palabra, aunque coincida, no cuenta
+        self.assertEqual(R.anotar(ESCRIBE, "juan"), {"ficha_id": None, "estado": "por_confirmar"})
+        self._ejecutar('DELETE FROM "%s"."personas" WHERE id = 7' % base.PG_ESQUEMA)
         self.assertEqual(R.anotar(ESCRIBE, "Equipo Uno"), {"ficha_id": None, "estado": "por_confirmar"})
         self._ejecutar('UPDATE "%s"."personas" SET nombre = %%s WHERE id = 4' % base.PG_ESQUEMA, ("Otro Nombre",))
         self.assertEqual(R.anotar(CLIENTE, "Juan Perez Soto"), {"ficha_id": None, "estado": "por_confirmar"})
