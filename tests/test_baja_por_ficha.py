@@ -8,9 +8,17 @@ Qué garantiza y con qué prueba (servidor real contra el doble, igual que `test
   B4  `ficha` y `identidad` juntas, o ninguna: 400 `pedido_malo`; `ficha` bool, texto, 0, negativo o decimal: 400.
   B5  con `identidad` todo igual (canal `whatsapp`): lo cubre el censo `baja_ok` y `baja_errores` de `test_mercadeo_servicio.py`.
   B6  las fallas: base sin la tabla (503), lectura caída (502 `sin_confirmar`), escritura caída (502), y el reintento tras fallo.
+  B7  cadena de uniones rota o en círculo: 502 sin escribir en ninguna ficha; de dos saltos, a la que quedó.
+  B8  dos a la vez con la escritura lenta: un solo renglón.
 """
+import contextlib
+import copy
 import json
+import subprocess
 import sys
+import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -19,6 +27,9 @@ sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import escenarios_mercadeo as escenarios  # noqa: E402
 import escenarios_portal_escrituras as esc  # noqa: E402
+import doble_escrituras  # noqa: E402
+import doble_nocodb  # noqa: E402
+import pg_prueba  # noqa: E402
 import personas  # noqa: E402
 import reloj  # noqa: E402
 
@@ -124,6 +135,80 @@ class Identidad(unittest.TestCase):
         baja_ok = next(e for e in d["escenarios"] if e["nombre"] == "baja_ok")
         for q in _posts(baja_ok["pasos"][0]):
             self.assertEqual(q["cuerpo"]["canal"], "whatsapp")
+
+
+@contextlib.contextmanager
+def _programa(extra=(), demora_post=0.0):
+    """El servidor real contra el doble, con fichas de más (`extra`) y, si se pide, cada escritura tardando `demora_post` segundos."""
+    doble = doble_escrituras.DobleEscrituras()
+    base_ficha = copy.deepcopy(doble_nocodb.PERSONAS[1])
+    doble.tablas[doble_nocodb.T_PERSONAS] = copy.deepcopy(doble_nocodb.PERSONAS) + [
+        dict(base_ficha, Id=i, unida_a=unida_a, quitada_el=None) for i, unida_a in extra]
+    decidir = doble.decidir_escritura
+
+    def despacio(datos):
+        if datos.get("metodo") == "POST":
+            time.sleep(demora_post)
+        return decidir(datos)
+
+    doble.decidir_escritura = despacio
+    url = doble.arrancar()
+    puerto = esc._puerto_libre()
+    entorno = dict(esc.ENTORNO_MINIMO)
+    entorno.update(esc.ENTORNO_BASE)
+    entorno.update({"HOST": "127.0.0.1", "PORT": str(puerto), "NOCODB_BASE": url, "NOCODB_TOKEN": "token-de-prueba",
+                    "APP_PIN": "pin-de-prueba"})
+    entorno.update(escenarios.LLAVES_DEL_LADO["programa"])
+    with tempfile.TemporaryFile() as errores:
+        entorno = pg_prueba.con_url(doble_nocodb.anadir_tablas_vacias(entorno))
+        entorno, comando = doble_nocodb.con_esquema_del_doble(entorno, reloj.comando_programa())
+        proceso = subprocess.Popen(comando, cwd=str(RAIZ), env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errores)
+        try:
+            esc._esperar_arriba(puerto, proceso)
+            doble.pedidos.clear()
+            yield doble, lambda cuerpo: escenarios._pedir(puerto, "programa", escenarios._b(cuerpo))
+        finally:
+            proceso.terminate()
+            proceso.wait(timeout=10)
+            doble.parar()
+
+
+def _anotadas(doble):
+    return [q["cuerpo"]["ficha_id"] for q in doble.pedidos if q["metodo"] == "POST"]
+
+
+class CadenaDeUniones(unittest.TestCase):
+    """B7: una cadena rota o en círculo es 502 `sin_confirmar` y no se escribe en NINGUNA ficha; una de dos saltos llega a la que quedó."""
+
+    def test_B7_rota_y_en_circulo_no_escriben(self):
+        casos = {"rota": 20, "a_medias": 21, "a_si_misma": 23, "circulo": 24}
+        with _programa(extra=((20, 999), (21, 20), (23, 23), (24, 25), (25, 24))) as (doble, pedir):
+            for nombre, ficha in casos.items():
+                with self.subTest(nombre):
+                    codigo, datos = pedir(dict(escenarios.BAJA_FICHA, ficha=ficha))
+                    self.assertEqual((codigo, datos["estado"]), (502, "sin_confirmar"))
+            self.assertEqual(_anotadas(doble), [])
+
+    def test_B7b_dos_saltos_llega_a_la_que_quedo(self):
+        with _programa(extra=((30, 4),)) as (doble, pedir):          # 30 -> 4 -> 1
+            codigo, datos = pedir(dict(escenarios.BAJA_FICHA, ficha=30))
+            self.assertEqual((codigo, datos["estado"]), (200, "anotado"), datos)
+            self.assertEqual(sorted(_anotadas(doble)), [1, 4, 30])   # el grupo de la que quedó; nadie de fuera
+
+
+class DosALaVezYLento(unittest.TestCase):
+    """B8: con la escritura lenta, el mismo pedido dos veces a la vez (el reintento de quien no esperó) escribe UN renglón."""
+
+    def test_B8_dos_a_la_vez_con_escritura_lenta(self):
+        with _programa(demora_post=1.0) as (doble, pedir):
+            salidas = []
+            hilos = [threading.Thread(target=lambda: salidas.append(pedir(escenarios.BAJA_FICHA))) for _ in range(2)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(30)
+            self.assertEqual(sorted((c, d["estado"]) for c, d in salidas), [(200, "anotado"), (200, "ya_estaba")])
+            self.assertEqual(_anotadas(doble), [2])
 
 
 class Fallas(unittest.TestCase):
